@@ -3,9 +3,11 @@ import { Field } from './field';
 import { BEAM, FOE, reach } from './numbers';
 import type { Cell, Command, Level, Sim, Tower, TowerKind } from './schema';
 export interface Hint {
-  why: 'free' | 'repair' | 'cover' | 'source' | 'crystal' | 'upgrade' | 'hungry' | 'double' | 'dry';
+  why: 'free' | 'repair' | 'cover' | 'source' | 'crystal' | 'upgrade' | 'hungry' | 'double' | 'dry' | 'wall';
   /** Готовая команда; null — совет на будущее, нажимать нечего. */
   command: Command | null;
+  /** Только для wall: середина отряда у стены. */
+  at?: { x: number; z: number };
 }
 const roads = new WeakMap<Level, { x: number; z: number }[][]>();
 /** Дороги врагов от каждого входа, середины клеток. */
@@ -58,10 +60,67 @@ export function bestKind(sim: Sim): TowerKind {
   return (['spark', 'flame', 'frost'] as TowerKind[]).sort((a, b) => lack(a) - lack(b))[0];
 }
 
+/** Отряд, который бьёт стену: с какой стороны сильнее всего и где его середина. Одиночку замок сожжёт сам. */
+function siege(sim: Sim) {
+  const { level: l, state: s } = sim,
+    cx = l.castle.x + 0.5,
+    cz = l.castle.z + 0.5,
+    side = [0, 1, 2, 3].map(() => ({ x: 0, z: 0, n: 0, force: 0, iron: 0 }));
+  for (const e of s.enemies) {
+    if (e.prey !== 'castle') continue;
+    const dx = e.x - cx,
+      dz = e.z - cz,
+      q = side[Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 0 : 1) : dz > 0 ? 2 : 3],
+      w = FOE[e.kind].cost * e.power;
+    q.x += e.x;
+    q.z += e.z;
+    q.n++;
+    q.force += w;
+    if (e.kind === 'armor') q.iron += w;
+  }
+  const q = side.sort((a, b) => b.force - a.force)[0];
+  return q.force < 2 ? null : { at: { x: q.x / q.n, z: q.z / q.n }, iron: q.iron > q.force / 2 };
+}
+/** Чем помочь стене: башня, которая достаёт до отряда, иначе луч той, что уже достаёт. */
+function rescue(sim: Sim, at: { x: number; z: number }, iron: boolean): Command | null {
+  const { level: l, state: s } = sim,
+    far = (c: Cell) => Math.hypot(at.x - c.x - 0.5, at.z - c.z - 0.5),
+    reaching = s.towers.filter(t => far(t.cell) <= range(l, t)),
+    kind: TowerKind = iron ? 'flame' : 'spark',
+    price = sim.price({ do: 'build', kind, cell: l.castle });
+  if (price <= s.points) {
+    let best: Command | null = null,
+      v0 = Infinity;
+    const look = (cell: Cell, field: number) => {
+      const c: Command = { do: 'build', kind, cell },
+        d = far(cell);
+      // с запасом в полклетки: отряд растянут; поле хуже холма, вплотную к врагам — хуже всего
+      if (d > reach(kind, 1, top(l, cell)) - 0.5 || (field && d < 2.5) || d + field >= v0 || !sim.can(c).ok) return;
+      v0 = d + field;
+      best = c;
+    };
+    for (const h of l.hills) for (const c of h.slots) look(c, 0);
+    if (!best)
+      for (let z = Math.floor(at.z) - 4; z <= at.z + 4; z++)
+        for (let x = Math.floor(at.x) - 4; x <= at.x + 4; x++) if (l.layers.build[z * l.size + x] === 1) look({ x, z }, 10);
+    if (best) return best;
+  }
+  // луч берём у того, кто до стены не достаёт, прежде всего у молчащего без дела
+  const beams = (id: number) => s.crystals.filter(c => c.tower === id).length,
+    need = reaching.filter(t => beams(t.id) < 2).sort((a, b) => beams(a.id) - beams(b.id) || a.mana / a.maxMana - b.mana / b.maxMana)[0],
+    spare = s.crystals
+      .filter(c => !reaching.some(t => t.id === c.tower))
+      .sort((a, b) => +(a.tower !== null) - +(b.tower !== null) || a.flow - b.flow)[0];
+  return need && spare ? { do: 'aim', crystal: spare.id, tower: need.id } : null;
+}
+
 export function hint(sim: Sim): Hint | null {
   const { level: l, state: s } = sim;
-  if (s.phase === 'over' || !s.towers.length) return s.phase === 'calm' ? build('free') : null;
+  if (s.phase === 'over' || (!s.towers.length && s.phase === 'calm')) return s.phase === 'calm' ? build('free') : null;
   if (s.phase === 'wave') {
+    const wall = siege(sim),
+      help = wall && rescue(sim, wall.at, wall.iron);
+    if (wall && help) return { why: 'wall', command: help, at: wall.at };
     const heat = (t: Tower) => {
         const r = range(l, t);
         let n = 0;
@@ -75,6 +134,7 @@ export function hint(sim: Sim): Hint | null {
       .filter(h => h.n > 0 && (h.beams < 1 || (h.beams < 2 && (h.t.hungry || h.n > 2))))
       .sort((a, b) => a.beams - b.beams || +b.t.hungry - +a.t.hungry || b.n - a.n)[0];
     if (need && idle) return { why: need.beams ? 'double' : 'hungry', command: { do: 'aim', crystal: idle.id, tower: need.t.id } };
+    if (wall) return { why: 'wall', command: null, at: wall.at };
     return hot.filter(h => h.t.hungry && !h.beams).length > 1 ? { why: 'dry', command: null } : null;
   }
   // затишье: по порядку важности; на первое важное, до которого не хватает немного, копим

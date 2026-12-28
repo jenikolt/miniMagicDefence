@@ -1,9 +1,8 @@
 // Тексты игры: башни, враги, обучение, итог обороны. Правила — src/sim, здесь только слова и выбор слов по состоянию.
-import { SIDE_NAME } from '../core/layout';
 import { sourceCost } from '../sim/numbers';
 import type { EnemyKind, Side, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
-  spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая', bad: 'латы, пока луч один' },
+  spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая', bad: 'латники' },
   flame: { name: 'Пламя', about: 'Поджигает землю под ногами', good: 'пехота и латники', bad: 'быстрые: проскочат' },
   frost: { name: 'Стужа', about: 'Замедляет вдвое всех в круге', good: 'рядом с другой башней', bad: 'почти не ранит' },
 };
@@ -32,30 +31,30 @@ export const LESSONS: Lesson[] = [
   {
     id: 'build',
     goal: 'Поставьте башню на холм',
-    hint: 'Возьмите карточку внизу и коснитесь каменной площадки',
+    hint: 'Выберите карточку внизу, потом площадку на холме',
     point: 'slot',
     ready: () => true,
     done: s => s.towers.length > 0 || s.wave > 0,
   },
   {
     id: 'three',
-    goal: 'Два кристалла без дела: нужны ещё две башни',
-    hint: 'Кристалл кормит башню лучом. Без луча она скоро замолчит',
+    goal: 'Ещё два кристалла ждут башен',
+    hint: 'Кристалл светит на башню и даёт ей ману. Без маны она молчит',
     point: 'slot',
     ready: s => s.towers.length === 1,
     done: s => s.towers.length > 1 || s.wave > 0,
   },
   {
     id: 'last',
-    goal: 'Ещё одна башня, для последнего кристалла',
-    hint: 'Лучше с другой стороны замка: враги приходят отовсюду',
+    goal: 'Последний кристалл ждёт башню',
+    hint: 'Лучше с другой стороны: враги придут отовсюду',
     point: 'slot',
     ready: s => s.towers.length > 1,
     done: s => s.towers.length > 2 || s.wave > 0,
   },
   {
     id: 'wave',
-    goal: 'Все кристаллы светят. Начните волну',
+    goal: 'Всё готово. Начните волну',
     hint: 'До первой волны время не идёт, дальше затишье длится 20 секунд',
     point: 'wave',
     ready: s => s.towers.length > 0,
@@ -63,22 +62,25 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'beam',
-    goal: 'Дайте второй луч башне, к которой идут враги',
-    hint: 'Коснитесь её и заберите луч у той, где тихо. Два луча бьют вдвое сильнее',
+    goal: 'Сюда идут враги: нужен второй луч',
+    hint: 'Коснитесь башни и нажмите «Дать луч»: урона будет вдвое больше',
     point: 'tower',
     ready: s => s.phase === 'wave' && s.towers.length > 0 && close(s),
     done: s => s.stats.aims > 0 || s.wave > 3,
   },
   {
     id: 'source',
-    goal: 'Усильте источник: лучам нужно больше маны',
-    hint: 'Коснитесь замка. Лишняя мана не пропадёт: она копится, а потом чинит стены',
+    goal: 'Пора усилить источник',
+    hint: 'Коснитесь замка. В бою лучи берут больше, чем он даёт',
     point: 'source',
-    ready: s => s.phase === 'calm' && s.wave > 1 && s.points >= sourceCost(1),
-    done: s => s.source.level > 1 || s.wave > 5,
+    // нужен с четвёртым кристаллом: трём лучам источника хватает; и не в то затишье, когда знакомимся с новым врагом
+    ready: s => s.phase === 'calm' && s.crystals.length > 3 && s.next.groups.every(g => s.stats.kills[g.kind]) && s.points >= sourceCost(1),
+    done: s => s.source.level > 1 || s.wave > 12,
   },
 ];
 
+/** Откуда, словами экрана: сторон света на карте нет. */
+export const FROM: Record<Side, string> = { n: 'справа сверху', e: 'справа снизу', s: 'слева снизу', w: 'слева сверху' };
 const count = (n: number, one: string, few: string, many: string) => {
   const d = n % 10,
     h = n % 100;
@@ -102,9 +104,9 @@ export function epilogue(s: State): { title: string; why: string; lines: string[
 
   const where =
     total && most > total * 0.7
-      ? `Стену проломили ${SIDE_NAME[side]}.`
+      ? `Стену проломили ${FROM[side]}.`
       : total
-        ? `Били отовсюду, сильнее всего ${SIDE_NAME[side]}.`
+        ? `Били отовсюду, сильнее всего ${FROM[side]}.`
         : 'Стена не выдержала.';
   const cause = !towers.length
     ? 'Башен не было, и врагов это устроило.'
@@ -128,7 +130,7 @@ export function epilogue(s: State): { title: string; why: string; lines: string[
   if (first && first !== last) lines.push(`Волна ${first.n}: первый удар по стене`);
   if (worst && worst !== first && worst.castleLost >= 15) lines.push(`Волна ${worst.n}: самая тяжёлая из отбитых`);
   if (hero?.kills) lines.push(`Лучшая башня: ${TOWERS[hero.kind].name}, уровень ${hero.level}, на счету ${hero.kills}`);
-  if (kills) lines.push(`Рассыпалось искрами: ${kills}${stats.kills.armor ? `, из них в латах ${stats.kills.armor}` : ''}`);
+  if (kills) lines.push(`Врагов рассыпалось: ${kills}${stats.kills.armor ? `, в латах ${stats.kills.armor}` : ''}`);
   if (stats.lost) lines.push(`Сломано башен в поле: ${stats.lost}`);
   if (stats.aims) lines.push(`Лучи переставлены ${count(stats.aims, 'раз', 'раза', 'раз')}`);
 

@@ -133,6 +133,7 @@ test('подсказок хватает, чтобы продержаться', (
 });
 test('обучение: каждый шаг наступает и выполняется', () => {
   const sim = M.createSim(M.makeLevel(6)), s = sim.state, seen = [];
+  s.castle.hp = s.castle.maxHp = 1e6;
   const now = () => M.LESSONS.find(l => !seen.includes(l.id) && l.ready(s) && !l.done(s));
   for (let k = 0; k < 60000 && s.phase !== 'over' && seen.length < 6; k++) {
     const l = now();
@@ -144,7 +145,33 @@ test('обучение: каждый шаг наступает и выполня
       assert.ok(l.done(s), l.id);
       seen.push(l.id);
     }
+    // четвёртый кристалл приводит к уроку об источнике
+    if (s.wave > 1 && s.crystals.length < 4) (s.points += 500), sim.act({ do: 'crystal' });
     sim.step();
   }
   assert.deepEqual(seen, M.LESSONS.map(l => l.id));
+});
+test('враги у стены: подсказка строит то, что их достаёт, иначе даёт луч, иначе только показывает место', () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const sim = M.createSim(M.makeLevel(seed)), s = sim.state, l = sim.level;
+    s.castle.hp = s.castle.maxHp = 1e6;
+    s.points = 0;
+    sim.act({ do: 'wave' });
+    while (s.enemies.filter(e => e.prey === 'castle').length < 4 && s.time < 200) sim.step();
+    const empty = M.hint(sim);
+    assert.equal(empty.why, 'wall');
+    assert.equal(empty.command, null, 'ни очков, ни башен');
+    const near = c => Math.hypot(empty.at.x - c.x - 0.5, empty.at.z - c.z - 0.5), hitters = s.enemies.filter(e => e.prey === 'castle');
+    assert.ok(hitters.some(e => Math.hypot(e.x - empty.at.x, e.z - empty.at.z) < 3), 'место среди врагов');
+    s.points = 100;
+    const b = M.hint(sim);
+    assert.equal(b.command?.do, 'build', `зерно ${seed}`);
+    assert.ok(near(b.command.cell) <= M.reach(b.command.kind, 1, l.layers.height[b.command.cell.z * l.size + b.command.cell.x]));
+    const r = sim.act(b.command);
+    assert.ok(r.ok, r.why);
+    s.points = 0;
+    const c = M.hint(sim);
+    assert.deepEqual([c.why, c.command?.do, c.command?.tower], ['wall', 'aim', r.id], 'второй луч ей же');
+    assert.ok(sim.act(c.command).ok);
+  }
 });

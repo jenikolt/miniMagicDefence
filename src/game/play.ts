@@ -222,6 +222,11 @@ export class Play implements Hands {
   }
   tap(x: number, y: number, touch: boolean) {
     if (!this.enabled) return;
+    const w = this.wish,
+      q = w && this.ctx.stage.project(w.x, w.y, w.z),
+      wished = w && q && Math.hypot(q.x - x, q.y - y) < 24 ? w.sel : null;
+    // касание метки важнее башни в руке
+    if (wished) this.tool = this.cell = null;
     if (this.tool) {
       const c = this.aimCell(x, y, touch ? 34 : 16);
       if (!c) return;
@@ -235,9 +240,7 @@ export class Play implements Hands {
       else this.ctx.events.emit('ui', 'tap');
       return;
     }
-    const w = this.wish,
-      q = w && this.ctx.stage.project(w.x, w.y, w.z),
-      s = w && q && Math.hypot(q.x - x, q.y - y) < 24 ? w.sel : this.near(x, y),
+    const s = wished ?? this.near(x, y),
       gem = this.gem;
     // выбран кристалл, коснулись башни — направить
     if (gem && s && s !== 'castle' && 'tower' in s) {

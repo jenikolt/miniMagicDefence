@@ -1,20 +1,32 @@
 // Советник: одна подсказка «что сейчас полезнее всего», когда обучение позади. Решает src/sim/hint.ts, здесь слова и место на экране.
 import type { Ctx } from '../core/types';
-import type { Tower, TowerKind } from '../sim/schema';
+import type { Cell, Side, Tower, TowerKind } from '../sim/schema';
 import { hint } from '../sim/hint';
-import { TOWERS } from './content';
+import { FROM, TOWERS } from './content';
 export interface Advice {
   goal: string;
   hint: string;
   point: 'slot' | 'tower' | 'source' | 'gem' | 'upgrade' | 'wave' | null;
   kind?: TowerKind;
   tower?: number;
+  /** Готовое место: у осаждённой стены подходит не любое. */
+  cell?: Cell;
 }
 export function advise(ctx: Ctx): Advice | null {
   const h = hint(ctx.sim);
   if (!h) return null;
   const c = h.command,
     name = (id: number) => `«${TOWERS[(ctx.sim.state.towers.find(t => t.id === id) as Tower).kind].name}»`;
+  if (h.why === 'wall' && h.at) {
+    const m = ctx.sim.level.castle,
+      x = h.at.x - m.x - 0.5,
+      z = h.at.z - m.z - 0.5,
+      side: Side = Math.abs(x) > Math.abs(z) ? (x > 0 ? 'e' : 'w') : z > 0 ? 's' : 'n',
+      goal = `Враги у стены ${FROM[side]}`;
+    if (c?.do === 'build') return { goal, hint: 'Поставьте рядом башню', point: 'slot', kind: c.kind, cell: c.cell };
+    if (c?.do === 'aim' && c.tower !== null) return { goal, hint: `До них достаёт ${name(c.tower)}: дайте ей луч`, point: 'tower', tower: c.tower };
+    return { goal, hint: 'Все лучи заняты, а на башню не хватает очков', point: null };
+  }
   if (!c) return { goal: 'Маны не хватает всем', hint: 'После волны усильте источник или купите кристалл', point: null };
   if (c.do === 'build')
     return h.why === 'free'

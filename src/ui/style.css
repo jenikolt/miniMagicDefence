@@ -92,6 +92,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 #go { display: grid; align-content: center; justify-items: center; min-width: 142px; background: #8f2f3c; font-size: 23px; line-height: 1.1; }
 #go:hover { background: #a93c49; }
 #go small { color: #f0c9c4; }
+#go.wait { background: #3a2a38; color: var(--dim); }
 #go:disabled { background: var(--bg); opacity: 1; }
 [data-next]:not(.mark) { animation: next 1.1s ease-in-out infinite; }
 @keyframes next { 50% { filter: brightness(1.38); } }
@@ -108,8 +109,12 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark.gate .arrow { left: 50%; top: 50%; }
 .mark.gate .arrow::after { left: 46px; border-left-color: var(--gold); }
 .mark.point::before { content: ''; position: absolute; width: 46px; height: 46px; border: 4px solid var(--gold); clip-path: polygon(0 0, 30% 0, 30% 100%, 0 100%, 0 70%, 100% 70%, 100% 100%, 70% 100%, 70% 0, 100% 0, 100% 30%, 0 30%); animation: aim 1s ease-in-out infinite; }
-.mark.point.off::before { pointer-events: auto; cursor: pointer; }
-.mark.point.off::before { width: 40px; height: 40px; }
+.mark.point > span { display: none; }
+.mark.point.off::before { display: none; }
+.mark.point.off > span { display: flex; padding: 8px; background: #7a5a1c; pointer-events: auto; cursor: pointer; }
+.mark.point.off .arrow::after { left: 26px; border-left-color: var(--gold); }
+.mark.squad > span { padding: 4px 12px; background: #7d2430; }
+.mark.squad .arrow::after { left: 28px; border-left-color: var(--bad); }
 @keyframes aim { 50% { scale: 1.3; } }
 @keyframes blink { 50% { opacity: 0.45; } }
 .thumb { width: 44px; height: 40px; image-rendering: pixelated; margin: -6px -4px -2px -4px; }

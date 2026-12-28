@@ -6,7 +6,7 @@ import { bundle } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
 const a = Object.fromEntries(process.argv.slice(2).map(s => (([, k, v]) => [k, v ?? '1'])(s.match(/^--([^=]+)=?(.+)?$/)))),
   [width, height] = (a.size ?? '1280x720').split('x').map(Number),
-  tag = `novice-${width}`,
+  tag = `novice-${width}-${a.seed ?? 11}`,
   { js, css } = await bundle({ minify: true }),
   free = await slot(),
   log = [];

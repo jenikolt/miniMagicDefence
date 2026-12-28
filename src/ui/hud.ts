@@ -2,7 +2,7 @@
 import type { Ctx } from '../core/types';
 import type { Play } from '../game/play';
 import type { EnemyKind, SimEvent, TowerKind } from '../sim/schema';
-import { ENEMIES, LESSONS, TOWERS, type Lesson } from '../game/content';
+import { ENEMIES, FROM, LESSONS, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
 import { btn, el, fmt, html, plural } from './dom';
@@ -99,9 +99,11 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         continue;
       }
       const p = ctx.stage.project(m.x, m.y, m.z),
-        w = m.e.offsetWidth / 2 + 10,
+        w = k.startsWith('point') ? 40 : m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10),
         x = Math.min(innerWidth - w, Math.max(w, p.x)),
-        y = Math.min(bottom, Math.max(top, p.y)),
+        // у меток отрядов есть высота: строка на каждый вид врага
+        tall = k.startsWith('gate') || k.startsWith('squad') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
+        y = Math.min(bottom - tall, Math.max(top + tall, p.y)),
         off = Math.abs(x - p.x) > 24 || Math.abs(y - p.y) > 24;
       m.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       m.e.hidden = off && !m.edge;
@@ -153,10 +155,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       text(
         line,
         !c
-          ? `${t.about}. Сильна: ${t.good}. Слаба: ${t.bad}. Выберите место: светлые площадки на холмах недосягаемы для врагов.`
+          ? `${t.about}. Сильна: ${t.good}. Слаба: ${t.bad}. Выберите площадку.`
           : r && !r.ok
             ? r.why
-            : `${play.height(c) ? 'На холме: дальше стреляет, врагам не достать.' : 'В поле: враги могут её сломать.'} Мана ${fmt(i.drain, 1)}/с. ${free ? 'Свободный кристалл подхватит её сам.' : 'Свободных кристаллов нет: луч придётся перебросить.'}`,
+            : `${play.height(c) ? 'На холме: дальше стреляет, врагам не достать.' : 'В поле: враги могут её сломать.'} ${free ? 'Луч подхватит её сам.' : 'Свободных лучей нет: придётся перебросить.'}`,
       );
       flag(line, 'bad', !!r && !r.ok);
       ok.disabled = !r?.ok;
@@ -187,7 +189,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       text(name.querySelector('span')!, `${TOWERS[t.kind].name}, уровень ${t.level}`);
       text(
         line,
-        `${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? 'Один луч.' : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}, расход ${fmt(i.drain, 1)}/с. ${t.hill ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
+        `${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? (t.mana < t.maxMana * 0.35 ? 'Одного луча мало, просит второй.' : 'Одного луча хватает.') : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}. ${t.hill ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
       );
       flag(line, 'bad', n === 0);
       give.disabled = !play.spare(id);
@@ -276,6 +278,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   function gates() {
     const s = play.s,
       show = s.phase === 'calm' ? s.next.n : 0;
+    squads();
+    // пока отряд не вышел, подпись у входа остаётся
+    if (!show && s.phase === 'wave' && !s.enemies.length) return;
     if (show === plan) return;
     plan = show;
     unmark('gate');
@@ -293,6 +298,27 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         x = gate.cell.x + Math.sign(n - gate.cell.x) * 2.5 * +(Math.abs(n - gate.cell.x) > 3) + 0.5,
         z = gate.cell.z + Math.sign(n - gate.cell.z) * 2.5 * +(Math.abs(n - gate.cell.z) > 3) + 0.5;
       mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
+    }
+  }
+  /** Отряды по входам: где передние и сколько всего. */
+  let fronts: { gate: number; n: number }[] = [];
+  function squads() {
+    const s = play.s,
+      { gates, castle: m } = ctx.sim.level,
+      by = gates.map((_, gate) => ({ gate, n: 0, x: 0, z: 0, d: 1e9 }));
+    if (s.phase === 'wave')
+      for (const e of s.enemies) {
+        const side = by.reduce((a, b) => (Math.hypot(gates[b.gate].cell.x - e.x, gates[b.gate].cell.z - e.z) < Math.hypot(gates[a.gate].cell.x - e.x, gates[a.gate].cell.z - e.z) ? b : a)),
+          d = Math.hypot(e.x - m.x - 0.5, e.z - m.z - 0.5);
+        side.n++;
+        if (d < side.d) Object.assign(side, { x: e.x, z: e.z, d });
+      }
+    fronts = by.filter(g => g.n);
+    for (const g of by) {
+      const p = g.n ? ctx.stage.project(g.x, 0.6, g.z) : null;
+      // виден — подпись не нужна
+      if (!p || (p.x > 0 && p.y > 0 && p.x < innerWidth && p.y < innerHeight)) unmark('squad' + g.gate);
+      else text(mark('squad' + g.gate, 'gate squad', () => [el('span', '', el('b'))], g.x, 0.6, g.z).e.querySelector('b')!, String(g.n));
     }
   }
   /** Новый враг: показать и сказать, чем бить. */
@@ -331,13 +357,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       advLeft = 0.8;
       adv = advise(ctx);
       kindNow = bestKind(ctx.sim);
-      slotNow = play.freeSlot();
+      slotNow = adv?.cell ?? play.freeSlot();
     }
     tip = lesson ? null : adv;
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
       reportLeft -= dt;
       a = report;
-      b = tip?.goal ?? '';
     } else if (lesson) {
       a = lesson.goal;
       if (quiet > 5 || lesson.point === 'slot') b = lesson.hint;
@@ -348,7 +373,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       a = tip?.goal ?? 'Всё готово к волне';
       b = tip?.hint ?? '';
     } else if (s.phase === 'wave') {
-      a = tip?.goal ?? '';
+      a = tip?.goal ?? (fronts.length ? `Враги идут ${fronts.map(f => FROM[ctx.sim.level.gates[f.gate].side]).join(' и ')}` : '');
       b = tip?.hint ?? '';
     }
     if (ctx.run.paused && s.phase === 'wave' && !ui.open) {
@@ -378,7 +403,11 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const sel = p === 'source' || p === 'gem' ? 'castle' : p === 'upgrade' ? { tower: tip!.tower! } : p === 'tower' && aimed ? { tower: aimed.id } : null;
     play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
-      const k = mark('point', 'point', () => [], to.x, to.y, to.z);
+      // за краем экрана вместо рамки — стрелка со значком цели
+      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(p === 'upgrade' ? tip!.tower! : (aimed?.id ?? null)) ?? { kind: 'mana' }).kind as string),
+        id = 'point-' + ico;
+      for (const o of [...list.keys()]) if (o.startsWith('point-') && o !== id) unmark(o);
+      const k = mark(id, 'point', () => [html('span', '', icon(ico))], to.x, to.y, to.z);
       k.e.dataset.next = '';
       const at = to;
       // метка у края: касание везёт туда камеру
@@ -431,7 +460,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
           play.sel = null;
           const r = e.report;
           report = `Волна ${r.n} отбита: +${fmt(r.points)} очков${r.early ? `, за ранний вызов +${fmt(r.early)}` : ''}${r.towersLost ? `, потеряно башен: ${r.towersLost}` : ''}`;
-          reportLeft = 5;
+          reportLeft = 2.6;
           for (const k of Object.keys(play.s.stats.kills) as EnemyKind[]) if (play.s.stats.kills[k]) met.add(k);
         } else if (e.e === 'strike') {
           const m = ctx.sim.level.castle;
@@ -448,7 +477,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if ((toastLeft -= dt) < 0) toast.className = '';
       if ((slow -= dt) <= 0) {
         slow = 0.1;
-        text(q('#h-wave'), s.wave ? `${innerWidth < 500 ? 'В.' : 'Волна'} ${s.wave}` : 'Затишье');
+        text(q('#h-wave'), s.phase === 'calm' ? 'Затишье' : `${innerWidth < 500 ? 'В.' : 'Волна'} ${s.wave}`);
         text(q('#h-hp b'), String(Math.max(0, Math.ceil(s.castle.hp))));
         bar(q('#h-hp u'), s.castle.hp / s.castle.maxHp);
         flag(q('#h-hp'), 'low', s.castle.hp < s.castle.maxHp * 0.35);
@@ -465,6 +494,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         text(go.children[1], s.phase === 'wave' ? `врагов: ${left}` : s.calm === null ? 'когда будете готовы' : `сама через ${Math.ceil(s.calm)} с`);
         go.disabled = s.phase !== 'calm';
         go.hidden = s.phase === 'over';
+        flag(go, 'wait', !s.wave && s.towers.length < 3);
         flag(pause, 'on', ctx.run.paused);
         flag(speed, 'on', ctx.run.speed === 2);
         panel();
