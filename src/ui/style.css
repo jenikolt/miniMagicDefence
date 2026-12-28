@@ -107,8 +107,12 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .thumb { width: 44px; height: 40px; image-rendering: pixelated; margin: -6px -4px -2px -4px; }
 
 /* заставка и окна */
-#intro { position: fixed; inset: 0; display: grid; align-items: end; justify-items: start; padding: calc(24px + var(--st)) calc(5vw + var(--sr)) calc(7vh + var(--sb)) calc(5vw + var(--sl)); background: linear-gradient(75deg, #10131ff2 0%, #10131fb0 34%, #10131f00 62%); }
-#card { max-width: 440px; }
+#intro { position: fixed; inset: 0; z-index: 1; display: grid; align-items: end; justify-items: start; padding: calc(24px + var(--st)) calc(5vw + var(--sr)) calc(7vh + var(--sb)) calc(5vw + var(--sl)); background: linear-gradient(75deg, #10131ff2 0%, #10131fb0 34%, #10131f00 62%); }
+.cover { position: absolute; inset: 0; z-index: -1; background: #141a26 50% 40% / cover; image-rendering: pixelated; transition: opacity 0.8s; }
+.cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(75deg, #10131ff2 0%, #10131fb0 34%, #10131f00 62%); }
+@media (orientation: portrait) { .cover::after { background: linear-gradient(0deg, #10131ff5 0%, #10131fcc 34%, #10131f00 66%); } }
+.cover.gone { opacity: 0; }
+#card { max-width: 440px; position: relative; }
 #card h1 { margin: 0; font: 400 clamp(36px, 6.2vw, 68px)/1 'Press Start 2P', Handjet, sans-serif; letter-spacing: -0.04em; color: var(--ink); text-shadow: 0 4px 0 #0b0d16; }
 #card h1 small { display: block; font-size: 0.4em; color: var(--mana); margin: 0 0 0.6em 0.1em; line-height: 1; }
 #lead { font-size: 19px; margin: 18px 0; text-shadow: 0 2px 0 #0b0d16; }

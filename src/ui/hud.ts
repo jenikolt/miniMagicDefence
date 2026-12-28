@@ -317,6 +317,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
       reportLeft -= dt;
       a = report;
+      b = tip?.goal ?? '';
     } else if (lesson) {
       a = lesson.goal;
       if (quiet > 5 || lesson.point === 'slot') b = lesson.hint;

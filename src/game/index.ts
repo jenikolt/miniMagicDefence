@@ -173,7 +173,8 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         // заставка: камера медленно ходит вокруг замка
         drift += dt;
         const m = ctx.sim.level.castle;
-        stage.look(m.x + 0.5 + Math.sin(drift * 0.05) * 5, m.z + 0.5 + Math.cos(drift * 0.04) * 4, innerWidth > innerHeight ? 1 : -3);
+        // на снимках (bare) камерой управляет съёмка
+        if (!document.body.classList.contains('bare')) stage.look(m.x + 0.5 + Math.sin(drift * 0.05) * 5, m.z + 0.5 + Math.cos(drift * 0.04) * 4, innerWidth > innerHeight ? 1 : -3);
         if (ctx.sim.state.phase === 'calm') ctx.sim.act({ do: 'wave' });
       } else if ((since += dt) > 10) keepSafe();
       play.update(dt);

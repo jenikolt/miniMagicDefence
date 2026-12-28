@@ -28,6 +28,10 @@ export function createUI(ctx: Ctx): Shell {
     modals = root.children[1] as HTMLElement;
   intro.id = 'intro';
   modals.id = 'modals';
+  // пока грузится, вместо пустого неба — обложка
+  const cover = el('div', 'cover');
+  cover.style.backgroundImage = `url("${ctx.assets.url('textures/cover.webp')}")`;
+  intro.prepend(cover);
   const bar = intro.querySelector('#load i') as HTMLElement;
   let count = 0;
   const ui: Shell = {
@@ -37,6 +41,7 @@ export function createUI(ctx: Ctx): Shell {
       bar.style.transform = `scaleX(${k})`;
     },
     ready() {
+      cover.classList.add('gone');
       $('load').hidden = true;
       $('starts').hidden = false;
     },
