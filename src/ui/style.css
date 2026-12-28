@@ -67,6 +67,12 @@ nav button.on .ico path { fill: #251a08; }
 footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); bottom: calc(8px + var(--sb)); display: grid; justify-items: center; gap: 6px; }
 #gems { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .gem { padding: 0 8px; min-width: 44px; background: var(--bg); display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 16px; }
+/* много кристаллов на узком экране: один ряд, у занятых остаётся только знак башни */
+@media (orientation: portrait) and (max-width: 640px) {
+  #gems:has(:nth-child(6)) { flex-wrap: nowrap; }
+  #gems:has(:nth-child(6)) .gem { padding: 0; min-width: 0; width: 43px; }
+  #gems:has(:nth-child(6)) .gem:not([data-k='']) > .ico { display: none; }
+}
 .gem.free { animation: call 1.6s steps(2) infinite; }
 .gem.free .ico { opacity: 0.55; }
 .gem.on { background: #1c6f6b; }

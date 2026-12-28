@@ -422,6 +422,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     },
     on(events: readonly SimEvent[]) {
       for (const e of events) {
+        if (e.e === 'wave' && play.sel === 'castle') play.sel = null;
         if (e.e === 'calm') {
           play.sel = null;
           const r = e.report;
