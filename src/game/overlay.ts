@@ -1,15 +1,15 @@
 // Подсказки на земле: места для башен, выбранная клетка, круг дальности, призрак башни. Рисуются поверх земли.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import type { Cell } from '../sim/schema';
+import { CRAG, type Cell } from '../sim/schema';
 import type { Tool } from './play';
 import { groundY } from '../core/layout';
 const V = `attribute vec4 iCell;attribute vec3 iCol;varying vec2 v;varying vec3 c;varying float k;
-void main(){v=position.xz;c=iCol;k=iCell.w;gl_Position=projectionMatrix*viewMatrix*vec4(iCell.xyz+vec3(position.x*.94+.03,.05,position.z*.94+.03),1.);}`;
+void main(){v=position.xz;c=iCol;k=iCell.w;gl_Position=projectionMatrix*viewMatrix*vec4(iCell.xyz+(iCell.w<-.5?vec3(position.x,.03,position.z):vec3(position.x*.94+.03,.05,position.z*.94+.03)),1.);}`;
 const F = `varying vec2 v;varying vec3 c;varying float k;uniform float time;
 void main(){vec2 d=min(v,1.-v);float e=min(d.x,d.y),m=max(d.x,d.y);bool rim=e<.07&&(k>1.5||m<.34);
-  // тень утёса: редкая косая штриховка, без рамки
-  if(k<-.5){float s=fract((v.x-v.y)*2.+.25);if(s>.3)discard;gl_FragColor=vec4(c,.42);return;}
+  // тень утёса: ровные строки и лёгкая заливка, без рамки
+  if(k<-.5){float s=fract((v.x+v.y)*1.+.25);gl_FragColor=vec4(c,s<.24?.5:.16);return;}
   float a=rim?.95:(k>.5?.16+.08*sin(time*4.):.07);gl_FragColor=vec4(c*(rim?1.15:1.),a);}`;
 const RV = `varying vec3 w;void main(){w=position;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}`;
 const RF = `varying vec3 w;uniform vec3 col;uniform float time,r;
@@ -19,7 +19,8 @@ const GOOD = [0.35, 1.5, 1.35],
   BAD = [1.6, 0.25, 0.2],
   PICK = [1.6, 1.5, 1.1],
   SHADE = [0.62, 0.3, 0.75],
-  MAX = 1536;
+  DARK = [1.25, 0.6, 1.5],
+  MAX = 2600;
 export class Overlay {
   private geo = new THREE.InstancedBufferGeometry();
   private cell = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
@@ -58,10 +59,10 @@ export class Overlay {
     this.n = 0;
     if (o.shadow) {
       const { size: S, layers } = this.ctx.sim.level;
-      for (let i = 0; i < o.shadow.length; i++) if (o.shadow[i] && layers.build[i]) this.put({ x: i % S, z: (i / S) | 0 }, SHADE, -1);
+      for (let i = 0; i < o.shadow.length; i++) if (o.shadow[i] && layers.height[i] < CRAG) this.put({ x: i % S, z: (i / S) | 0 }, SHADE, -1);
     }
     for (const f of o.fed) this.put(f, GOOD, 2);
-    for (const s of o.slots) this.put(s, SLOT, 1);
+    for (const s of o.slots) this.put(s, o.shadow?.[s.z * this.ctx.sim.level.size + s.x] ? DARK : SLOT, 1);
     if (o.cell) this.put(o.cell, o.ok ? GOOD : BAD, 2);
     if (o.picked) this.put(o.picked, PICK, 2);
     this.geo.instanceCount = this.n;
