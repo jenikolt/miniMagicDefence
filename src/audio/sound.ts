@@ -219,6 +219,9 @@ export class Sound implements Audio {
       case 'upgraded':
         this.play('upgraded', 'main', 1, 1, this.atTower(e.tower));
         break;
+      case 'repaired':
+        this.play('repaired', 'main', 1, span(0.96, 1.04), this.atTower(e.tower), 0.1);
+        break;
       case 'source':
         this.play('source', 'main');
         break;

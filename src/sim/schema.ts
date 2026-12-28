@@ -182,6 +182,7 @@ export type SimEvent =
   | { e: 'strike'; enemy: number; prey: number | 'castle'; amount: number }
   | { e: 'built'; tower: number }
   | { e: 'upgraded'; tower: number }
+  | { e: 'repaired'; tower: number }
   | { e: 'gone'; tower: number; cell: Cell; kind: TowerKind; why: 'sold' | 'broken' }
   | { e: 'aimed'; crystal: number; tower: number | null; auto: boolean }
   | { e: 'source' }

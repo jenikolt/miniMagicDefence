@@ -205,6 +205,13 @@ test('на заставке показательный бой молчит, до
   assert.equal(g.s.threat, 0);
   assert.ok(!g.s.loops.horde.on && g.s.loops.wind.on && g.s.music.live.size > 0);
 });
+test('починка слышна и на паузе, тише постройки', () => {
+  const g = game(({ sim: { state: s } }) => s.towers.push(tower(1, 'spark', 20, 20)));
+  g.ctx.run.paused = true;
+  g.s.on([{ e: 'repaired', tower: 1 }], false);
+  assert.equal(g.s.engine.count('repaired'), 1);
+  assert.ok(A.BOOK.repaired.lv < A.BOOK.built.lv);
+});
 test('голодная башня жалуется раз в несколько секунд; мигание нужды не считается', () => {
   const g = game(({ sim: { state: s } }) => s.towers.push(tower(1, 'spark', 20, 20), tower(2, 'frost', 28, 28))),
     [a, b] = g.ctx.sim.state.towers;
