@@ -1,7 +1,7 @@
 // Панель боя: состояние сверху, действия снизу, подписи у входов и стрелки у края экрана.
 import type { Ctx } from '../core/types';
 import type { Play, Tool } from '../game/play';
-import type { EnemyKind, SimEvent, TowerKind } from '../sim/schema';
+import type { Cell, EnemyKind, SimEvent, TowerKind } from '../sim/schema';
 import { ENEMIES, FROM, LESSONS, RELAY, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
@@ -97,6 +97,18 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       d = q('#dock').getBoundingClientRect().top,
       beside = g.bottom > d;
     return { top: goal.getBoundingClientRect().bottom + 14, bottom: (beside ? d : Math.min(d, g.top)) - 18, left: beside ? g.right : 0 };
+  }
+  /** Видна ли клетка и не под панелью ли она. */
+  function seen(c: Cell) {
+    const q = ctx.stage.project(c.x + 0.5, groundY(ctx.sim.level, c.x + 0.5, c.z + 0.5), c.z + 0.5),
+      f = room();
+    return q.x > f.left + 30 && q.x < innerWidth - 30 && q.y > f.top + 20 && q.y < f.bottom - 20;
+  }
+  /** Первая башня: ближайшая к замку площадка на экране, чтобы не искать её за краем. */
+  function nearSeen() {
+    const { castle: m, hills } = ctx.sim.level,
+      d = (c: Cell) => Math.hypot(c.x - m.x, c.z - m.z);
+    return hills.flatMap(h => h.slots).filter(c => ctx.sim.route(c) && seen(c)).sort((a, b) => d(a) - d(b))[0] ?? null;
   }
   /** Показать место карты посередине свободного места, а не под панелью. */
   function show(x: number, y: number, z: number) {
@@ -429,6 +441,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       adv = lesson?.point === 'relay' ? null : advise(ctx);
       kindNow = bestKind(ctx.sim);
       slotNow = adv?.cell ?? (lesson?.point === 'relay' ? (bestMast(ctx.sim)?.cell ?? null) : play.freeSlot());
+      if (slotNow && !s.towers.length && !seen(slotNow)) slotNow = nearSeen() ?? slotNow;
     }
     tip = lesson ? null : adv;
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
@@ -471,10 +484,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
     } else if (p === 'upgrade' && play.picked?.id !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
     else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
-    // призму и первую башню ставят по метке: если она за кадром или под панелью, подводим камеру один раз
+    // призму ставят по метке: если она за кадром или под панелью, подводим камеру один раз
     if (play.tool !== toolSeen) {
       toolSeen = play.tool;
-      if (to && play.tool && (play.tool === 'relay' || !s.towers.length)) aimLeft = 2;
+      if (to && play.tool === 'relay') aimLeft = 2;
     }
     // через кадр: карточка башни меняет высоту панели
     if (aimLeft > 0 && --aimLeft === 0 && to) {
