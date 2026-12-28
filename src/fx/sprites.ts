@@ -11,7 +11,11 @@ export const SPARKLE = 0, // светящийся квадрат, к концу 
   SMOKE = 4, // клуб дыма или пыли
   CRUMB = 5, // камешек: не светится
   STAR = 6, // короткая звезда удара
-  SPIKE = 7; // ледяной шип, растёт из земли
+  SPIKE = 7, // ледяной шип, растёт из земли
+  PRISM = 8, // узел призмы: светлая грань и три цвета вокруг; добавка 0 — тихий
+  CROSS = 9, // красный крест: луч упёрся в скалу
+  DROP = 10, // капля дождя: косой штрих и брызги, место выбирает шейдер
+  RIPPLE = 11; // круг на воде в случайной точке своей клетки
 const VERT = `
 attribute vec4 a0,a1,a2,a3,a4;
 varying vec2 vQ;flat varying vec3 vCol;flat varying vec4 vS;flat varying vec4 vDir; // vS: вид, размер, доля жизни, зерно; vDir: ось осколка, возраст, добавка
@@ -21,10 +25,21 @@ void main(){
   float kind=mod(a2.w,16.),age=(a2.w>=16.?clock.y:clock.x)-a0.w,life=a1.w,t=life<0.?.5:age/life;
   gl_Position=vec4(2.,2.,2.,1.);
   if(life==0.||age<0.||t>=1.)return;
+  if(kind==10.){
+    // капля падает в точку, привязанную к миру: при прокрутке дождь не едет за экраном
+    float q=clock.y/.55+a4.y*7.,n=floor(q),f=q-n;
+    vec2 pad=res+60.,g=floor(mod(vec2(hash(vec2(a4.y*97.,mod(n,911.))),hash(vec2(mod(n,877.)+5.,a4.y*71.)))*pad+toPx(vec3(0.)),pad))-30.;
+    bool fly=f<.72;
+    vec2 box=fly?vec2(5.,14.):vec2(5.,3.),o=fly?g+floor(vec2(.3,1.)*(1.-f/.72)*110.):g-vec2(2.,0.);
+    gl_Position=vec4((o+position.xy*box)/res*2.-1.,-.98,1.);
+    vQ=position.xy*box;vCol=a2.rgb;vS=vec4(kind,14.,f,a4.y);vDir=vec4(fly?1.:0.,0.,age,0.);
+    return;
+  }
   float k=a3.w,run=k>0.?(1.-exp(-k*age))/k:age;
   vec3 p=life<0.?a0.xyz:a0.xyz+a1.xyz*run-vec3(0.,.5*a3.z*age*age,0.);
   p.y=max(p.y,a4.x);
-  float sz=mix(a3.x,a3.y,t);
+  if(kind==11.){float q=clock.y/1.1+a4.y*9.,n=mod(floor(q),911.);t=fract(q);p=a0.xyz+vec3(hash(vec2(n,a4.y*53.))-.5,0.,hash(vec2(a4.y*31.,n))-.5)*.9;}
+  float sz=kind>=8.?a3.x:mix(a3.x,a3.y,t);
   if(kind==7.)sz=a3.x*min(1.,age/.09)*(1.-smoothstep(.72,1.,t));
   float N=floor(sz+.5);
   if(N<1.)return;
@@ -35,7 +50,7 @@ void main(){
   vec4 v=viewMatrix*vec4(p,1.);
   // нижняя половина спрайта лежит на земле в сторону зрителя, иначе её срежет склон
   float low=max(0.,c.y-(o.y+q.y));
-  v.z+=(kind==6.?1.3:kind==1.?.6:.35)+low*${(1.74 / PPU).toFixed(5)};
+  v.z+=(kind==9.?9.:kind==6.?1.3:kind==8.?1.:kind==1.?.6:kind==11.?.05:.35)+low*${(1.74 / PPU).toFixed(5)};
   gl_Position=vec4((o+q)/res*2.-1.,(projectionMatrix*v).z,1.);
   vQ=q;vCol=a2.rgb;vS=vec4(kind,N,t,a4.y);vDir=vec4(dir,age,kind==1.?a4.z:a4.w);
 }`;
@@ -78,6 +93,30 @@ void main(){
     vec2 a=abs(uv);float d=min(a.x+a.y*4.,a.y+a.x*4.);
     if(d>1.)discard;
     c=mix(vec3(1.7),c,smoothstep(.1,.5,d+calm));
+  }else if(kind==8.){
+    vec2 a=abs(q-floor(N*.5));float d=a.x+a.y,H=floor(N*.5),on=vDir.w;
+    float ray=min(a.x,a.y)<.5?1.:0.;
+    if(d<=(on>.5?4.:2.))c=on>.5?vec3(1.75):vCol*1.3;
+    else if(d<=(on>.5?6.:3.))c=vCol;
+    else if(on<.5)discard;
+    else if(d>=H-3.&&d<=H-1.){
+      // кольцо-ромб из трёх цветов медленно обходит узел
+      float s3=floor(fract(atan(uv.y,uv.x)/6.28318+floor(age*8.)/40.)*6.);
+      if(mod(s3,2.)<1.)discard;
+      c=s3<2.?vec3(1.25,.8,1.6):s3<4.?vec3(1.6,1.05,.4):vec3(.6,1.2,1.65);
+    }else if(ray<.5||d>H||mod(d,2.)<1.)discard;
+  }else if(kind==9.){
+    vec2 a=abs(q-floor(N*.5));float e=abs(a.x-a.y);
+    if(e>1.5)discard;
+    c=e<.5?vec3(1.8,1.3,1.1):vCol;
+  }else if(kind==10.){
+    if(vDir.x>.5){if(q.x!=floor(q.y*.3))discard;gl_FragColor=vec4(c,1.)*(.12+.3*(1.-q.y/14.));return;}
+    if(q.y<.5?abs(q.x-2.)>.5:abs(q.x-2.)!=(t<.86?1.:2.)||q.y>1.5)discard;
+    gl_FragColor=vec4(c,1.)*.4*(1.-t)/.28;return;
+  }else if(kind==11.){
+    vec2 e=vec2(uv.x,uv.y*2.);float r=length(e);
+    if(t>.7||abs(r-(.12+t*1.2))>1.1/N*2.*.6)discard;
+    gl_FragColor=vec4(c,1.)*.75*(1.-t/.7);return;
   }
   gl_FragColor=vec4(min(c,vec3(cap)),1.);
 }`;
@@ -93,8 +132,9 @@ export class Sprites {
     max: number,
     private clock: Clocks,
     private rnd: () => number,
+    extra = 0,
   ) {
-    this.pool = new Pool(fixed, max - fixed, 20, [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
+    this.pool = new Pool(fixed, max - fixed, 20, [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], extra);
     this.pool.layer(scene, material(VERT, FRAG), 7);
   }
   /** s0, s1 — размер в игровых пикселях в начале и в конце; scene — идти и на паузе. */
@@ -120,6 +160,10 @@ export class Sprites {
   hold(x: number, y: number, z: number, extra: number) {
     const o = this.pool.slot();
     if (o >= 0) this.write(o, x, y, z, 0, 0, 0, 0, -1, 0, extra, 0);
+  }
+  /** Вечная частица хвоста (дождь). */
+  tail(i: number, x: number, y: number, z: number) {
+    this.write(this.pool.end(i), x, y, z, 0, 0, 0, 0, -1, 0, 0, this.rnd());
   }
   private write(o: number, x: number, y: number, z: number, born: number, vx: number, vy: number, vz: number, life: number, angle: number, extra: number, seed: number) {
     const d = this.pool.data,

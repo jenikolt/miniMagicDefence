@@ -1,9 +1,9 @@
 // Три атаки и горящая земля. Всё по игровому времени: на паузе замирает.
 import type { Ctx } from '../core/types';
 import type { SimEvent, State } from '../sim/schema';
-import { groundY } from '../core/layout';
+import { at, groundY } from '../core/layout';
 import { clamp } from '../core/anim';
-import { EMBER, FROST, FROST_HOT, HOT, SMOKE, SPARK, SPARK_HOT, LIGHT_OF, type RGB } from './colors';
+import { EMBER, FROST, FROST_HOT, HOT, SMOKE, SPARK, SPARK_HOT, STEAM, LIGHT_OF, type RGB } from './colors';
 import { ICE, type Decals } from './decals';
 import type { Clocks, Later } from './pool';
 import type { Ribbons } from './ribbons';
@@ -29,7 +29,10 @@ export class Attacks {
     /** Густота частиц по качеству, 0..1. */
     private rich: number,
   ) {}
+  /** Гроза: огонь шипит под дождём. */
+  private storm = false;
   reset() {
+    this.storm = this.ctx.sim.level.mission.modifiers.includes('storm');
     this.ids.fill(-1);
     // пожары из сохранения уже разгорелись
     const f = this.ctx.sim.state.fires;
@@ -188,6 +191,13 @@ export class Attacks {
       if (rnd() < game * 3 * f.r * thin * force) {
         sp.brush(SPARKLE, EMBER, 1, 2, 1, -0.8, 0.5);
         sp.put(f.x + (rnd() - 0.5) * f.r, y + 0.3, f.z + (rnd() - 0.5) * f.r, rnd() - 0.5, 1, rnd() - 0.5);
+      }
+      // на болоте и броде пожар шипит паром, в грозу — понемногу везде
+      const g = at(level, level.layers.ground, f.x, f.z),
+        wet = g === 3 || g === 4 ? 10 : this.storm ? 2.5 : 0;
+      if (wet && rnd() < game * wet * f.r * thin * force) {
+        sp.brush(PUFF, STEAM, 1.7, 6, 19, -0.9, 0.8);
+        sp.put(f.x + (rnd() - 0.5) * f.r * 1.5, y + 0.15, f.z + (rnd() - 0.5) * f.r * 1.5, 0.3, 1.3, -0.3);
       }
     }
     // горящие: редкий язычок на случайном враге, общий расход не зависит от размера толпы

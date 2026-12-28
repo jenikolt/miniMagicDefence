@@ -17,6 +17,8 @@ export class Pool {
   private lo = 1e9;
   private hi = -1;
   private used = 0;
+  /** Сколько мест хвоста рисовать: они пишутся один раз на карту и живут по кругу (дождь). */
+  tail = 0;
   private shown = 0;
   private rangeA = { start: 0, count: 0 };
   private rangeB = { start: 0, count: 0 };
@@ -29,8 +31,9 @@ export class Pool {
     /** Чисел на экземпляр, кратно 4: атрибуты a0, a1, … по vec4. a0.w — рождение, a1.w — жизнь (0 — пусто, <0 — вечный). */
     readonly stride: number,
     corners: number[],
+    private extra = 0,
   ) {
-    const all = fixed + ring;
+    const all = fixed + ring + extra;
     this.data = new Float32Array(all * stride);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, stride, 1);
     this.buf.setUsage(THREE.DynamicDrawUsage);
@@ -42,7 +45,7 @@ export class Pool {
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
     this.geo.setIndex([0, 1, 3, 0, 3, 2]);
     for (let i = 0; i < stride / 4; i++) this.geo.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4));
-    this.geo.instanceCount = all;
+    this.geo.instanceCount = fixed + ring;
   }
   layer(scene: THREE.Scene, material: THREE.ShaderMaterial, order: number) {
     const m = new THREE.Mesh(this.geo, material);
@@ -65,6 +68,11 @@ export class Pool {
   slot() {
     return this.used < this.fixed ? this.used++ * this.stride : -1;
   }
+  /** Место i в хвосте; звать после clear(), до первого кадра. */
+  end(i: number) {
+    this.hi = Math.max(this.hi, this.fixed + this.ring + i);
+    return (this.fixed + this.ring + i) * this.stride;
+  }
   begin() {
     this.used = 0;
   }
@@ -86,7 +94,8 @@ export class Pool {
       ranges.push(this.rangeB);
     }
     if (ranges.length) this.buf.needsUpdate = true;
-    const live = this.used > 0 || this.endGame > c.game || this.endScene > c.scene;
+    this.geo.instanceCount = this.fixed + this.ring + Math.min(this.tail, this.extra);
+    const live = this.used > 0 || this.tail > 0 || this.endGame > c.game || this.endScene > c.scene;
     for (const m of this.meshes) m.visible = live;
   }
   clear() {
@@ -95,7 +104,7 @@ export class Pool {
     this.lo = this.fixed;
     this.hi = this.fixed + this.ring - 1;
     this.shown = this.fixed;
-    this.used = 0;
+    this.used = this.tail = 0;
     this.endGame = this.endScene = -1;
   }
 }

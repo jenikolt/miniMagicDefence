@@ -1,12 +1,13 @@
 // Гибель, стройка, поломка, удары по замку и его падение.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import type { SimEvent, Tower } from '../sim/schema';
+import type { Relay, SimEvent, Tower, TowerKind } from '../sim/schema';
 import { MAX_CRYSTALS, SOURCE_TOP, groundY } from '../core/layout';
 import { clamp, ease } from '../core/anim';
 import type { Beams } from './beams';
 import { DUST, EMBER, FROST, FROST_HOT, HOT, IRON, LIGHT_OF, MANA, MANA_HOT, SMOKE, SPARK, SPARK_HOT, STONE, STONE_DARK, TINT, type RGB } from './colors';
 import { RING, type Decals } from './decals';
+import { Glass } from './glass';
 import type { Clocks } from './pool';
 import { COLUMN, type Ribbons } from './ribbons';
 import { CRUMB, FIRE, SHARD, SMOKE as PUFF, SPARKLE, STAR, type Sprites } from './sprites';
@@ -26,6 +27,7 @@ export class Scenes {
   private mote = 0;
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
+  private glass: Glass;
   constructor(
     private ctx: Ctx,
     private sp: Sprites,
@@ -35,14 +37,16 @@ export class Scenes {
     private clock: Clocks,
     private rnd: () => number,
     private rich: number,
-  ) {}
+  ) {
+    this.glass = new Glass(ctx, sp, spots, this.burst.bind(this), k => this.lamp(k), rich);
+  }
   reset() {
     this.fall = -1;
     this.quake = 0;
     // продолжили уже павшую оборону: лучей нет, только дым
     if (this.ctx.sim.state.phase === 'over') {
       this.fall = END;
-      this.beams.dark = MAX_CRYSTALS;
+      this.beams.off();
     }
   }
   /** Россыпь: n частиц текущей кистью из точки во все стороны. */
@@ -100,7 +104,7 @@ export class Scenes {
     const { sp, rnd } = this,
       home = e.prey === 'castle',
       c = this.ctx.sim.level.castle,
-      t = home ? null : this.tower(e.prey as number),
+      t = home ? null : this.post(e.prey as number),
       tx = (t ? t.cell.x : c.x) + 0.5,
       tz = (t ? t.cell.z : c.z) + 0.5,
       dx = tx - f.x,
@@ -116,16 +120,27 @@ export class Scenes {
       z = f.z + (dz / d) * 0.45,
       y = f.y + f.h * 0.6;
     sp.floor = f.y;
-    sp.brush(CRUMB, STONE, 0.6, 3, 2, 9);
+    if (t && !('kind' in t)) sp.brush(SHARD, FROST_HOT, 0.6, 5, 3, 9);
+    else sp.brush(CRUMB, STONE, 0.6, 3, 2, 9);
     for (let i = 0; i < n; i++) sp.put(x, y, z, (-dx / d) * 1.4 + (rnd() - 0.5) * 2, 1 + rnd() * 2, (-dz / d) * 1.4 + (rnd() - 0.5) * 2, 0.22, 0, 0.7 + rnd() * 0.5);
     sp.brush(PUFF, DUST, 0.55, 6, 11, -0.4, 2);
     sp.put(x, y - 0.1, z, 0, 0.4, 0, 0.22);
+  }
+  /** Башня или призма: номера общие. */
+  private post(id: number): Tower | Relay | null {
+    for (const r of this.ctx.sim.state.relays) if (r.id === id) return r;
+    return this.tower(id);
   }
   private tower(id: number): Tower | null {
     for (const t of this.ctx.sim.state.towers) if (t.id === id) return t;
     return null;
   }
-  built(id: number) {
+  built(id: number, kind: TowerKind | 'relay') {
+    if (kind === 'relay') {
+      const r = this.post(id);
+      if (r) this.glass.built(r.cell);
+      return;
+    }
     const t = this.tower(id);
     if (!t) return;
     const { sp } = this,
@@ -167,6 +182,8 @@ export class Scenes {
     this.ctx.flashes.pop(m.x, m.y + 0.3, m.z, TINT_LIGHT(t.kind), this.lamp(1.6), 0.8);
   }
   gone(e: Ev<'gone'>) {
+    const { kind } = e;
+    if (kind === 'relay') return this.glass.gone(e.cell, e.why === 'sold');
     const { sp } = this,
       x = e.cell.x + 0.5,
       z = e.cell.z + 0.5,
@@ -180,7 +197,6 @@ export class Scenes {
       return;
     }
     // магия вырывается, камни летят, дым остаётся
-    const kind = e.kind === 'relay' ? 'frost' : e.kind; // временно: у ретранслятора будет своя постройка и гибель
     sp.brush(STAR, HOT[kind], 0.16, 27, 11);
     sp.put(x, y + 1.3, z, 0, 0, 0);
     sp.brush(CRUMB, STONE, 1, 4, 3, 10);
@@ -190,7 +206,7 @@ export class Scenes {
     sp.brush(SPARKLE, TINT[kind], 0.8, 3, 1, 5, 1.5);
     this.burst(Math.ceil(16 * this.rich), x, y + 1.4, z, 3.6, 3);
     sp.brush(FIRE, WHITE, 0.5, 13, 19, -2, 3);
-    if (e.kind === 'flame') this.burst(Math.ceil(7 * this.rich), x, y + 1, z, 2, 1.6);
+    if (kind === 'flame') this.burst(Math.ceil(7 * this.rich), x, y + 1, z, 2, 1.6);
     sp.brush(PUFF, DUST, 1.5, 13, 23, -0.9, 2);
     this.burst(Math.ceil(13 * this.rich), x, y + 0.3, z, 1.8, 0.8, 0.1, 0.3);
     this.spots.put(RING, x, y, z, 0.3, 2.1, TINT[kind], 0.45);
