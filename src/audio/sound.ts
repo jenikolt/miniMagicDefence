@@ -1,0 +1,397 @@
+// Режиссёр звука: события правил и состояние боя → голоса, петли, музыка.
+import type { Audio, Ctx, Events, Level, SimEvent } from '../core/types';
+import type { State, Tower } from '../sim/schema';
+import { groundY } from '../core/layout';
+import { Bank, type ShotName } from './bank';
+import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
+import { Music } from './music';
+const span = (a: number, b: number) => a + Math.random() * (b - a);
+/** Разброс высоты: звонкие звуки ходят ступенями лада, шумные — плавно. */
+const STEPS = [1, 1, 0.8909, 1.1225];
+/** Секунд тишины у голодной башни между жалобами: всей обороны и одной башни. */
+const HUNGER = { wait: 0.7, all: 3.2, one: 7 };
+const WEIGHT = { infantry: 1, pack: 0.6, armor: 2.5 };
+/** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
+export function threatOf(s: State, level: Level) {
+  if (s.phase !== 'wave') return 0;
+  const cx = level.castle.x + 0.5,
+    cz = level.castle.z + 0.5;
+  let near = 0;
+  for (const e of s.enemies) near += WEIGHT[e.kind] * Math.min(3, e.power) * clamp(1 - (Math.hypot(e.x - cx, e.z - cz) - 3) / 11, 0, 1);
+  return clamp(0.18 + 0.5 * (1 - Math.exp(-near / 10)) + 0.5 * (1 - s.castle.hp / Math.max(1, s.castle.maxHp)), 0, 1);
+}
+export class Sound implements Audio {
+  readonly bank: Bank;
+  readonly volume: Audio['volume'];
+  engine: Engine | null = null;
+  music: Music | null = null;
+  threat = 0;
+  private live: AudioContext | null = null;
+  private loops: Record<'wind' | 'crickets' | 'hum' | 'horde' | 'burn', Loop> | null = null;
+  private spot: Place = { gain: 1, pan: 0, lp: 20000 };
+  /** Плотность боя: чем чаще звуки, тем каждый тише. */
+  private heat = 0;
+  private look = 0;
+  private goal = 0;
+  private hordeK = 0;
+  private hordePan = 0;
+  private burnK = 0;
+  private burnPan = 0;
+  private hunger = new Map<number, number>();
+  private asked = new Map<number, number>();
+  private complain = 0;
+  private turning = new Float32Array(16);
+  /** Какой набат уже звучал: 0 — нет, 1 — половина, 2 — четверть. */
+  private alarm = 0;
+  private nature = 9;
+  private clock = 0;
+  private silent = 0;
+  private died = -9;
+  constructor(private ctx: Ctx) {
+    this.bank = new Bank(ctx.quality.mobile ? 3 : 9);
+    const s = ctx.settings;
+    this.volume = {
+      get sound() {
+        return s.sound;
+      },
+      set sound(v) {
+        s.sound = v;
+      },
+      get music() {
+        return s.music;
+      },
+      set music(v) {
+        s.music = v;
+      },
+    };
+    ctx.events.on('ui', n => this.ui(n));
+    // start приходит сразу после level
+    ctx.events.on('start', () => void (this.playing = true));
+    // первое касание включает звук, даже если интерфейс не позвал unlock сам
+    if (!ctx.qa && typeof addEventListener === 'function')
+      for (const n of ['pointerup', 'keydown'] as const) addEventListener(n, () => this.unlock(), { passive: true, capture: true });
+  }
+  // ——— контекст
+  unlock() {
+    // в проверках звука нет совсем
+    if (this.ctx.qa) return;
+    if (!this.live) {
+      const A = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!A) return;
+      // «ambient»: не прерывает музыку игрока и слушается бокового выключателя телефона
+      const session = (navigator as { audioSession?: { type: string } }).audioSession;
+      if (session)
+        try {
+          session.type = 'ambient';
+        } catch {
+          /* старый Safari */
+        }
+      try {
+        const ac = new A({ latencyHint: 'interactive' });
+        this.attach(ac);
+        this.live = ac;
+      } catch (e) {
+        console.warn('Звук недоступен', e);
+        this.engine = null;
+        return;
+      }
+      document.addEventListener('visibilitychange', () => this.sync());
+    }
+    this.sync();
+  }
+  /** Подключить контекст; для проверки — офлайновый. */
+  attach(ac: BaseAudioContext) {
+    const { mobile } = this.ctx.quality,
+      e = (this.engine = new Engine(ac, this.bank, mobile ? 16 : 26, mobile)),
+      loop = (n: string, bus: Bus) => new Loop(e, this.bank, n, bus);
+    this.music = new Music(e, this.bank);
+    this.loops = {
+      wind: loop('wind', 'amb'),
+      crickets: loop('crickets', 'amb'),
+      hum: loop('hum', 'amb'),
+      horde: loop('horde', 'mob'),
+      burn: loop('burn', 'mob'),
+    };
+    e.volume(this.ctx.settings.sound, this.ctx.settings.music);
+  }
+  private get muted() {
+    return !(this.ctx.settings.sound > 0 || this.ctx.settings.music > 0);
+  }
+  /** Контекст работает, только когда вкладка видна и что-то включено. */
+  private sync() {
+    const ac = this.live;
+    if (!ac) return;
+    const want = !document.hidden && this.silent < 0.4;
+    if (want && ac.state !== 'running') {
+      this.woken = performance.now();
+      ac.resume().catch(() => {});
+    }
+    if (!want && ac.state === 'running') ac.suspend().catch(() => {});
+  }
+  /** Слышно ли сейчас: иначе звуки не копим. Первое касание звучит, пока контекст ещё просыпается. */
+  private get awake() {
+    if (!this.engine) return false;
+    return !this.live || this.live.state === 'running' || (!document.hidden && performance.now() - this.woken < 500);
+  }
+  private woken = -9e3;
+  private wasMuted = false;
+  /** Идёт партия игрока. На заставке показательный бой молчит: слышны долина и музыка. */
+  private playing = false;
+  // ——— где звучит
+  private at(x: number, z: number, up = 1, floor = 0): Place {
+    const o = this.spot,
+      p = this.ctx.stage.project(x, groundY(this.ctx.sim.level, x, z) + up, z),
+      w = globalThis.innerWidth || 1280,
+      h = globalThis.innerHeight || 720,
+      nx = (p.x / w) * 2 - 1,
+      ny = (p.y / h) * 2 - 1,
+      off = Math.max(0, Math.abs(nx) - 1, Math.abs(ny) - 1);
+    if (!Number.isFinite(nx + ny)) return CENTER;
+    o.pan = clamp(nx * 0.65, -0.8, 0.8);
+    o.gain = Math.max(floor, 1 / (1 + 1.8 * off));
+    o.lp = off > 0.05 ? Math.max(1100, 7000 / (1 + 2.2 * off)) : 20000;
+    return o;
+  }
+  private atTower(id: number, floor = 0) {
+    for (const t of this.ctx.sim.state.towers) if (t.id === id) return this.at(t.cell.x + 0.5, t.cell.z + 0.5, 1.5, floor);
+    return CENTER;
+  }
+  private play(n: ShotName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0) {
+    const wide = bus === 'ui' ? 0 : 1.2;
+    if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap);
+    const ok = this.engine!.shot(n, bus, (gain * 10 ** (span(-2.5, 1) / 20)) / Math.sqrt(1 + this.heat / 5), rate, at, gap);
+    if (ok) this.heat++;
+    return ok;
+  }
+  private ui(n: Events['ui']) {
+    if (this.awake) this.play(n, 'ui', 1, 1, CENTER, 0.05);
+  }
+  // ——— события правил
+  level() {
+    this.playing = false;
+    this.hunger.clear();
+    this.asked.clear();
+    this.turning.fill(0);
+    for (const c of this.ctx.sim.state.crystals) this.turning[c.id & 15] = c.turning;
+    const { hp, maxHp } = this.ctx.sim.state.castle;
+    this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
+    this.threat = this.goal = this.heat = this.look = 0;
+    this.engine?.clear();
+    this.music?.hush(1.2);
+  }
+  on(events: readonly SimEvent[]) {
+    if (!events.length || !this.playing || !this.awake) return;
+    for (const e of events) this.hear(e);
+  }
+  private hear(e: SimEvent) {
+    const s = this.ctx.sim.state,
+      { level } = this.ctx.sim;
+    switch (e.e) {
+      case 'shot': {
+        const step = STEPS[(Math.random() * STEPS.length) | 0],
+          // старшая башня бьёт ниже и весомее, напитанная двумя лучами — ярче
+          grow = Math.min(4, e.level - 1),
+          rate = (e.kind === 'frost' ? step : span(0.93, 1.07)) * (1 - 0.03 * grow) * (1 + 0.1 * e.boost);
+        this.play(e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
+        break;
+      }
+      case 'death':
+        // гибель целой стаи — россыпь, а не шквал: не больше дюжины в секунду на всех
+        if (this.clock - this.died < 0.085) break;
+        if (
+          this.play(
+            `die_${e.kind}`,
+            'mob',
+            Math.min(1.3, 0.85 + 0.15 * e.power),
+            span(0.94, 1.06) / Math.min(1.2, 0.9 + 0.1 * e.power),
+            this.at(e.x, e.z, 0.5),
+          )
+        )
+          this.died = this.clock;
+        break;
+      case 'strike':
+        if (e.prey === 'castle') this.struck(s);
+        else this.play('hit', 'mob', 1.1, span(0.94, 1.06), this.atTower(e.prey, 0.5), 0.16);
+        break;
+      case 'built':
+        this.play('built', 'main', 1, span(0.98, 1.02), this.atTower(e.tower));
+        break;
+      case 'upgraded':
+        this.play('upgraded', 'main', 1, 1, this.atTower(e.tower));
+        break;
+      case 'source':
+        this.play('source', 'main');
+        break;
+      case 'crystal':
+        this.play('crystal', 'main');
+        break;
+      case 'gone':
+        this.hunger.delete(e.tower);
+        this.asked.delete(e.tower);
+        if (e.why === 'broken') this.engine!.duck(0.4, 0.6);
+        this.play(e.why, 'main', 1, span(0.96, 1.04), this.at(e.cell.x + 0.5, e.cell.z + 0.5, 0.5, 0.6), 0.1);
+        break;
+      case 'aimed':
+        // включение луча услышит update, когда поворот кончится
+        this.turning[e.crystal & 15] = e.tower === null ? 0 : 1e-3;
+        this.play(
+          'turn',
+          'main',
+          e.auto ? 0.6 : 1,
+          e.tower === null ? 0.7 : 1,
+          e.tower === null ? CENTER : this.atTower(e.tower, 0.5),
+          0.05,
+        );
+        break;
+      case 'wave': {
+        const g = level.gates[s.queue[0]?.gate ?? -1]?.cell;
+        // рог трубит с той стороны, откуда идут первые
+        let at = CENTER;
+        if (g) {
+          at = this.at(g.x + 0.5, g.z + 0.5, 0, 1);
+          at.gain = 1;
+          at.lp = 20000;
+        }
+        this.engine!.duck(1.6, 0.6);
+        this.play('wave', 'main', 1, 1, at, 1);
+        break;
+      }
+      case 'calm':
+        this.play('calm', 'main', 1, 1, CENTER, 1);
+        break;
+      case 'fall':
+        this.engine!.duck(5.2, 0.12);
+        this.music!.hush(9);
+        this.play('fall', 'main', 1, 1, CENTER, 5);
+        break;
+    }
+  }
+  /** Удар по замку: толпа бьёт часто, слышен один тяжёлый удар в полсекунды, тем громче, чем меньше осталось. */
+  private struck(s: State) {
+    const k = s.castle.hp / Math.max(1, s.castle.maxHp),
+      now = k < 0.25 ? 2 : k < 0.5 ? 1 : 0,
+      c = this.ctx.sim.level.castle;
+    if (this.play('castle', 'hurt', 0.8 + 0.4 * (1 - k), span(0.95, 1.05), this.at(c.x + 0.5, c.z + 0.5, 2, 0.75), 0.5))
+      this.engine!.duck(0.3, 0.42);
+    if (now > this.alarm && s.castle.hp > 0) this.play('bell', 'main', 1, now === 2 ? 1.1225 : 1, CENTER, 2);
+    this.alarm = Math.max(now, this.alarm);
+  }
+  // ——— каждый кадр
+  update(dt: number) {
+    const { ctx } = this,
+      e = this.engine;
+    if (ctx.qa && !e) return;
+    // печём понемногу; на паузе и заставке времени больше
+    if (this.bank.left) this.bank.work(ctx.run.paused ? 5 : 1.5);
+    if (!e) return;
+    e.volume(ctx.settings.sound, ctx.settings.music);
+    this.silent = this.muted ? this.silent + dt : 0;
+    if (this.live) {
+      if (this.silent >= 0.4 ? this.live.state === 'running' : this.silent === 0 && this.wasMuted) this.sync();
+      this.wasMuted = this.muted;
+    }
+    if (!this.awake) return;
+    this.clock += dt;
+    this.heat *= Math.exp(-dt / 0.9);
+    const s = ctx.sim.state,
+      go = this.playing && !ctx.run.paused,
+      run = go && s.phase !== 'over';
+    e.fight(go);
+    e.update();
+    if ((this.look -= dt) <= 0) {
+      this.look = 0.25;
+      this.survey(s);
+    }
+    this.threat += (this.goal - this.threat) * (1 - Math.exp(-dt / (this.goal > this.threat ? 1.2 : 3)));
+    this.beams(s);
+    if (run) this.hungry(s.towers, dt);
+    this.valley(s, run, dt);
+    if (ctx.settings.music > 0) this.music!.update(this.threat, this.playing ? s.wave : 0);
+  }
+  /** Раз в четверть секунды: угроза, толпа и огонь в кадре. */
+  private survey(s: State) {
+    const { stage, sim } = this.ctx;
+    this.goal = this.playing ? threatOf(s, sim.level) : 0;
+    let n = 0,
+      sum = 0,
+      f = 0,
+      fs = 0;
+    // толпу оцениваем по каждому восьмому: панорама — в среднем
+    const step = Math.max(1, s.enemies.length >> 4);
+    for (let i = 0; i < s.enemies.length; i += step) {
+      const q = s.enemies[i];
+      if (!stage.sees(q.x, q.z, 2)) continue;
+      n += step;
+      sum += this.at(q.x, q.z, 0).pan * step;
+    }
+    const fires = Math.min(8, s.fires.length);
+    for (let i = 0; i < fires; i++) {
+      const q = s.fires[i];
+      if (!stage.sees(q.x, q.z, 1)) continue;
+      f++;
+      fs += this.at(q.x, q.z, 0).pan;
+    }
+    this.hordeK = 1 - Math.exp(-n / 28);
+    if (n) this.hordePan = (sum / n) * 0.8;
+    this.burnK = 1 - Math.exp(-f / 3);
+    if (f) this.burnPan = fs / f;
+  }
+  /** Поворот луча кончился: звон у башни; второй луч на ту же башню — квартой выше. */
+  private beams(s: State) {
+    for (const c of s.crystals) {
+      const i = c.id & 15,
+        was = this.turning[i];
+      if (was > 0 && c.turning <= 0) {
+        this.turning[i] = 0;
+        if (c.tower === null) continue;
+        let n = 0;
+        for (const q of s.crystals) if (q.tower === c.tower) n++;
+        this.play('lock', 'main', 1, n > 1 ? 1.3348 : 1, this.atTower(c.tower, 0.5), 0.04);
+      } else if (c.turning > 0) this.turning[i] = c.tower === null ? 0 : c.turning;
+    }
+  }
+  /** Голодные башни жалуются по очереди, тихо и редко. */
+  private hungry(towers: Tower[], dt: number) {
+    this.complain -= dt;
+    let who: Tower | null = null,
+      old = Infinity;
+    for (const t of towers) {
+      const had = this.hunger.get(t.id) ?? 0,
+        // нужда мигает, когда маны на донышке: копим и забываем плавно
+        k = t.hungry ? Math.min(1.5, had + dt) : Math.max(0, had - dt);
+      if (k !== had) this.hunger.set(t.id, k);
+      if (!t.hungry || k < HUNGER.wait) continue;
+      const last = this.asked.get(t.id) ?? -99;
+      if (last < old && this.clock - last > HUNGER.one) {
+        old = last;
+        who = t;
+      }
+    }
+    if (!who || this.complain > 0) return;
+    if (this.play('hungry', 'main', 1, 1, this.atTower(who.id, 0.45))) {
+      this.asked.set(who.id, this.clock);
+      this.complain = HUNGER.all;
+    }
+  }
+  /** Фон: ветер сильнее у края карты, сверчки смолкают от угрозы, источник гудит из замка. */
+  private valley(s: State, run: boolean, dt: number) {
+    const L = this.loops!,
+      { level } = this.ctx.sim,
+      over = s.phase === 'over',
+      c = level.castle,
+      p = this.at(c.x + 0.5, c.z + 0.5, 3),
+      near = p.gain,
+      pan = p.pan;
+    L.wind.set(0.7 + 0.5 * (1 - near) + 0.35 * this.threat, 0, 1.5);
+    L.crickets.set(1 - Math.min(0.92, this.threat * 1.9), 0.25, this.threat > 0.1 ? 0.6 : 3);
+    L.hum.set(over ? 0 : near * (0.6 + 0.4 * (s.store.mana / Math.max(1, s.store.max))), pan, over ? 1 : 0.4);
+    L.horde.set(run ? this.hordeK : 0, this.hordePan, 0.35);
+    L.burn.set(run ? this.burnK * 0.9 : 0, this.burnPan, 0.25);
+    if (this.threat > 0.1 || over || (this.nature -= dt) > 0) return;
+    this.nature = span(14, 34);
+    this.spot.pan = span(-0.8, 0.8);
+    this.spot.gain = span(0.5, 1);
+    this.spot.lp = 3500;
+    this.play(Math.random() < 0.6 ? 'owl' : 'bird', 'amb', 1, span(0.95, 1.05), this.spot);
+  }
+}

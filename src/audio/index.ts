@@ -1,5 +1,4 @@
 import type { Audio, Ctx } from '../core/types';
-/** Пустышка до прихода звукорежиссёра. */
-export function createAudio(_: Ctx): Audio {
-  return { unlock() {}, volume: { sound: 1, music: 1 } };
-}
+import { Sound } from './sound';
+/** Звук игры. Всё синтезируется на месте, файлов нет; разбор — docs/AUDIO.md. */
+export const createAudio = (ctx: Ctx): Audio => new Sound(ctx);
