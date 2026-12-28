@@ -78,8 +78,7 @@ export class Play implements Hands {
     const r = this.do({ do: 'build', kind: this.tool, cell: this.cell });
     if (r.ok) {
       this.cell = null;
-      // хватает ещё на одну — инструмент остаётся в руке
-      if (!this.ctx.sim.can({ do: 'build', kind: this.tool, cell: this.freeSlot() ?? { x: 0, z: 0 } }).ok) this.tool = null;
+      this.tool = null;
     }
   }
   /** Ближайшее к замку свободное место на холме. */

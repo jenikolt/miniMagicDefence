@@ -1,0 +1,30 @@
+// Цвета магии: основа из палитры художника, белое ядро и тёмный край — отсюда. Числа линейные, 1 — предел экрана, выше — сияние.
+import * as THREE from 'three';
+import pal from '../art/palette.json';
+import type { TowerKind } from '../sim/schema';
+export type RGB = readonly [number, number, number];
+const c = new THREE.Color(),
+  from = (hex: string, k = 1, white = 0): RGB => {
+    c.set(hex);
+    return [(c.r + (1 - c.r) * white) * k, (c.g + (1 - c.g) * white) * k, (c.b + (1 - c.b) * white) * k];
+  };
+export const MANA = from(pal.mana, 1.15),
+  MANA_HOT = from(pal.mana, 1.6, 0.5),
+  MANA_DIM = from(pal.mana, 0.55),
+  DRY: RGB = [0.3, 0.5, 0.6],
+  SPARK = from(pal.spark, 1.35),
+  SPARK_HOT = from(pal.spark, 1.8, 0.45),
+  FLAME: RGB = [1.5, 0.5, 0.1],
+  EMBER: RGB = [1.7, 0.75, 0.2],
+  FROST = from(pal.frost, 1.05),
+  FROST_HOT = from(pal.frost, 1.6, 0.5),
+  STONE = from(pal.stone, 0.95),
+  STONE_DARK = from(pal.stoneDark, 0.7),
+  DUST: RGB = [0.13, 0.115, 0.115],
+  SMOKE: RGB = [0.05, 0.05, 0.065],
+  IRON = from(pal.steel, 0.7);
+export const TINT: Record<TowerKind, RGB> = { spark: SPARK, flame: EMBER, frost: FROST };
+export const HOT: Record<TowerKind, RGB> = { spark: SPARK_HOT, flame: [1.8, 1.25, 0.5], frost: FROST_HOT };
+/** Цвета вспышек-светильников. */
+export const LIGHT = [pal.spark, pal.flame, pal.frost, pal.mana] as const;
+export const LIGHT_OF: Record<TowerKind | 'mana', number> = { spark: 0, flame: 1, frost: 2, mana: 3 };

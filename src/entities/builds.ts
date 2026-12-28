@@ -23,6 +23,12 @@ export class Builds {
   private crystals = new Map<number, Shown>();
   /** Неподвижные части замка и башен, склеенные по материалам. */
   private solid = new THREE.Group();
+  /** Секунд с падения замка; −1 — стоит. */
+  private fallen = -1;
+  private lamp = 0;
+  fall() {
+    this.fallen = 0;
+  }
   constructor(private ctx: Ctx) {
     ctx.stage.scene.add(this.root);
   }
@@ -39,6 +45,10 @@ export class Builds {
     return { g, gem, glow, material, k: 1, busy: false, top };
   }
   clear() {
+    const w = this.ctx.mats.get('window') as THREE.MeshLambertMaterial;
+    this.lamp ||= w.emissiveIntensity;
+    w.emissiveIntensity = this.lamp;
+    this.fallen = -1;
     for (const s of [...this.towers.values(), ...this.crystals.values()]) s.material.dispose();
     this.dropSolid();
     this.root.clear();
@@ -155,6 +165,12 @@ export class Builds {
   }
   update(dt: number, time: number) {
     const { state } = this.ctx.sim;
+    if (this.fallen >= 0) {
+      // часы те же, что в src/fx/scenes.ts: лучи гаснут по одному, на 2.1 с источник вырывается вверх
+      this.fallen += dt;
+      (this.ctx.mats.get('window') as THREE.MeshLambertMaterial).emissiveIntensity = this.lamp * Math.max(0, 1 - this.fallen / 2.6);
+      if (this.source) this.source.visible = this.fallen < 2.1;
+    }
     if (this.source) {
       this.source.rotation.y = time * 0.6;
       this.source.position.y += (3.3 + Math.sin(time * 1.4) * 0.08 - this.source.position.y) * 0.2;
@@ -162,7 +178,8 @@ export class Builds {
     for (const c of state.crystals) {
       const s = this.crystals.get(c.id);
       if (!s) continue;
-      s.k = damp(s.k, c.tower === null ? 0.35 : 0.8 + c.flow * 0.12, 6, dt);
+      const out = this.fallen > 0.15 + 0.22 * c.id;
+      s.k = damp(s.k, out ? 0 : c.tower === null ? 0.35 : 0.8 + c.flow * 0.12, 6, dt);
       s.glow.value = s.k;
       if (s.gem) s.gem.rotation.y = time * (c.tower === null ? 0.4 : 1.8);
     }
@@ -170,7 +187,7 @@ export class Builds {
       const s = this.towers.get(t.id);
       if (!s) continue;
       const low = t.mana < t.maxMana * 0.2;
-      s.k = damp(s.k, t.hungry || low ? 0.12 + 0.2 * +(Math.sin(time * 9) > 0.3) : 1 + t.boost * 0.9, 10, dt);
+      s.k = damp(s.k, this.fallen > 1.5 ? 0 : t.hungry || low ? 0.12 + 0.2 * +(Math.sin(time * 9) > 0.3) : 1 + t.boost * 0.9, 10, dt);
       s.glow.value = s.k;
       if (s.gem) s.gem.rotation.y = time * (0.5 + t.boost * 2);
     }

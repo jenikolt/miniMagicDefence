@@ -184,7 +184,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         saved = null;
         ending();
       }
-      ctx.run.paused = started ? (held || ui.open) && fallen < 0 : ui.open;
+      if (started || !document.body.classList.contains('bare')) ctx.run.paused = started ? (held || ui.open) && fallen < 0 : ui.open;
     },
   };
 }
