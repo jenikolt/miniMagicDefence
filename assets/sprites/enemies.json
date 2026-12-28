@@ -1,1 +1,1 @@
-{"size": 64, "foot": [32, 14], "cols": 32, "kinds": {"infantry": {"base": 0, "h": 1.25}}}
+{"size": 64, "foot": [32, 14], "cols": 32, "kinds": {"armor": {"base": 0, "h": 1.61}, "infantry": {"base": 128, "h": 1.3}, "pack": {"base": 256, "h": 0.79}}}

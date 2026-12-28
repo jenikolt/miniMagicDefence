@@ -11,13 +11,20 @@ ANIMS = [('walk', 6), ('hit', 5), ('die', 5)]    # всего 16
 ENEMY, ENEMY_FILE = {}, {}
 C30, S30 = math.cos(math.pi / 6), .5
 LIGHT = unit(np.array([-.55, .75, .45]))         # в осях экрана: слева, сверху, к зрителю
-TONES = [(.42, .40, .62), (.70, .68, .82), (1.0, 1.0, .98), (1.28, 1.24, 1.08)]  # тень холодная, свет тёплый
+TONES = [(.42, .40, .62), (.70, .68, .82), (1.0, 1.0, .98), (1.2, 1.16, 1.02)]  # тень холодная, свет тёплый
 HEX = {k: np.array([int(v[i:i + 2], 16) for i in (1, 3, 5)], float) for k, v in json.load(open(ROOT + '/src/art/palette.json', encoding='utf-8')).items()}
 GLOW = ('eye', 'mana', 'window', 'flame', 'spark', 'frost')
 
 def enemy(name):
     def deco(f): ENEMY[name] = f; ENEMY_FILE[name] = f"{HERE}/{f.__code__.co_filename}"; return f
     return deco
+
+def limb(p, mat, a, b, r, r2=None): p.rod(mat, a, b, r, r2, seg=6)
+def gait(ph, step, lift):
+    """Шаг одной ноги: половину круга стопа стоит и уезжает назад, половину летит вперёд. → (z, высота)."""
+    ph %= 1
+    if ph < .5: return step * (1 - 4 * ph), 0
+    q = ph * 2 - 1; return step * (2 * q - 1), lift * math.sin(PI * q)
 
 def shoot(tris, d):
     """Кадр SIZE×SIZE RGBA: tris — (P, N, M) всей фигуры, d — направление 0..7 (0 — лицом к зрителю, дальше вправо)."""
@@ -92,7 +99,10 @@ def render(name):
             p = Part(name); ENEMY[name](p, anim, i / n if anim == 'walk' else i / (n - 1)); bake_part(p)
             out.append((p.tri[0], p.tri[1], p.tri[3]))
     print(f'{name}: {len(out[0][2])} тр, высота {out[0][0][:, 1].max():.2f}')
-    return np.array([[shoot(f, d) for f in out] for d in range(8)]), float(out[0][0][:, 1].max())
+    img = np.array([[shoot(f, d) for f in out] for d in range(8)])
+    A = img[..., 3] > 0; cut = A[:, :, [0, 1, -2, -1]].any((2, 3)) | A[:, :, :, [0, 1, -2, -1]].any((2, 3))
+    if cut.any(): print('  УПЁРЛОСЬ В КРАЙ КАДРА (направление, кадр):', [tuple(map(int, q)) for q in np.argwhere(cut)])
+    return img, float(out[0][0][:, 1].max())
 
 def make_sprites(opt):
     names = opt['only'].split(',') if 'only' in opt else list(ENEMY)
