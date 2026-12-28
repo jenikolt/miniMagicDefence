@@ -79,6 +79,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .card.poor small { color: var(--bad); }
 .info { max-width: 380px; min-width: 200px; padding: 2px 6px; }
 .info h3 { margin: 0 0 2px; font-size: 23px; line-height: 1.1; display: flex; gap: 7px; align-items: center; }
+.info h3 .x { margin: -4px -4px -4px auto; padding: 4px; width: 40px; height: 40px; background: none; }
 .info p { margin: 0; font-size: 15px; line-height: 1.25; color: #d6d3e0; }
 .info p.bad { color: #ffb3a6; }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
@@ -101,7 +102,8 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark.gate .arrow { left: 50%; top: 50%; }
 .mark.gate .arrow::after { left: 46px; border-left-color: var(--gold); }
 .mark.point::before { content: ''; position: absolute; width: 46px; height: 46px; border: 4px solid var(--gold); clip-path: polygon(0 0, 30% 0, 30% 100%, 0 100%, 0 70%, 100% 70%, 100% 100%, 70% 100%, 70% 0, 100% 0, 100% 30%, 0 30%); animation: aim 1s ease-in-out infinite; }
-.mark.point.off::before { width: 26px; height: 26px; }
+.mark.point.off::before { pointer-events: auto; cursor: pointer; }
+.mark.point.off::before { width: 40px; height: 40px; }
 @keyframes aim { 50% { scale: 1.3; } }
 @keyframes blink { 50% { opacity: 0.45; } }
 .thumb { width: 44px; height: 40px; image-rendering: pixelated; margin: -6px -4px -2px -4px; }

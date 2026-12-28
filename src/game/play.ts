@@ -4,6 +4,7 @@ import type { Ctx } from '../core/types';
 import type { Cell, Command, Crystal, Result, State, Tower, TowerKind } from '../sim/schema';
 import type { Hands } from '../core/input';
 import { groundY } from '../core/layout';
+import { bestKind, bestSlot, hint } from '../sim/hint';
 import { Overlay } from './overlay';
 export type Sel = { tower: number } | { crystal: number } | 'castle' | null;
 /** Радиус подбора башни или кристалла под пальцем, CSS-пиксели. */
@@ -21,6 +22,8 @@ export class Play implements Hands {
   say: (text: string, bad?: boolean) => void = () => {};
   /** Что-то сделано: гасим отложенную подсказку. */
   acted = 0;
+  /** Что сейчас советует подсказка: под её меткой выбираем именно это. */
+  wish: { sel: Sel; x: number; y: number; z: number } | null = null;
   enabled = false;
   private overlay: Overlay;
   private v = new THREE.Vector3();
@@ -81,21 +84,9 @@ export class Play implements Hands {
       this.tool = null;
     }
   }
-  /** Ближайшее к замку свободное место на холме. */
+  /** Свободное место на холме, которое сейчас нужнее всего. */
   freeSlot(): Cell | null {
-    const { level } = this.ctx.sim,
-      m = level.castle;
-    let best: Cell | null = null,
-      d0 = 1e9;
-    for (const h of level.hills)
-      for (const c of h.slots) {
-        const d = Math.hypot(c.x - m.x, c.z - m.z);
-        if (d < d0 && !this.s.towers.some(t => t.cell.x === c.x && t.cell.z === c.z)) {
-          d0 = d;
-          best = c;
-        }
-      }
-    return best;
+    return bestSlot(this.ctx.sim, this.tool ?? bestKind(this.ctx.sim));
   }
   beams(tower: number) {
     return this.s.crystals.filter(c => c.tower === tower);
@@ -108,6 +99,9 @@ export class Play implements Hands {
   }
   /** Чей луч отдать: свободный, иначе у самой спокойной башни. */
   spare(tower: number): Crystal | null {
+    // если этой башне советуют луч, берём именно его
+    const h = hint(this.ctx.sim)?.command;
+    if (h?.do === 'aim' && h.tower === tower) return this.s.crystals.find(c => c.id === h.crystal) ?? null;
     let best: Crystal | null = null,
       n0 = 1e9;
     for (const c of this.s.crystals) {
@@ -124,7 +118,8 @@ export class Play implements Hands {
   /** Одно касание во время боя: дать башне ещё луч. */
   give(tower: number) {
     const c = this.spare(tower);
-    if (c) this.aim(c.id, tower);
+    // дело сделано — карточки башен снова на виду
+    if (c && this.aim(c.id, tower).ok) this.sel = null;
   }
   aim(crystal: number, tower: number | null) {
     return this.do({ do: 'aim', crystal, tower });
@@ -240,7 +235,9 @@ export class Play implements Hands {
       else this.ctx.events.emit('ui', 'tap');
       return;
     }
-    const s = this.near(x, y),
+    const w = this.wish,
+      q = w && this.ctx.stage.project(w.x, w.y, w.z),
+      s = w && q && Math.hypot(q.x - x, q.y - y) < 24 ? w.sel : this.near(x, y),
       gem = this.gem;
     // выбран кристалл, коснулись башни — направить
     if (gem && s && s !== 'castle' && 'tower' in s) {

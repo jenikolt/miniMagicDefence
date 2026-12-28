@@ -9,6 +9,7 @@ import { btn, el, fmt, html, plural } from './dom';
 import { icon } from './icons';
 import { thumb } from './thumb';
 import { advise, type Advice } from '../game/advice';
+import { bestKind } from '../sim/hint';
 const KINDS: TowerKind[] = ['spark', 'flame', 'frost'];
 export const NEXT_WAVE = 'Начать волну';
 /** Менять DOM только при новом значении. */
@@ -171,6 +172,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       fix = btn('', () => play.do({ do: 'repair', tower: id }), 'fix'),
       sell = btn('', () => play.do({ do: 'sell', tower: id }), 'quiet');
     give.innerHTML = `${icon('beam')}<span>Дать луч</span>`;
+    const x = btn('', () => play.select(null), 'x');
+    x.innerHTML = icon('x');
+    x.title = x.ariaLabel = 'Закрыть';
+    name.append(x);
     tray.replaceChildren(el('div', 'info', name, line), el('div', 'acts', give, up, fix, sell));
     live = () => {
       const t = play.tower(id);
@@ -178,7 +183,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       const h = play.height(t.cell),
         i = ctx.sim.info(t.kind, t.level, h),
         n = play.beams(id).length;
-      text(name.lastElementChild!, `${TOWERS[t.kind].name}, уровень ${t.level}`);
+      text(name.querySelector('span')!, `${TOWERS[t.kind].name}, уровень ${t.level}`);
       text(
         line,
         `${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? 'Один луч.' : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}, расход ${fmt(i.drain, 1)}/с. ${t.hill ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
@@ -304,6 +309,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     report = '',
     reportLeft = 0,
     tip: Advice | null = null;
+  // совет пересчитываем после каждого действия и изредка сам: чтобы не мигал и не стоил кадра
+  let adv: Advice | null = null,
+    kindNow: TowerKind = 'spark',
+    slotNow: ReturnType<typeof play.freeSlot> = null,
+    advLeft = 0,
+    advKey = '';
   function coach(dt: number) {
     const s = play.s;
     quiet = play.acted !== lastActed ? 0 : quiet + dt;
@@ -313,7 +324,15 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     let a = '',
       b = '';
     const kind = meet();
-    tip = lesson ? null : advise(ctx, play);
+    const key = [play.acted, ctx.sim.level.seed, s.phase, s.wave, s.towers.length, play.tool].join();
+    if ((advLeft -= dt) <= 0 || key !== advKey) {
+      advKey = key;
+      advLeft = 0.8;
+      adv = advise(ctx);
+      kindNow = bestKind(ctx.sim);
+      slotNow = play.freeSlot();
+    }
+    tip = lesson ? null : adv;
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
       reportLeft -= dt;
       a = report;
@@ -343,23 +362,29 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     // куда показать
     let to: { x: number; y: number; z: number } | null = null;
     const p = lesson?.point ?? tip?.point,
-      m = ctx.sim.level.castle;
+      m = ctx.sim.level.castle,
+      own = play.gem?.tower ?? -1,
+      // башня, которой советуют луч
+      aimed = play.tower(adv?.point === 'tower' ? adv.tower! : null) ?? [...s.towers].filter(t => t.id !== own).sort((x, y) => play.need(y) - play.need(x))[0];
     if (p === 'slot' && play.tool && !play.cell) {
-      const c = play.freeSlot();
+      const c = slotNow;
       if (c) to = { x: c.x + 0.5, y: groundY(ctx.sim.level, c.x + 0.5, c.z + 0.5), z: c.z + 0.5 };
     } else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
-    else if ((p === 'tower' && !play.picked) || (p === 'crystal' && play.gem)) {
-      const own = play.gem?.tower ?? -1,
-        t = play.tower(tip?.tower ?? null) ?? [...s.towers].filter(t => t.id !== own).sort((x, y) => play.need(y) - play.need(x))[0];
-      if (t) to = ctx.entities.muzzle(t.id);
+    else if (p === 'tower' || p === 'crystal') {
+      if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
     } else if (p === 'upgrade' && play.picked?.id !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
     else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
+    const sel = p === 'source' || p === 'gem' ? 'castle' : p === 'upgrade' ? { tower: tip!.tower! } : p === 'tower' && aimed ? { tower: aimed.id } : null;
+    play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
       const k = mark('point', 'point', () => [], to.x, to.y, to.z);
       k.e.dataset.next = '';
+      const at = to;
+      // метка у края: касание везёт туда камеру
+      k.e.onclick = () => ctx.stage.look(at.x, at.z);
     } else unmark('point');
     // мерцают и кнопки, до которых дошла очередь
-    for (const c of tray.querySelectorAll<HTMLElement>('.card[data-kind]')) next(c, p === 'slot' && !play.tool && !c.classList.contains('poor') && c.dataset.kind === (tip?.kind ?? 'spark'));
+    for (const c of tray.querySelectorAll<HTMLElement>('.card[data-kind]')) next(c, p === 'slot' && !play.tool && !c.classList.contains('poor') && c.dataset.kind === (tip?.kind ?? kindNow));
     const place = root.querySelector<HTMLElement>('#place');
     if (place) next(place, !(place as HTMLButtonElement).disabled && !place.hidden);
     const src = root.querySelector<HTMLElement>('#c-source');
@@ -367,8 +392,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const gem = root.querySelector<HTMLElement>('#c-crystal');
     if (gem) next(gem, p === 'gem' && !gem.classList.contains('poor'));
     for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && play.picked?.id === tip?.tower && !b.hidden && !b.classList.contains('poor'));
+    const x = root.querySelector<HTMLElement>('#tray .x');
+    if (x) next(x, p === 'slot');
     const giveB = root.querySelector<HTMLElement>('.give');
-    if (giveB) next(giveB, p === 'tower');
+    if (giveB) next(giveB, p === 'tower' && !!aimed && play.picked?.id === aimed.id);
     next(go, p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool));
   }
   let toastLeft = 0;
@@ -396,6 +423,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     on(events: readonly SimEvent[]) {
       for (const e of events) {
         if (e.e === 'calm') {
+          play.sel = null;
           const r = e.report;
           report = `Волна ${r.n} отбита: +${fmt(r.points)} очков${r.early ? `, за ранний вызов +${fmt(r.early)}` : ''}${r.towersLost ? `, потеряно башен: ${r.towersLost}` : ''}`;
           reportLeft = 5;
