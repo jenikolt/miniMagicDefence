@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFi
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { bundle, files as loaded, html, ROOT } from './bundle.mjs';
+import { bundle, files as loaded, html, ROOT, sounds } from './bundle.mjs';
 const site = path.join(ROOT, 'dist/site'),
   A = path.join(ROOT, 'assets');
 rmSync(site, { recursive: true, force: true });
@@ -11,7 +11,7 @@ mkdirSync(site, { recursive: true });
 const { js, css } = await bundle({ minify: true }),
   put = (f, d) => writeFileSync(path.join(site, f), d);
 cpSync(path.join(A, 'icons'), path.join(site, 'icons'), { recursive: true });
-for (const f of loaded()) {
+for (const f of [...loaded(), ...sounds()]) {
   const d = readFileSync(path.join(A, f));
   mkdirSync(path.dirname(path.join(site, f)), { recursive: true });
   put(f, f.endsWith('.glb') ? gzipSync(d, { level: 9 }) : d); // Pages не сжимает .glb
@@ -29,7 +29,8 @@ put(
     ['Sofia Sans Semi Condensed', '@fontsource/sofia-sans-semi-condensed'],
   ]
     .map(([n, d]) => `${n}\n\n${readFileSync(path.join(ROOT, 'node_modules', d, 'LICENSE'), 'utf8')}`)
-    .join('\n\n'),
+    .join('\n\n') +
+    '\n\nЗвуки\n\nЗаписи Freesound (датасет FSD50K), Versilian Studios (VCSL, VSCO 2 CE) и Kenney, все CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/\n',
 );
 put(
   'manifest.webmanifest',
@@ -84,7 +85,7 @@ put(
 const mime = { glb: 'model/gltf-binary', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', mp3: 'audio/mpeg', woff2: 'font/woff2' },
   inline = Object.fromEntries(
     files
-      .filter(f => /^(models|textures|sprites)\//.test(f))
+      .filter(f => /^(models|textures|sprites|audio)\//.test(f))
       .map(f => [f, `data:${mime[f.split('.').pop()]};base64,${readFileSync(path.join(site, f)).toString('base64')}`]),
   );
 const safe = s => s.replace(/<\/script/gi, '<\\/script');

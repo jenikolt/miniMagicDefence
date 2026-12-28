@@ -1,11 +1,12 @@
 // Общее для проверок звука: сборка src/audio для node, поддельный Web Audio с ручными часами, поддельная игра.
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export async function code(format = 'esm', globalName) {
   const r = await build({
     stdin: {
-      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export { BEDS } from './audio/beds';export { Emitter } from './core/events';`,
+      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export { Emitter } from './core/events';`,
       resolveDir: root + 'src',
     },
     bundle: true,
@@ -15,6 +16,21 @@ export async function code(format = 'esm', globalName) {
     logLevel: 'error',
   });
   return r.outputFiles[0].text;
+}
+/** Набор записей, декодированный ffmpeg: то же, что decodeAudioData в браузере. late — лишняя тишина кодека, отсчётов. */
+export function pack(name, sr, late = 0) {
+  const ch = name === 'air' ? 2 : 1,
+    b = execFileSync(
+      'ffmpeg',
+      ['-v', 'error', '-i', `${root}assets/audio/${name}.mp3`, '-ac', String(ch), '-ar', String(sr), '-f', 'f32le', '-'],
+      {
+        maxBuffer: 1 << 28,
+      },
+    ),
+    x = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)),
+    n = x.length / ch + late,
+    d = Array.from({ length: ch }, (_, c) => Float32Array.from({ length: n }, (_, i) => (i < late ? 0 : x[(i - late) * ch + c])));
+  return { numberOfChannels: ch, sampleRate: sr, length: n, getChannelData: c => d[c] };
 }
 /** Поддельный контекст: считает живые источники и ходит по ручным часам. */
 export function fakeAC() {
@@ -128,6 +144,7 @@ export function fakeCtx(Emitter) {
     quality: { mobile: false, level: 2 },
     events: new Emitter(),
     settings: { calm: false, sound: 1, music: 1 },
+    assets: { url: p => globalThis.PACKS?.[p] ?? p },
     run: { paused: false, speed: 1 },
     sim: { level, state },
     stage: { project: (x, y, z) => ({ x: 640 + (x - z) * 40, y: 360 + (x + z - 48) * 20 - y * 24 }), sees: () => true },

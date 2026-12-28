@@ -1,7 +1,8 @@
 // Настоящий тракт в Chrome (OfflineAudioContext): громкость сцен, перегруз, слышен ли удар по замку сквозь бой, выпечка, память, нагрузка.
 // node qa/audio-mix.mjs [--wav] — с --wav пишет сцены в qa/tmp/audio-*.wav, чтобы послушать.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { sounds } from '../tools/bundle.mjs';
 import { slot } from '../tools/page.mjs';
 import { code, fakeCtx, foe, root, shot, tower } from './audio-kit.mjs';
 const wav = process.argv.includes('--wav'),
@@ -23,27 +24,34 @@ try {
         .map((s, i) => (i ? `const ${['', 'tower', 'foe'][i]}=${s};` : s))
         .join(';')};const shot=${shot};`,
   });
+  // настоящие mp3 через загрузчик игры
+  await p.evaluate(
+    packs => (window.PACKS = packs),
+    Object.fromEntries(sounds().map(f => [f, `data:audio/mpeg;base64,${readFileSync(root + 'assets/' + f).toString('base64')}`])),
+  );
   const bake = async slow => {
     const c = await p.context().newCDPSession(p);
     await c.send('Emulation.setCPUThrottlingRate', { rate: slow });
-    const r = await p.evaluate(() => {
-      const bank = new A.Bank(9),
+    const r = await p.evaluate(async () => {
+      const bank = new A.Bank(9, f => PACKS[f]),
         st = [],
         t0 = performance.now();
+      await bank.records.load();
+      const load = Math.round(performance.now() - t0);
       while (bank.left) {
         const a = performance.now();
         bank.step();
         st.push(performance.now() - a);
       }
       let mb = 0;
-      for (const t of bank.takes.values()) mb += (t.d.length * 4) / 1048576;
+      for (const t of bank.takes.values()) mb += (t.ch.length * t.ch[0].length * 4) / 1048576;
       window.bank = bank;
-      return { ms: Math.round(performance.now() - t0), worst: +Math.max(...st).toFixed(1), mb: +mb.toFixed(1) };
+      return { load, ms: Math.round(performance.now() - t0), worst: +Math.max(...st).toFixed(1), mb: +mb.toFixed(1) };
     });
     await c.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     return r;
   };
-  console.log('выпечка, процессор ×4 медленнее', JSON.stringify(await bake(4)));
+  console.log('загрузка записей и выпечка нот, процессор ×4 медленнее', JSON.stringify(await bake(4)));
   console.log('выпечка', JSON.stringify(await bake(1)));
   const scene = (name, sec, o = {}) =>
     p.evaluate(

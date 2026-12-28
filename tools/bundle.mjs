@@ -22,6 +22,12 @@ export const files = () =>
       return [];
     }
   });
+/** Звуки: игра берёт их в фоне, уже после запуска. */
+export const sounds = () =>
+  readdirSync(path.join(ROOT, 'assets/audio'))
+    .filter(f => f.endsWith('.mp3'))
+    .sort()
+    .map(f => `audio/${f}`);
 export async function bundle({ minify = false, only = null } = {}) {
   const stubs = only ? Object.keys(PART).filter(k => !only.includes(k)) : [];
   const r = await esbuild.build({

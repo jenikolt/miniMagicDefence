@@ -1,0 +1,11 @@
+{
+  "spark": -25, "flame": -24, "frost": -27,
+  "die_infantry": -29, "die_pack": -30, "die_armor": -25,
+  "hit": -23, "castle": -13, "bell": -16, "broken": -16,
+  "hungry": -27, "turn": -28, "lock": -22,
+  "built": -19, "upgraded": -19, "repaired": -23, "source": -17, "crystal": -19, "sold": -23,
+  "wave": -15, "calm": -19, "fall": -12,
+  "tap": -28, "open": -27, "close": -28, "deny": -23, "pick": -26,
+  "owl": -36, "bird": -39,
+  "wind": -42, "crickets": -47, "hum": -40, "horde": -34, "burn": -36
+}

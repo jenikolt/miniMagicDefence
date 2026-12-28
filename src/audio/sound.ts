@@ -2,9 +2,10 @@
 import type { Audio, Ctx, Events, Level, SimEvent } from '../core/types';
 import type { State, Tower } from '../sim/schema';
 import { groundY } from '../core/layout';
-import { Bank, type ShotName } from './bank';
+import { Bank } from './bank';
 import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
 import { Music } from './music';
+import type { RecordName } from './records';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Разброс высоты: звонкие звуки ходят ступенями лада, шумные — плавно. */
 const STEPS = [1, 1, 0.8909, 1.1225];
@@ -48,7 +49,7 @@ export class Sound implements Audio {
   private silent = 0;
   private died = -9;
   constructor(private ctx: Ctx) {
-    this.bank = new Bank(ctx.quality.mobile ? 3 : 9);
+    this.bank = new Bank(ctx.quality.mobile ? 3 : 9, p => ctx.assets.url(p));
     const s = ctx.settings;
     this.volume = {
       get sound() {
@@ -133,6 +134,7 @@ export class Sound implements Audio {
     if (!this.engine) return false;
     return !this.live || this.live.state === 'running' || (!document.hidden && performance.now() - this.woken < 500);
   }
+  private loading = false;
   private woken = -9e3;
   private wasMuted = false;
   /** Идёт партия игрока. На заставке показательный бой молчит: слышны долина и музыка. */
@@ -156,7 +158,7 @@ export class Sound implements Audio {
     for (const t of this.ctx.sim.state.towers) if (t.id === id) return this.at(t.cell.x + 0.5, t.cell.z + 0.5, 1.5, floor);
     return CENTER;
   }
-  private play(n: ShotName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0) {
+  private play(n: RecordName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0) {
     const wide = bus === 'ui' ? 0 : 1.2;
     if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap);
     const ok = this.engine!.shot(n, bus, (gain * 10 ** (span(-2.5, 1) / 20)) / Math.sqrt(1 + this.heat / 5), rate, at, gap);
@@ -168,6 +170,7 @@ export class Sound implements Audio {
   }
   // ——— события правил
   level() {
+    if (this.loading) void this.bank.records.load();
     this.playing = false;
     this.hunger.clear();
     this.asked.clear();
@@ -284,7 +287,12 @@ export class Sound implements Audio {
     const { ctx } = this,
       e = this.engine;
     if (ctx.qa && !e) return;
-    // печём понемногу; на паузе и заставке времени больше
+    // записи — в фоне, когда игра уже показана: загрузку они не задерживают
+    if (!this.loading) {
+      this.loading = true;
+      void this.bank.records.load();
+    }
+    // режем и печём понемногу; на паузе и заставке времени больше
     if (this.bank.left) this.bank.work(ctx.run.paused ? 5 : 1.5);
     if (!e) return;
     e.volume(ctx.settings.sound, ctx.settings.music);

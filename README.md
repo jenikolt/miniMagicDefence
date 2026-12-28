@@ -56,4 +56,4 @@ pnpm run deploy
 
 ## Авторство и лицензии
 
-Модели, спрайты, эффекты и звуки сделаны кодом этого проекта. Чужое: [three.js](https://threejs.org) (MIT), шрифты Handjet, Press Start 2P и Sofia Sans Semi Condensed (SIL OFL 1.1). Эскизы в `docs/` нарисованы генератором изображений. Тексты лицензий едут вместе с игрой в `licenses.txt`.
+Модели, спрайты, эффекты и музыка сделаны кодом этого проекта. Звуки боя, интерфейса и долины собраны из чужих записей под CC0 (Freesound, Versilian Studios, Kenney): список — [`assets/audio/SOURCES.md`](assets/audio/SOURCES.md). Чужое: [three.js](https://threejs.org) (MIT), шрифты Handjet, Press Start 2P и Sofia Sans Semi Condensed (SIL OFL 1.1). Эскизы в `docs/` нарисованы генератором изображений. Тексты лицензий едут вместе с игрой в `licenses.txt`.

@@ -1,7 +1,7 @@
-// Звук без браузера: записи, характер ключевых голосов, лимиты, пауза, музыка, петли. Настоящий тракт — в qa/audio-mix.mjs.
+// Звук без браузера (нужен ffmpeg): записи, характер ключевых голосов, лимиты, пауза, музыка, петли. Настоящий тракт — в qa/audio-mix.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { code, fakeAC, fakeCtx, foe, shot, tower } from './audio-kit.mjs';
+import { code, fakeAC, fakeCtx, foe, pack, shot, tower } from './audio-kit.mjs';
 const A = await import('data:text/javascript;base64,' + Buffer.from(await code()).toString('base64')),
   STEP = 1 / 30,
   run = g => {
@@ -10,12 +10,16 @@ const A = await import('data:text/javascript;base64,' + Buffer.from(await code()
       if (r.done) return r.value;
     }
   },
-  takes = new Map(),
-  cook = (n, i = 0) => {
-    const k = n + i;
-    if (!takes.has(k)) takes.set(k, run(A.cook(A.BOOK[n], A.seedOf(n), i)));
-    return takes.get(k);
+  packs = Object.fromEntries(Object.entries(A.PACKS).map(([n, { sr }]) => [n, pack(n, sr)])),
+  /** Звук таким, каким его услышит игра; у петли — канал c. */
+  take = (n, i = 0, c = 0) => {
+    const p = packs[A.CLIPS[n].pack],
+      { ch, sr } = A.slice(p, A.shiftOf(p), n, i);
+    return { d: ch[c], sr, ch };
   },
+  LOOPS = ['wind', 'crickets', 'hum', 'horde', 'burn'],
+  SHOTS = Object.keys(A.LEVELS).filter(n => !LOOPS.includes(n)),
+  kinds = n => A.CLIPS[n].takes.length,
   peak = d => d.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
 /** Мощность по частотам: сетка по 6 %, окна Ханна. */
 function spectrum({ d, sr }, n = 4096) {
@@ -56,6 +60,7 @@ const tonal = t => {
 };
 const bank = (() => {
   const b = new A.Bank(9);
+  for (const n in packs) b.records.put(n, packs[n]);
   while (b.left) b.step();
   return b;
 })();
@@ -83,33 +88,71 @@ function game(setup = () => {}) {
     },
   };
 }
-test('записи: не молчат, без перегруза, края без щелчка, громкость как задумана', () => {
-  for (const [n, o] of Object.entries({ ...A.SHOTS, ...A.INSTRUMENTS }))
-    for (let i = 0; i < (o.n ?? 1); i++) {
-      const { d, sr } = cook(n, i),
+test('записи: не молчат, без перегруза, начало мгновенное, края без щелчка, громкость как задумана', () => {
+  assert.deepEqual(Object.keys(A.CLIPS).sort(), Object.keys(A.LEVELS).sort());
+  for (const n of SHOTS)
+    for (let i = 0; i < kinds(n); i++) {
+      const { d, sr } = take(n, i),
         p = peak(d);
       assert.ok(d.every(Number.isFinite), `${n}: NaN`);
-      assert.ok(p > 0.005 && p < 0.93, `${n}: пик ${p}`);
-      assert.ok(Math.abs(d[0]) < p * 0.02 && Math.abs(d.at(-1)) < p * 0.002, `${n}: край ${d[0]} ${d.at(-1)}`);
+      assert.ok(p > 0.005 && p < 0.98, `${n}: пик ${p}`);
+      assert.ok(Math.abs(d[0]) < p * 0.12 && Math.abs(d.at(-1)) < p * 0.01, `${n} ${i}: край ${d[0] / p} ${d.at(-1) / p}`);
       assert.ok(peak(d.subarray(-Math.round(sr * 0.01))) < p * 0.09, `${n}: хвост оборван`);
-      assert.ok(Math.abs(A.loud(d, sr) - o.lv) < 2.5, `${n}: громкость ${A.loud(d, sr).toFixed(1)}`);
+      assert.ok(Math.abs(A.loud(d, sr) - A.LEVELS[n]) < 1.5, `${n}: громкость ${A.loud(d, sr).toFixed(1)}`);
+      // нажатие и удар слышны сразу; плавно входят только те, кому положено
+      const first = d.findIndex(x => Math.abs(x) > p * 0.1) / sr;
+      if (!['turn', 'source', 'fall', 'owl', 'bird', 'wave', 'calm'].includes(n))
+        assert.ok(first < 0.012, `${n} ${i}: тишина в начале ${first}`);
     }
 });
-test('петли бесшовны', () => {
-  for (const n of Object.keys(A.BEDS)) {
-    const { d } = cook(n),
+test('ноты музыки: края и громкость', () => {
+  for (const [n, o] of Object.entries(A.INSTRUMENTS)) {
+    const { d, sr } = run(A.cook(o, A.seedOf(n))),
       p = peak(d);
-    assert.ok(p > 0.003 && p < 0.9, `${n}: пик ${p}`);
-    let m = 0;
-    for (let i = 1; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - d[i - 1]));
-    assert.ok(Math.abs(d[0] - d.at(-1)) <= m, `${n}: стык ${d[0] - d.at(-1)} при ${m}`);
+    assert.ok(p > 0.005 && p < 0.93 && Math.abs(d[0]) < p * 0.02 && Math.abs(d.at(-1)) < p * 0.002, n);
+    assert.ok(Math.abs(A.loud(d, sr) - o.lv) < 2.5, n);
+  }
+});
+test('петли бесшовны: стык не резче самой записи, громкость по обе стороны одна', () => {
+  for (const n of LOOPS) {
+    const { ch, sr } = take(n);
+    assert.equal(ch.length, ['wind', 'crickets'].includes(n) ? 2 : 1, n);
+    for (const d of ch) {
+      const p = peak(d),
+        rms = (a, z) => Math.sqrt(d.subarray(a, z).reduce((s, x) => s + x * x, 0) / (z - a));
+      assert.ok(p > 0.003 && p < 0.9, `${n}: пик ${p}`);
+      // вторая разность ловит и скачок, и излом
+      const at = i => d[(i + d.length) % d.length],
+        kink = i => Math.abs(at(i + 1) - 2 * at(i) + at(i - 1)),
+        near = Array.from({ length: 2000 }, (_, i) => kink(i + 10)).sort((x, y) => y - x);
+      assert.ok(Math.max(kink(-1), kink(0)) <= near[0] * 1.2, `${n}: стык ${kink(0)} при ${near[0]}`);
+      // в сверчках и топоте громкость ходит сама
+      if (['wind', 'hum', 'burn'].includes(n)) {
+        const w = Math.round(sr * 0.4),
+          k = 20 * Math.log10(rms(0, w) / rms(d.length - w, d.length));
+        assert.ok(Math.abs(k) < 4, `${n}: перепад на стыке ${k.toFixed(1)} дБ`);
+      }
+    }
+    const l = ch.reduce((s, d) => s + A.loud(d, sr, true), 0) / ch.length;
+    assert.ok(Math.abs(l - A.LEVELS[n]) < 1.5, `${n}: громкость ${l.toFixed(1)}`);
+  }
+});
+test('лишняя тишина декодера не сдвигает звуки', () => {
+  for (const late of [576, 1105, 2257]) {
+    const p = pack('ui', A.PACKS.ui.sr, late),
+      a = A.slice(p, A.shiftOf(p), 'lock', 0).ch[0],
+      b = take('lock').d;
+    assert.ok(
+      a.every((x, i) => x === b[i]),
+      String(late),
+    );
   }
 });
 test('варианты частых звуков различаются', () => {
-  for (const [n, o] of Object.entries(A.SHOTS))
-    for (let i = 1; i < (o.n ?? 1); i++) {
-      const a = cook(n, 0).d,
-        b = cook(n, i).d;
+  for (const n of SHOTS)
+    for (let i = 1; i < kinds(n); i++) {
+      const a = take(n, 0).d,
+        b = take(n, i).d;
       let e = 0,
         q = 0;
       for (let k = 0; k < a.length; k++) {
@@ -118,10 +161,10 @@ test('варианты частых звуков различаются', () => 
       }
       assert.ok(e > q * 0.05, n);
     }
-  for (const n of ['spark', 'flame', 'frost', 'die_infantry', 'hit']) assert.ok(A.SHOTS[n].n >= 4, n);
+  for (const n of ['spark', 'flame', 'frost', 'die_infantry', 'die_pack', 'die_armor', 'hit', 'tap']) assert.ok(kinds(n) >= 4, n);
 });
 test('искра, пламя и стужа узнаются: разная высота и разная звонкость', () => {
-  const row = n => Array.from({ length: A.SHOTS[n].n }, (_, i) => cook(n, i)),
+  const row = n => Array.from({ length: kinds(n) }, (_, i) => take(n, i)),
     f = Object.fromEntries(['spark', 'flame', 'frost'].map(n => [n, row(n).map(t => ({ c: centre(t), t: tonal(t) }))]));
   for (const [n, l] of Object.entries(f)) console.log('#', n, l.map(x => `${x.c.toFixed(0)} Гц / ${x.t.toFixed(2)}`).join(', '));
   assert.ok(Math.max(...f.flame.map(x => x.c)) * 2 < Math.min(...f.spark.map(x => x.c)), 'пламя на октаву ниже искры');
@@ -129,7 +172,7 @@ test('искра, пламя и стужа узнаются: разная выс
   assert.ok(Math.max(...f.spark.map(x => x.c)) < Math.min(...f.frost.map(x => x.c)), 'стужа выше искры');
 });
 test('громкость: замок громче выстрелов, частое тише редкого, фон ниже всего', () => {
-  const lv = n => A.BOOK[n].lv;
+  const lv = n => A.LEVELS[n];
   for (const n of ['spark', 'flame', 'frost', 'die_infantry', 'die_pack', 'die_armor']) {
     assert.ok(lv('castle') - lv(n) >= 10, n);
     assert.ok(lv('wave') - lv(n) >= 8, n);
@@ -137,10 +180,49 @@ test('громкость: замок громче выстрелов, часто
   assert.ok(lv('hungry') < lv('hit') && lv('hungry') > lv('hum'));
   for (const n of ['wind', 'crickets', 'hum']) assert.ok(lv(n) <= -38, n);
 });
+test('загрузка: наборы по порядку, недоступный не мешает остальным и скачивается при следующей партии', async () => {
+  const keep = { fetch: globalThis.fetch, ctx: globalThis.OfflineAudioContext, warn: console.warn },
+    asked = [];
+  let down = true;
+  globalThis.fetch = async u => {
+    asked.push(u);
+    return { ok: !(down && u.includes('fight')), status: 404, arrayBuffer: async () => u };
+  };
+  globalThis.OfflineAudioContext = class {
+    async decodeAudioData(u) {
+      return packs[u.match(/audio\/(\w+)\.mp3/)[1]];
+    }
+  };
+  console.warn = () => {};
+  try {
+    const b = new A.Bank(3, p => 'x/' + p),
+      ac = fakeAC(),
+      drain = () => {
+        while (b.left) b.step();
+      };
+    assert.equal(b.shot(ac, 'spark'), null);
+    await b.records.load();
+    drain();
+    assert.deepEqual(
+      asked.map(u => u.match(/(\w+)\.mp3\?\w{8}$/)[1]),
+      ['ui', 'air', 'fight', 'play', 'beds'],
+    );
+    assert.ok(b.shot(ac, 'tap') && b.one(ac, 'wind') && b.shot(ac, 'fall'));
+    assert.equal(b.shot(ac, 'spark'), null);
+    down = false;
+    await b.records.load();
+    drain();
+    assert.equal(asked.length, 6);
+    assert.ok(b.shot(ac, 'spark'));
+  } finally {
+    Object.assign(globalThis, { fetch: keep.fetch, OfflineAudioContext: keep.ctx });
+    console.warn = keep.warn;
+  }
+});
 test('30 выстрелов в секунду: каждого вида не больше трёх, всего не больше предела, узлы не копятся', () => {
-  const kinds = ['spark', 'flame', 'frost'],
+  const towers = ['spark', 'flame', 'frost'],
     g = game(({ sim: { state: s } }) => {
-      kinds.forEach((k, i) => s.towers.push(tower(i + 1, k, 20 + i * 4, 20)));
+      towers.forEach((k, i) => s.towers.push(tower(i + 1, k, 20 + i * 4, 20)));
       for (let i = 0; i < 200; i++) s.enemies.push(foe(i, 14 + (i % 20), 10 + ((i * 7) % 28)));
     });
   let most = 0,
@@ -157,7 +239,7 @@ test('30 выстрелов в секунду: каждого вида не бо
     i => {
       const k = i % 3;
       return [
-        shot(k + 1, kinds[k]),
+        shot(k + 1, towers[k]),
         { e: 'death', enemy: i, kind: ['infantry', 'pack', 'armor'][k], x: 22, z: 26, power: 1 },
         { e: 'strike', enemy: i, prey: i % 2 ? 'castle' : 1, amount: 1 },
       ];
@@ -172,7 +254,7 @@ test('30 выстрелов в секунду: каждого вида не бо
   );
   console.log('# сыграно за 20 с', JSON.stringify(played), 'голосов до', most);
   assert.ok(most <= 26, String(most));
-  for (const k of kinds) assert.ok(played[k] > 40, `${k} пропал: ${played[k]}`);
+  for (const k of towers) assert.ok(played[k] > 40, `${k} пропал: ${played[k]}`);
   assert.ok(played.castle > 20, 'замок слышен');
   assert.ok(g.ac.all.length < nodes + 12, `источники копятся: ${nodes} → ${g.ac.all.length}`);
   g.play(4);
@@ -210,7 +292,7 @@ test('починка слышна и на паузе, тише постройк�
   g.ctx.run.paused = true;
   g.s.on([{ e: 'repaired', tower: 1 }], false);
   assert.equal(g.s.engine.count('repaired'), 1);
-  assert.ok(A.BOOK.repaired.lv < A.BOOK.built.lv);
+  assert.ok(A.LEVELS.repaired < A.LEVELS.built);
 });
 test('голодная башня жалуется раз в несколько секунд; мигание нужды не считается', () => {
   const g = game(({ sim: { state: s } }) => s.towers.push(tower(1, 'spark', 20, 20), tower(2, 'frost', 28, 28))),
@@ -279,7 +361,7 @@ test('угроза растёт от врагов у замка и от его �
   assert.equal(t(), 0);
 });
 test('падение замка: звучит около пяти секунд, музыка молчит, пауза его не рвёт, новая партия — рвёт', () => {
-  const { d, sr } = cook('fall'),
+  const { d, sr } = take('fall'),
     sec = d.length / sr;
   assert.ok(sec > 4.4 && sec < 5.5, String(sec));
   const g = game();
