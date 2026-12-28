@@ -143,6 +143,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       ok = btn('Поставить', () => play.confirm(), 'main'),
       no = btn('Отмена', () => play.pickTool(null), '');
     ok.id = 'place';
+    no.classList.add('no');
     tray.replaceChildren(el('div', 'info', html('h3', '', `${icon(kind)}${t.name}`), line), el('div', 'acts', ok, no));
     live = () => {
       const c = play.cell,
@@ -394,6 +395,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && play.picked?.id === tip?.tower && !b.hidden && !b.classList.contains('poor'));
     const x = root.querySelector<HTMLElement>('#tray .x');
     if (x) next(x, p === 'slot');
+    // башня в руке, а совет уже о другом: сначала отпустить её
+    const no = root.querySelector<HTMLElement>('#tray .no');
+    if (no) next(no, !!p && p !== 'slot' && !play.cell);
     const giveB = root.querySelector<HTMLElement>('.give');
     if (giveB) next(giveB, p === 'tower' && !!aimed && play.picked?.id === aimed.id);
     next(go, p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool));
@@ -460,6 +464,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         const left = s.enemies.length + s.queue.length;
         text(go.children[1], s.phase === 'wave' ? `врагов: ${left}` : s.calm === null ? 'когда будете готовы' : `сама через ${Math.ceil(s.calm)} с`);
         go.disabled = s.phase !== 'calm';
+        go.hidden = s.phase === 'over';
         flag(pause, 'on', ctx.run.paused);
         flag(speed, 'on', ctx.run.speed === 2);
         panel();
