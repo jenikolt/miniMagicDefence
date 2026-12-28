@@ -1,4 +1,134 @@
+// Оболочка: загрузка, заставка, окна. Панель боя — hud.ts, её собирает игра.
 import type { Ctx, UI } from '../core/types';
-export function createUI(_: Ctx): UI {
-  return { loading() {}, ready() {}, update() {} };
+import { $, btn, el, html } from './dom';
+import { icon } from './icons';
+export interface Shell extends UI {
+  root: HTMLElement;
+  /** Обновление панели боя: ставит игра. */
+  hud: ((dt: number) => void) | null;
+  title(o: { resume: { wave: number } | null; best: { wave: number; score: number }; on: (what: 'resume' | 'new') => void }): void;
+  hideTitle(): void;
+  modal(cls: string, ...kids: (Node | string | null)[]): { box: HTMLElement; close(): void };
+  readonly open: boolean;
+  help(): void;
+  settings(extra: HTMLElement[]): void;
+}
+export function createUI(ctx: Ctx): Shell {
+  const root = $('ui');
+  root.append(
+    html(
+      'section',
+      '',
+      `<div id="card"><h1><small>Магическая</small>Оборона</h1><p id="lead">Маны не хватает на всё сразу. Враги идут со всех сторон, и однажды замок падёт. Вопрос в том, сколько он продержится.</p>
+       <div id="load"><i></i><span id="loadtext">Зажигаем источник</span></div><div id="starts" hidden></div></div>`,
+    ),
+    el('div'),
+  );
+  const intro = root.children[0] as HTMLElement,
+    modals = root.children[1] as HTMLElement;
+  intro.id = 'intro';
+  modals.id = 'modals';
+  const bar = intro.querySelector('#load i') as HTMLElement;
+  let count = 0;
+  const ui: Shell = {
+    root,
+    hud: null,
+    loading(k) {
+      bar.style.transform = `scaleX(${k})`;
+    },
+    ready() {
+      $('load').hidden = true;
+      $('starts').hidden = false;
+    },
+    update(dt) {
+      ui.hud?.(dt);
+    },
+    title(o) {
+      const s = $('starts');
+      s.replaceChildren();
+      const fresh = btn('Новая оборона', () => o.on('new'), o.resume ? '' : 'main');
+      if (o.resume) {
+        const r = btn('Продолжить', () => o.on('resume'), 'main');
+        r.append(el('small', '', o.resume.wave ? `волна ${o.resume.wave}` : 'перед первой волной'));
+        r.dataset.next = '';
+        s.append(r);
+      } else fresh.dataset.next = '';
+      s.append(fresh, btn('Как играть', () => ui.help(), 'link'));
+      if (o.best.score) s.append(el('p', 'best', `Лучшая оборона: волна ${o.best.wave}, ${o.best.score.toLocaleString('ru-RU')} очков`));
+      intro.hidden = false;
+      document.body.classList.remove('started');
+    },
+    hideTitle() {
+      intro.hidden = true;
+      document.body.classList.add('started');
+    },
+    get open() {
+      return count > 0;
+    },
+    modal(cls, ...kids) {
+      const box = el('div', 'box ' + cls, ...kids),
+        wrap = el('div', 'veil', box);
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.tabIndex = -1;
+      modals.append(wrap);
+      count++;
+      box.focus({ preventScroll: true });
+      let on = true;
+      return {
+        box,
+        close() {
+          if (!on) return;
+          on = false;
+          count--;
+          wrap.remove();
+        },
+      };
+    },
+    help() {
+      const rows: [string, string, string][] = [
+        ['Двигать карту', 'один палец', 'перетаскивание, WASD'],
+        ['Масштаб', 'два пальца', 'колесо'],
+        ['Построить', 'выбрать башню, коснуться места, «Поставить»', '1–3, щелчок'],
+        ['Перенаправить луч', 'протянуть от кристалла или башни к другой башне', 'так же'],
+        ['Дать башне луч', 'коснуться башни, «Дать луч»', 'щелчок, F'],
+        ['Пауза, строить можно', 'кнопка вверху', 'пробел'],
+        ['Вызвать волну', 'кнопка внизу', 'N'],
+      ];
+      const m = ui.modal(
+        'help',
+        html(
+          'div',
+          '',
+          `<h2>Как играть</h2><ul>
+          <li>${icon('mana')}<span>Замок тянет к башням <b>лучи маны</b>. Один кристалл держит один луч. Башня без луча стреляет несколько секунд и гаснет.</span></li>
+          <li>${icon('beam')}<span>Главный приём: во время волны <b>перебросьте луч</b> туда, где горячо. Два луча на одной башне бьют сильнее обычного.</span></li>
+          <li>${icon('up')}<span>На холме башня недосягаема и стреляет дальше. В поле её могут сломать.</span></li>
+          <li>${icon('coin')}<span>Траты уменьшают кошелёк, но не рекорд.</span></li></ul>
+          <table><tr><th></th><th>Телефон</th><th>Компьютер</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`,
+        ),
+        btn('Понятно', () => m.close()),
+      );
+    },
+    settings(extra) {
+      const s = ctx.settings,
+        range = (name: string, k: 'sound' | 'music') => {
+          const i = document.createElement('input');
+          i.type = 'range';
+          i.min = '0';
+          i.max = '1';
+          i.step = '0.05';
+          i.value = String(s[k]);
+          i.oninput = () => (s[k] = +i.value);
+          return el('label', '', name, i);
+        },
+        c = document.createElement('input');
+      c.type = 'checkbox';
+      c.checked = s.calm;
+      c.onchange = () => (s.calm = c.checked);
+      const m = ui.modal('menu', el('h2', '', 'Передышка'), btn('Вернуться в долину', () => m.close()), range('Звуки', 'sound'), range('Музыка', 'music'), el('label', '', 'Меньше вспышек и тряски', c), ...extra);
+      extra.forEach(b => b.addEventListener('click', () => b.dataset.keep === undefined && m.close()));
+    },
+  };
+  return ui;
 }

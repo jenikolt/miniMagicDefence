@@ -20,6 +20,7 @@ export type MatName =
   | 'roof' // синяя черепица
   | 'wood'
   | 'woodDark'
+  | 'brick' // красный кирпич Пламени
   | 'iron'
   | 'gold'
   | 'cloth' // знамёна

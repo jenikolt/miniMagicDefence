@@ -58,7 +58,7 @@ void main(){vec4 t=texture2D(map,vUv);if(t.a<.5||h(vPx)<vFade)discard;
   vec3 c=t.rgb*(day+vLit*.35)*vTint.rgb;if(vFade>0.&&h(vPx)<vFade+.12)c=vec3(2.2,1.6,.8);
   gl_FragColor=vec4(mix(c,vec3(1.6),vTint.a),1.);}`;
 const GHOST = `uniform sampler2D map;uniform vec3 ghost;varying vec2 vUv;varying float vFade;varying vec4 vTint;varying vec3 vLit;varying vec2 vPx;
-void main(){if(texture2D(map,vUv).a<.5||vFade>0.)discard;gl_FragColor=vec4(ghost,1.);}`;
+void main(){/* через клетку: видно и врага, и то, за чем он */if(texture2D(map,vUv).a<.5||vFade>0.||mod(floor(vPx.x)+floor(vPx.y),2.)<.5)discard;gl_FragColor=vec4(ghost,1.);}`;
 const SHADOW_V = `attribute vec3 iPos;attribute float iFrame;varying vec2 v;varying float f;
 void main(){v=position.xy;f=fract(iFrame);gl_Position=projectionMatrix*viewMatrix*vec4(iPos+vec3(position.x*.36,.03,position.y*.36),1.);}`;
 const SHADOW_F = `varying vec2 v;varying float f;void main(){if(dot(v,v)>1.||f>.4)discard;gl_FragColor=vec4(.02,.02,.06,.42);}`;
@@ -85,7 +85,7 @@ export class Foes {
       lp: { value: v3() },
       lc: { value: v3() },
       day: { value: new THREE.Color(1.05, 1.0, 1.0) },
-      ghost: { value: new THREE.Color(0.5, 0.12, 0.16) },
+      ghost: { value: new THREE.Color(0.42, 0.09, 0.13) },
     };
     const foot = meta.foot[1] / meta.size;
     for (const a of [this.pos, this.frame, this.tint]) a.setUsage(THREE.DynamicDrawUsage);

@@ -1,5 +1,6 @@
 // Замок, кристаллы, башни: модели на своих местах, рост, поломка, свечение по мане.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ctx } from '../core/types';
 import { TOWER_TOP, crystalSpot, groundY } from '../core/layout';
 import { damp, ease, tween } from '../core/anim';
@@ -10,6 +11,8 @@ interface Shown {
   glow: { value: number };
   material: THREE.Material;
   k: number;
+  /** Растёт: пока не в общей сетке. */
+  busy: boolean;
   top: THREE.Vector3;
 }
 export class Builds {
@@ -18,6 +21,8 @@ export class Builds {
   private source: THREE.Object3D | null = null;
   private towers = new Map<number, Shown>();
   private crystals = new Map<number, Shown>();
+  /** Неподвижные части замка и башен, склеенные по материалам. */
+  private solid = new THREE.Group();
   constructor(private ctx: Ctx) {
     ctx.stage.scene.add(this.root);
   }
@@ -25,16 +30,19 @@ export class Builds {
     const g = this.ctx.assets.model(name),
       gem = g.getObjectByName('gem') ?? null,
       { material, glow } = this.ctx.mats.glowing(mat);
-    gem?.traverse(o => {
+    // светится всё, что из магии: и камень, и добавки уровней
+    g.traverse(o => {
       const m = o as THREE.Mesh;
       if (m.isMesh && (m.material as THREE.Material).name === mat) m.material = material;
     });
     this.root.add(g);
-    return { g, gem, glow, material, k: 1, top };
+    return { g, gem, glow, material, k: 1, busy: false, top };
   }
   clear() {
     for (const s of [...this.towers.values(), ...this.crystals.values()]) s.material.dispose();
+    this.dropSolid();
     this.root.clear();
+    this.root.add(this.solid);
     this.towers.clear();
     this.crystals.clear();
     const { level } = this.ctx.sim,
@@ -45,6 +53,46 @@ export class Builds {
     this.root.add(this.castle);
     this.sync(false);
     this.ctx.shadowsDirty();
+  }
+  private dropSolid() {
+    for (const m of this.solid.children) (m as THREE.Mesh).geometry.dispose();
+    this.solid.clear();
+  }
+  /** Собрать неподвижное заново: десятки башен — один вызов на материал. */
+  private weld() {
+    this.dropSolid();
+    this.root.updateMatrixWorld(true);
+    const by = new Map<THREE.Material, THREE.BufferGeometry[]>(),
+      take = (g: THREE.Object3D, own: THREE.Material | null, moving: (THREE.Object3D | null)[]) => {
+        const walk = (o: THREE.Object3D) => {
+          if (moving.includes(o) || !o.visible) return;
+          const m = o as THREE.Mesh;
+          if (m.isMesh && m.material !== own) {
+            const mat = m.material as THREE.Material,
+              geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+            by.set(mat, [...(by.get(mat) ?? []), geo]);
+            m.layers.disable(0);
+          }
+          o.children.forEach(walk);
+        };
+        walk(g);
+      };
+    if (this.castle) take(this.castle, null, [this.source]);
+    for (const s of this.towers.values()) if (!s.busy) take(s.g, s.material, [s.gem]);
+    for (const [mat, list] of by) {
+      const geo = mergeGeometries(list);
+      list.forEach(g => g.dispose());
+      if (!geo) continue;
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = m.receiveShadow = true;
+      this.solid.add(m);
+    }
+    this.ctx.shadowsDirty();
+  }
+  /** Вернуть башне собственные сетки: перед падением. */
+  private loose(s: Shown) {
+    s.busy = true;
+    s.g.traverse(o => o.layers.enable(0));
   }
   /** Привести модели к состоянию правил. */
   sync(anim = true) {
@@ -67,11 +115,16 @@ export class Builds {
         s.g.position.set(x, y, z);
         this.towers.set(t.id, s);
         if (anim) {
-          const g = s.g;
+          const g = s.g,
+            it = s;
+          it.busy = true;
           tween(0.45, k => {
             g.scale.set(1.25 - 0.25 * k, Math.max(0.02, k), 1.25 - 0.25 * k);
             this.ctx.shadowsDirty();
-          }, ease.back);
+          }, ease.back).then(() => {
+            it.busy = false;
+            if (this.towers.get(t.id) === it) this.weld();
+          });
         }
       }
       for (const lv of [2, 3]) {
@@ -83,6 +136,7 @@ export class Builds {
       if (!state.towers.some(t => t.id === id)) {
         this.towers.delete(id);
         const g = s.g;
+        this.loose(s);
         tween(anim ? 0.4 : 0.01, k => {
           g.scale.set(1 + k * 0.2, 1 - k * 0.98, 1 + k * 0.2);
           this.ctx.shadowsDirty();
@@ -91,6 +145,7 @@ export class Builds {
           s.material.dispose();
         });
       }
+    this.weld();
   }
   muzzle(id: number) {
     return this.towers.get(id)?.top ?? null;

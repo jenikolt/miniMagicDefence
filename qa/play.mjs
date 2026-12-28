@@ -1,0 +1,109 @@
+// Полная партия настоящими нажатиями: постройка, луч протягиванием и кнопкой, источник, пауза, перезагрузка посреди волны, падение, та же карта.
+// node qa/play.mjs — компьютер и телефон одновременно; --size=390x844 [--touch] — один размер
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { bundle } from '../tools/bundle.mjs';
+import { attach, slot } from '../tools/page.mjs';
+const a = Object.fromEntries(process.argv.slice(2).map(s => (([, k, v]) => [k, v ?? '1'])(s.match(/^--([^=]+)=?(.+)?$/)))),
+  code = await bundle({ minify: true });
+mkdirSync('qa/shots', { recursive: true });
+let bad = 0;
+async function game(size, touch) {
+  const [width, height] = size.split('x').map(Number), free = await slot(), out = [];
+  const check = (n, ok, x = '') => (out.push(`  ${ok ? '✓' : '✗'} ${n} ${ok ? '' : x}`), ok || bad++);
+  let b;
+  try {
+    b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+    const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: touch ? 3 : 1, hasTouch: touch, isMobile: touch }), p = await c.newPage(), err = [];
+    p.on('pageerror', e => err.push(e.stack?.slice(0, 300)));
+    p.on('console', m => m.type() === 'error' && err.push(m.text().slice(0, 300)));
+    await attach(p, code);
+    const boot = async () => { await p.goto('http://qa.local/?qa'); await p.waitForFunction(() => document.body.dataset.ready && document.querySelector('#starts button'), null, { timeout: 60000 }); await p.evaluate(() => { Math.random = () => 11e-6; }); },
+      tick = s => p.evaluate(s => { for (let i = 0; i < s * 30; i++) __mmd.tick(1 / 30); }, s),
+      hit = async (x, y) => { touch ? await p.touchscreen.tap(x, y) : await p.mouse.click(x, y); await tick(0.25); },
+      press = async sel => { const q = await p.locator(sel).first().boundingBox({ timeout: 4000 }); await hit(q.x + q.width / 2, q.y + q.height / 2); },
+      get = f => p.evaluate(`(()=>{const P=__mmd,c=P.ctx,s=c.sim,t=s.state,pl=P.game.play;return (${f})})()`),
+      at = q => p.evaluate(q => { const s = __mmd.stage, e = __mmd.ctx.entities, v = 'tower' in q ? e.muzzle(q.tower) : 'crystal' in q ? e.crystal(q.crystal) : { x: q.x + 0.5, y: s.level.layers.height[q.z * s.level.size + q.x] * 0.7, z: q.z + 0.5 }; return s.project(v.x, v.y, v.z); }, q),
+      snap = async n => { await p.evaluate(() => __mmd.step()); await p.screenshot({ path: `qa/shots/play-${width}-${n}.png` }); },
+      /** Свободное место, которое видно и не закрыто панелями. */
+      spot = () => p.evaluate(() => { const P = __mmd, s = P.ctx.sim, l = s.level, m = l.castle; return l.hills.flatMap(h => h.slots).filter(q => !s.state.towers.some(t => t.cell.x === q.x && t.cell.z === q.z)).map(q => ({ q, v: P.stage.project(q.x + 0.5, l.layers.height[q.z * l.size + q.x] * 0.7, q.z + 0.5), d: Math.hypot(q.x - m.x, q.z - m.z) })).filter(o => o.v.x > 20 && o.v.x < innerWidth - 20 && document.elementFromPoint(o.v.x, o.v.y)?.id === 'scene').sort((a, b) => a.d - b.d)[0]?.v; }),
+      build = async kind => { const n = await get('t.towers.length'); await press(`.t-${kind}`); const v = await spot(); await hit(v.x, v.y); if (touch) await press('#place'); if (await get('!!pl.tool')) await p.evaluate(() => __mmd.game.play.cancel()); await tick(0.7); return (await get('t.towers.length')) === n + 1; },
+      drag = async (u, v) => {
+        if (!touch) { await p.mouse.move(u.x, u.y); await p.mouse.down(); await p.mouse.move((u.x + v.x) / 2, (u.y + v.y) / 2, { steps: 4 }); await p.mouse.move(v.x, v.y, { steps: 4 }); await snap('beam'); await p.mouse.up(); }
+        else { const d = await c.newCDPSession(p), send = (type, q) => d.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q.x, y: q.y }] : [] }); await send('touchStart', u); for (let i = 1; i <= 6; i++) await send('touchMove', { x: u.x + ((v.x - u.x) * i) / 6, y: u.y + ((v.y - u.y) * i) / 6 }); await snap('beam'); await send('touchEnd'); }
+        await tick(0.2);
+      };
+    await boot();
+    await snap('title');
+    await press('#starts .main');
+    check('партия начинается с заставки', await get("document.body.classList.contains('started')&&t.phase==='calm'"));
+    check('Искра построена', await build('spark'));
+    check('свободный кристалл подхватил башню', await get('t.crystals.some(q=>q.tower===t.towers[0].id)'));
+    const sold = await build('frost');
+    check('Стужа построена', sold);
+    await snap('built');
+    // луч протягиванием: от кристалла первой башни ко второй
+    const [t1, t2, g] = await get('[t.towers[0].id,t.towers[1].id,t.crystals.find(q=>q.tower===t.towers[0].id).id]');
+    await drag(await at({ crystal: g }), await at({ tower: t2 }));
+    check('луч переставлен протягиванием', await get(`t.crystals[${g}].tower===${t2}`), JSON.stringify(await get('t.crystals')));
+    // луч кнопкой: коснуться башни, «Дать луч»
+    const v1 = await at({ tower: t1 });
+    await hit(v1.x, v1.y);
+    check('башня выбирается касанием', await get(`pl.picked?.id===${t1}`));
+    await snap('tower');
+    await press('.give');
+    check('«Дать луч» возвращает луч', await get(`t.crystals.some(q=>q.tower===${t1})`));
+    await p.evaluate(() => __mmd.game.play.select(null));
+    await p.evaluate(() => { __mmd.ctx.sim.state.points += 2000; });
+    await press('#h-mana');
+    await snap('castle');
+    const [lv, n0] = await get('[t.source.level,t.crystals.length]');
+    await press('#c-source');
+    await press('#c-crystal');
+    check('источник усилен, кристалл куплен', await get(`t.source.level===${lv + 1}&&t.crystals.length===${n0 + 1}`));
+    await p.evaluate(() => __mmd.game.play.select(null));
+    await tick(0.2);
+    await press('#go');
+    await tick(12);
+    check('волна идёт', await get("t.phase==='wave'&&t.enemies.length>0"));
+    await snap('wave');
+    await press('nav button:nth-child(1)');
+    const e0 = await get('t.tick');
+    await tick(1);
+    check('пауза останавливает правила', (await get('t.tick')) === e0);
+    check('на паузе можно строить', await build('flame'));
+    await press('nav button:nth-child(1)');
+    // настоящая перезагрузка посреди волны
+    await p.evaluate(() => dispatchEvent(new Event('pagehide')));
+    const was = await get('[t.wave,t.towers.length,t.enemies.length]');
+    await boot();
+    await press('#starts .main');
+    check('продолжение после перезагрузки посреди волны', JSON.stringify(await get('[t.wave,t.towers.length,t.enemies.length]')) === JSON.stringify(was), JSON.stringify(await get('[t.wave,t.towers.length,t.enemies.length]')) + ' вместо ' + was);
+    check('после возвращения игра ждёт на паузе', await get('c.run.paused'));
+    await press('nav button:nth-child(1)');
+    await press('nav button:nth-child(3)');
+    check('меню открыто, правила стоят', await get("!!document.querySelector('.box.menu')&&(P.tick(.03),c.run.paused)"));
+    await snap('menu');
+    await press('.box.menu .main');
+    // отпускаем оборону: замок падает
+    await p.evaluate(() => { const s = __mmd.ctx.sim.state; s.castle.hp = 1; });
+    for (let i = 0; i < 60 && (await get("t.phase!=='over'")); i++) { await p.evaluate(() => { const s = __mmd.ctx.sim; if (s.state.phase === 'calm') s.act({ do: 'wave' }); s.state.castle.hp = Math.min(s.state.castle.hp, 1); s.state.towers.length = 0; }); await tick(4); }
+    check('замок пал', await get("t.phase==='over'"));
+    await tick(2);
+    await snap('fall');
+    await tick(5);
+    await snap('end');
+    check('итог показан', await get("!!document.querySelector('.box.end')"));
+    await press('.box.end .acts button:nth-child(2)');
+    check('та же карта начата заново', await get("t.phase==='calm'&&t.wave===0&&s.level.seed===12"), String(await get('s.level.seed')));
+    check('ошибок нет', !err.length, err.join('\n'));
+  } catch (e) {
+    check('сбой', false, e.message.slice(0, 600));
+  } finally {
+    await b?.close();
+    free();
+  }
+  console.log(`${size}${touch ? ' касания' : ' мышь'}\n${out.join('\n')}`);
+}
+await Promise.all(a.size ? [game(a.size, !!a.touch)] : [game('1280x720', false), game('390x844', true)]);
+process.exitCode = bad ? 1 : 0;

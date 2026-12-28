@@ -1,0 +1,297 @@
+// Рука игрока: выбор башни и клетки, лучи, команды. Интерфейс читает поля и зовёт методы, правила — ctx.sim.
+import * as THREE from 'three';
+import type { Ctx } from '../core/types';
+import type { Cell, Command, Crystal, Result, State, Tower, TowerKind } from '../sim/schema';
+import type { Hands } from '../core/input';
+import { groundY } from '../core/layout';
+import { Overlay } from './overlay';
+export type Sel = { tower: number } | { crystal: number } | 'castle' | null;
+/** Радиус подбора башни или кристалла под пальцем, CSS-пиксели. */
+const REACH = 30;
+export class Play implements Hands {
+  /** Что строим; cell — куда примерились. */
+  tool: TowerKind | null = null;
+  cell: Cell | null = null;
+  sel: Sel = null;
+  /** Тянем луч этого кристалла. */
+  pulling: number | null = null;
+  /** Башня под протянутым лучом. */
+  over: number | null = null;
+  /** Короткое сообщение игроку. */
+  say: (text: string, bad?: boolean) => void = () => {};
+  /** Что-то сделано: гасим отложенную подсказку. */
+  acted = 0;
+  enabled = false;
+  private overlay: Overlay;
+  private v = new THREE.Vector3();
+  constructor(private ctx: Ctx) {
+    this.overlay = new Overlay(ctx);
+  }
+  get s(): State {
+    return this.ctx.sim.state;
+  }
+  tower(id: number | null) {
+    return id === null ? null : (this.s.towers.find(t => t.id === id) ?? null);
+  }
+  get picked(): Tower | null {
+    const s = this.sel;
+    return s && s !== 'castle' && 'tower' in s ? this.tower(s.tower) : null;
+  }
+  get gem(): Crystal | null {
+    const s = this.sel;
+    return s && s !== 'castle' && 'crystal' in s ? (this.s.crystals.find(c => c.id === s.crystal) ?? null) : null;
+  }
+  reset() {
+    this.tool = this.cell = this.sel = this.pulling = this.over = null;
+  }
+  // ——— команды
+  do(c: Command): Result {
+    const r = this.ctx.sim.act(c);
+    if (!r.ok) {
+      this.say(r.why, true);
+      this.ctx.events.emit('ui', 'deny');
+    } else this.acted++;
+    if (this.ctx.run.paused) this.ctx.flush();
+    return r;
+  }
+  pickTool(k: TowerKind | null) {
+    this.tool = this.tool === k ? null : k;
+    this.cell = null;
+    this.sel = null;
+    this.ctx.events.emit('ui', this.tool ? 'pick' : 'close');
+  }
+  select(s: Sel) {
+    if (JSON.stringify(s) === JSON.stringify(this.sel)) s = null;
+    if (s || this.sel) this.ctx.events.emit('ui', s ? 'open' : 'close');
+    this.sel = s;
+    if (s) this.tool = this.cell = null;
+  }
+  cancel() {
+    if (this.pulling !== null) this.drop(0, 0, true);
+    else if (this.cell && this.tool) this.cell = null;
+    else if (this.tool) this.pickTool(null);
+    else this.select(null);
+  }
+  /** Поставить примеренную башню. */
+  confirm() {
+    if (!this.tool || !this.cell) return;
+    const r = this.do({ do: 'build', kind: this.tool, cell: this.cell });
+    if (r.ok) {
+      this.cell = null;
+      // хватает ещё на одну — инструмент остаётся в руке
+      if (!this.ctx.sim.can({ do: 'build', kind: this.tool, cell: this.freeSlot() ?? { x: 0, z: 0 } }).ok) this.tool = null;
+    }
+  }
+  /** Ближайшее к замку свободное место на холме. */
+  freeSlot(): Cell | null {
+    const { level } = this.ctx.sim,
+      m = level.castle;
+    let best: Cell | null = null,
+      d0 = 1e9;
+    for (const h of level.hills)
+      for (const c of h.slots) {
+        const d = Math.hypot(c.x - m.x, c.z - m.z);
+        if (d < d0 && !this.s.towers.some(t => t.cell.x === c.x && t.cell.z === c.z)) {
+          d0 = d;
+          best = c;
+        }
+      }
+    return best;
+  }
+  beams(tower: number) {
+    return this.s.crystals.filter(c => c.tower === tower);
+  }
+  /** Насколько башне нужна мана: голод, пустой запас, враги рядом. */
+  need(t: Tower) {
+    const r = this.ctx.sim.info(t.kind, t.level, this.height(t.cell)).range,
+      near = this.s.enemies.some(e => Math.hypot(e.x - t.cell.x - 0.5, e.z - t.cell.z - 0.5) < r + 1.5);
+    return (t.hungry ? 2 : 0) + (near ? 1.5 : 0) + 1 - t.mana / t.maxMana;
+  }
+  /** Чей луч отдать: свободный, иначе у самой спокойной башни. */
+  spare(tower: number): Crystal | null {
+    let best: Crystal | null = null,
+      n0 = 1e9;
+    for (const c of this.s.crystals) {
+      if (c.tower === tower) continue;
+      const t = this.tower(c.tower),
+        n = t ? this.need(t) + (this.beams(t.id).length > 1 ? -1 : 0) : -9;
+      if (n < n0) {
+        n0 = n;
+        best = c;
+      }
+    }
+    return best;
+  }
+  /** Одно касание во время боя: дать башне ещё луч. */
+  give(tower: number) {
+    const c = this.spare(tower);
+    if (c) this.aim(c.id, tower);
+  }
+  aim(crystal: number, tower: number | null) {
+    return this.do({ do: 'aim', crystal, tower });
+  }
+  height(c: Cell) {
+    const l = this.ctx.sim.level;
+    return l.layers.height[c.z * l.size + c.x];
+  }
+  // ——— что под пальцем
+  private near(x: number, y: number): Sel {
+    const { stage, entities, sim } = this.ctx;
+    let best: Sel = null,
+      d0 = REACH;
+    const look = (s: Sel, p: THREE.Vector3 | null, dy: number, k = 1) => {
+      if (!p) return;
+      const q = stage.project(p.x, p.y + dy, p.z),
+        d = Math.hypot(q.x - x, q.y - y) * k;
+      if (d < d0) {
+        d0 = d;
+        best = s;
+      }
+    };
+    for (const t of sim.state.towers) {
+      const p = entities.muzzle(t.id);
+      look({ tower: t.id }, p, 0);
+      look({ tower: t.id }, p, -0.9);
+      look({ tower: t.id }, p, -1.7);
+    }
+    for (const c of sim.state.crystals) look({ crystal: c.id }, entities.crystal(c.id), 0, 1.15);
+    return best;
+  }
+  private onCastle(x: number, y: number) {
+    const m = this.ctx.sim.level.castle,
+      { stage } = this.ctx,
+      a = stage.project(m.x + 0.5, 0.4, m.z + 0.5),
+      b = stage.project(m.x + 0.5, 4.2, m.z + 0.5),
+      w = stage.project(m.x + 3, 0, m.z - 2).x - a.x;
+    return Math.abs(x - a.x) < w * 0.85 && y < a.y + w * 0.35 && y > b.y;
+  }
+  /** Клетка под пальцем с запасом: если она занята или негодна, берём ближайшую годную рядом. */
+  private aimCell(x: number, y: number, slack: number): Cell | null {
+    const hit = this.ctx.stage.pick(x, y);
+    if (!hit) return null;
+    const l = this.ctx.sim.level,
+      ok = (c: Cell) => l.layers.build[c.z * l.size + c.x] > 0 && !this.s.towers.some(t => t.cell.x === c.x && t.cell.z === c.z);
+    if (ok(hit.cell)) return hit.cell;
+    let best: Cell | null = null,
+      d0 = slack;
+    for (let dz = -2; dz <= 2; dz++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const c = { x: hit.cell.x + dx, z: hit.cell.z + dz };
+        if (c.x < 0 || c.z < 0 || c.x >= this.ctx.sim.level.size || c.z >= this.ctx.sim.level.size) continue;
+        const p = this.ctx.stage.project(c.x + 0.5, groundY(this.ctx.sim.level, c.x + 0.5, c.z + 0.5), c.z + 0.5),
+          d = Math.hypot(p.x - x, p.y - y);
+        if (d < d0 && ok(c)) {
+          d0 = d;
+          best = c;
+        }
+      }
+    return best ?? hit.cell;
+  }
+  // ——— жесты
+  grab(x: number, y: number) {
+    if (!this.enabled || this.tool) return false;
+    const s = this.near(x, y);
+    if (!s || s === 'castle') return false;
+    if ('crystal' in s) this.pulling = s.crystal;
+    else {
+      // тянем от башни: забираем её луч
+      const b = this.beams(s.tower);
+      if (!b.length) return false;
+      this.pulling = b[b.length - 1].id;
+    }
+    this.sel = null;
+    this.over = null;
+    this.ctx.events.emit('ui', 'pick');
+    this.pull(x, y);
+    return true;
+  }
+  pull(x: number, y: number) {
+    if (this.pulling === null) return;
+    const s = this.near(x, y),
+      from = this.ctx.entities.crystal(this.pulling);
+    this.over = s && s !== 'castle' && 'tower' in s ? s.tower : null;
+    const top = this.over !== null ? this.ctx.entities.muzzle(this.over) : null,
+      at = this.ctx.stage.pick(x, y);
+    if (top) this.v.copy(top);
+    else if (at) this.v.set(at.x, groundY(this.ctx.sim.level, at.x, at.z) + 0.3, at.z);
+    this.ctx.fx.ghostBeam(from, this.v);
+  }
+  drop(x: number, y: number, cancelled: boolean) {
+    if (!cancelled) this.pull(x, y);
+    const c = this.pulling,
+      t = this.over;
+    this.pulling = this.over = null;
+    this.ctx.fx.ghostBeam(null);
+    if (c === null || cancelled) return;
+    if (t !== null) this.aim(c, t);
+    else this.say('Луч нужно довести до башни', true);
+  }
+  tap(x: number, y: number, touch: boolean) {
+    if (!this.enabled) return;
+    if (this.tool) {
+      const c = this.aimCell(x, y, touch ? 34 : 16);
+      if (!c) return;
+      const same = this.cell && c.x === this.cell.x && c.z === this.cell.z;
+      this.cell = c;
+      const r = this.ctx.sim.can({ do: 'build', kind: this.tool, cell: c });
+      if (!r.ok) {
+        this.say(r.why, true);
+        this.ctx.events.emit('ui', 'deny');
+      } else if (!touch || same) this.confirm();
+      else this.ctx.events.emit('ui', 'tap');
+      return;
+    }
+    const s = this.near(x, y),
+      gem = this.gem;
+    // выбран кристалл, коснулись башни — направить
+    if (gem && s && s !== 'castle' && 'tower' in s) {
+      this.aim(gem.id, s.tower);
+      this.sel = null;
+      return;
+    }
+    this.select(s ?? (this.onCastle(x, y) ? 'castle' : null));
+  }
+  hover(x: number | null, y: number) {
+    if (!this.enabled || !this.tool) return;
+    this.cell = x === null ? null : this.aimCell(x, y, 16);
+  }
+  onKey: (code: string) => boolean = () => false;
+  key(code: string) {
+    if (!this.enabled) return false;
+    const n = { Digit1: 'spark', Digit2: 'flame', Digit3: 'frost' }[code] as TowerKind | undefined;
+    if (n) this.pickTool(n);
+    else if (code === 'Escape') this.cancel();
+    else if (code === 'Enter' && this.tool && this.cell) this.confirm();
+    else if (code === 'KeyU' && this.picked) this.do({ do: 'upgrade', tower: this.picked.id });
+    else if (code === 'KeyF' && this.picked) this.give(this.picked.id);
+    else return this.onKey(code);
+    return true;
+  }
+  update(dt: number) {
+    const { sim } = this.ctx,
+      t = this.picked;
+    if (this.sel && this.sel !== 'castle' && 'tower' in this.sel && !t) this.sel = null;
+    const slots: Cell[] = [];
+    if (this.tool)
+      for (const h of sim.level.hills)
+        for (const c of h.slots) if (!this.s.towers.some(q => q.cell.x === c.x && q.cell.z === c.z)) slots.push(c);
+    const cell = this.tool ? this.cell : null,
+      ok = !!cell && sim.can({ do: 'build', kind: this.tool!, cell }).ok,
+      range = cell && this.tool ? sim.info(this.tool, 1, this.height(cell)).range : t ? sim.info(t.kind, t.level, this.height(t.cell)).range : 0;
+    this.overlay.show({ slots, cell, ok, range, kind: this.tool, picked: t?.cell ?? null }, dt);
+    // до постройки виден и луч, который подхватит башню
+    if (this.pulling === null) {
+      const free = ok ? this.s.crystals.find(c => c.tower === null) : null,
+        from = free ? this.ctx.entities.crystal(free.id) : null;
+      if (from && cell) {
+        this.v.set(cell.x + 0.5, groundY(sim.level, cell.x + 0.5, cell.z + 0.5) + 1.9, cell.z + 0.5);
+        this.ctx.fx.ghostBeam(from, this.v);
+        this.ghosted = true;
+      } else if (this.ghosted) {
+        this.ctx.fx.ghostBeam(null);
+        this.ghosted = false;
+      }
+    }
+  }
+  private ghosted = false;
+}

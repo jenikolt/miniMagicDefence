@@ -50,7 +50,7 @@ try {
     e2 = [];
   f.on('pageerror', e => e2.push(e.message));
   f.on('console', m => /недоступ|не собрался/.test(m.text()) && e2.push(m.text()));
-  await f.goto(pathToFileURL(path.join(ROOT, 'dist/miniOfficeCook.html')).href);
+  await f.goto(pathToFileURL(path.join(ROOT, 'dist/miniMagicDefence.html')).href);
   await ready(f);
   check('автономный файл открывается с диска', !e2.length, e2.join('; '));
 } catch (e) {

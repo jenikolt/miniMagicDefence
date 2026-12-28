@@ -68,7 +68,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     assets.load(k => ui.loading(k * 0.7)),
     // надписям нужен шрифт; без него ждём не дольше 2 с
     Promise.race([
-      Promise.all(['700 20px "Pixelify Sans"', '600 16px "Sofia Sans Semi Condensed"'].map(f => document.fonts.load(f, 'Мана 7'))),
+      Promise.all(['700 20px Handjet', '400 20px "Press Start 2P"', '600 16px "Sofia Sans Semi Condensed"'].map(f => document.fonts.load(f, 'Мана 7'))),
       new Promise(r => setTimeout(r, 2000)),
     ]).catch(() => {}),
   ]);

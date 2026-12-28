@@ -1,0 +1,447 @@
+// Панель боя: состояние сверху, действия снизу, подписи у входов и стрелки у края экрана.
+import type { Ctx } from '../core/types';
+import type { Play } from '../game/play';
+import type { EnemyKind, SimEvent, TowerKind } from '../sim/schema';
+import { ENEMIES, LESSONS, TOWERS, type Lesson } from '../game/content';
+import { groundY } from '../core/layout';
+import type { Shell } from './index';
+import { btn, el, fmt, html, plural } from './dom';
+import { icon } from './icons';
+import { thumb } from './thumb';
+import { advise, type Advice } from '../game/advice';
+const KINDS: TowerKind[] = ['spark', 'flame', 'frost'];
+export const NEXT_WAVE = 'Начать волну';
+/** Менять DOM только при новом значении. */
+const text = (e: Element, s: string) => {
+    if (e.textContent !== s) e.textContent = s;
+  },
+  flag = (e: Element, c: string, on: boolean) => {
+    if (e.classList.contains(c) !== on) e.classList.toggle(c, on);
+  },
+  next = (e: HTMLElement, on: boolean) => {
+    if ((e.dataset.next !== undefined) !== on) {
+      if (on) e.dataset.next = '';
+      else delete e.dataset.next;
+    }
+  };
+export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; pause(): void; speed(): void; menu(): void; zoom(d: number): void }) {
+  const root = html(
+    'div',
+    'hud',
+    `<header><div class="stat"><span id="h-wave"></span><span id="h-hp" title="Здоровье замка">${icon('heart')}<b></b><i><u></u></i></span><span id="h-pts" title="Кошелёк">${icon('coin')}<b></b></span></div>
+     <button type="button" id="h-mana" title="Источник и кристаллы">${icon('mana')}<span class="flow"><b></b><small></small></span><span class="store"><i><u></u></i><small></small></span></button>
+     <nav></nav></header><p id="goal" role="status"><b></b><small></small></p><div id="marks"></div><div id="toast" role="alert"></div><footer><div id="gems" role="group" aria-label="Кристаллы замка"></div><div id="dock"><div id="tray"></div></div></footer>`,
+  );
+  ui.root.prepend(root);
+  const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector(s) as T,
+    nav = q('nav'),
+    tray = q('#tray'),
+    dock = q('#dock'),
+    marks = q('#marks'),
+    toast = q('#toast'),
+    goal = q('#goal'),
+    gems = q('#gems'),
+    ib = (n: string, label: string, on: () => void) => {
+      const b = html('button', '', icon(n)) as HTMLButtonElement;
+      b.type = 'button';
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.onclick = on;
+      nav.append(b);
+      return b;
+    },
+    pause = ib('pause', 'Пауза (пробел)', act.pause),
+    speed = ib('fast', 'Скорость ×2', act.speed);
+  ib('menu', 'Меню', act.menu);
+  q('#h-mana').onclick = () => play.select('castle');
+  // ——— кнопка волны
+  const go = btn('', act.wave, 'go');
+  go.id = 'go';
+  go.innerHTML = `<b></b><small></small>`;
+  dock.append(go);
+  // ——— подписи и стрелки
+  interface Mark {
+    e: HTMLElement;
+    arrow: HTMLElement;
+    x: number;
+    y: number;
+    z: number;
+    left: number;
+    edge: boolean;
+  }
+  const list = new Map<string, Mark>();
+  function mark(id: string, cls: string, body: () => (Node | string)[], x: number, y: number, z: number, left = 1e9, edge = true) {
+    let m = list.get(id);
+    if (!m) {
+      const arrow = el('i', 'arrow'),
+        e = el('div', 'mark ' + cls, arrow, ...body());
+      marks.append(e);
+      list.set(id, (m = { e, arrow, x, y, z, left, edge }));
+    }
+    Object.assign(m, { x, y, z, left });
+    return m;
+  }
+  function unmark(prefix: string) {
+    for (const [k, m] of list)
+      if (k.startsWith(prefix)) {
+        m.e.remove();
+        list.delete(k);
+      }
+  }
+  function placeMarks(dt: number) {
+    const top = goal.getBoundingClientRect().bottom + 14,
+      bottom = q('footer').getBoundingClientRect().top - 18;
+    for (const [k, m] of list) {
+      if ((m.left -= dt) <= 0) {
+        m.e.remove();
+        list.delete(k);
+        continue;
+      }
+      const p = ctx.stage.project(m.x, m.y, m.z),
+        w = m.e.offsetWidth / 2 + 10,
+        x = Math.min(innerWidth - w, Math.max(w, p.x)),
+        y = Math.min(bottom, Math.max(top, p.y)),
+        off = Math.abs(x - p.x) > 24 || Math.abs(y - p.y) > 24;
+      m.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      m.e.hidden = off && !m.edge;
+      flag(m.e, 'off', off);
+      if (off) m.arrow.style.transform = `rotate(${Math.atan2(p.y - y, p.x - x)}rad)`;
+    }
+  }
+  // ——— нижняя панель: содержимое зависит от выбора
+  let sig = '',
+    live: (() => void) | null = null;
+  const card = (cls: string, ico: string, name: string, sub: string, on: () => void, label = '') => {
+    const b = html('button', 'card ' + cls, `${icon(ico)}<b></b><small></small>`) as HTMLButtonElement;
+    b.type = 'button';
+    b.children[1].textContent = name;
+    b.children[2].textContent = sub;
+    b.onclick = on;
+    if (label) b.title = label;
+    return b;
+  };
+  const afford = (b: HTMLElement, price: number) => flag(b, 'poor', price > play.s.points);
+  const cost = (n: number) => `${fmt(n)} очк.`;
+  function shelf() {
+    const cards = KINDS.map((k, i) => {
+      const c = card('t-' + k, k, TOWERS[k].name, '', () => play.pickTool(k), `${TOWERS[k].about}. Клавиша ${i + 1}`);
+      c.dataset.kind = k;
+      return c;
+    });
+    tray.replaceChildren(...cards);
+    live = () =>
+      cards.forEach((c, i) => {
+        const p = ctx.sim.info(KINDS[i]).cost;
+        text(c.children[2], cost(p));
+        afford(c, p);
+      });
+  }
+  function placing(kind: TowerKind) {
+    const t = TOWERS[kind],
+      line = el('p', 'about'),
+      ok = btn('Поставить', () => play.confirm(), 'main'),
+      no = btn('Отмена', () => play.pickTool(null), '');
+    ok.id = 'place';
+    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon(kind)}${t.name}`), line), el('div', 'acts', ok, no));
+    live = () => {
+      const c = play.cell,
+        r = c ? ctx.sim.can({ do: 'build', kind, cell: c }) : null,
+        i = ctx.sim.info(kind, 1, c ? play.height(c) : 0),
+        free = play.s.crystals.some(g => g.tower === null);
+      text(
+        line,
+        !c
+          ? `${t.about}. Сильна: ${t.good}. Слаба: ${t.bad}. Выберите место: светлые площадки на холмах недосягаемы для врагов.`
+          : r && !r.ok
+            ? r.why
+            : `${play.height(c) ? 'На холме: дальше стреляет, врагам не достать.' : 'В поле: враги могут её сломать.'} Мана ${fmt(i.drain, 1)}/с. ${free ? 'Свободный кристалл подхватит её сам.' : 'Свободных кристаллов нет: луч придётся перебросить.'}`,
+      );
+      flag(line, 'bad', !!r && !r.ok);
+      ok.disabled = !r?.ok;
+      ok.hidden = !c;
+      text(ok, `Поставить · ${cost(i.cost)}`);
+    };
+  }
+  function tower(id: number) {
+    const t = play.tower(id)!,
+      name = html('h3', '', `${icon(t.kind)}<span></span>`),
+      line = el('p', 'about'),
+      give = btn('', () => play.give(id), 'main give'),
+      up = btn('', () => play.do({ do: 'upgrade', tower: id }), 'up'),
+      fix = btn('', () => play.do({ do: 'repair', tower: id }), 'fix'),
+      sell = btn('', () => play.do({ do: 'sell', tower: id }), 'quiet');
+    give.innerHTML = `${icon('beam')}<span>Дать луч</span>`;
+    tray.replaceChildren(el('div', 'info', name, line), el('div', 'acts', give, up, fix, sell));
+    live = () => {
+      const t = play.tower(id);
+      if (!t) return;
+      const h = play.height(t.cell),
+        i = ctx.sim.info(t.kind, t.level, h),
+        n = play.beams(id).length;
+      text(name.lastElementChild!, `${TOWERS[t.kind].name}, уровень ${t.level}`);
+      text(
+        line,
+        `${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? 'Один луч.' : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}, расход ${fmt(i.drain, 1)}/с. ${t.hill ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
+      );
+      flag(line, 'bad', n === 0);
+      give.disabled = !play.spare(id);
+      const pu = ctx.sim.price({ do: 'upgrade', tower: id });
+      text(up, `Улучшить · ${fmt(pu)}`);
+      afford(up, pu);
+      fix.hidden = t.hill || t.hp >= t.maxHp - 0.5;
+      const can = ctx.sim.can({ do: 'repair', tower: id });
+      text(fix, `Починить · ${fmt(ctx.sim.price({ do: 'repair', tower: id }))}`);
+      flag(fix, 'poor', !can.ok);
+      text(sell, `Снести · +${fmt(ctx.sim.price({ do: 'sell', tower: id }))}`);
+    };
+  }
+  function crystal(id: number) {
+    const line = el('p', 'about', 'Коснитесь башни, к которой направить луч.'),
+      off = btn('Погасить луч', () => play.aim(id, null), 'quiet');
+    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('mana')}Кристалл ${id + 1}`), line), el('div', 'acts', off, btn('Отмена', () => play.select(null), '')));
+    live = () => {
+      const g = play.gem;
+      off.hidden = !g || g.tower === null;
+    };
+  }
+  function castle() {
+    const src = card('t-mana', 'mana', 'Усилить источник', '', () => play.do({ do: 'source' })),
+      cr = card('t-mana', 'beam', 'Ещё кристалл', '', () => play.do({ do: 'crystal' })),
+      line = el('p', 'about');
+    src.id = 'c-source';
+    cr.id = 'c-crystal';
+    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('heart')}Замок`), line), src, cr, btn('Закрыть', () => play.select(null), 'quiet'));
+    live = () => {
+      const s = play.s,
+        n = s.crystals.length,
+        ps = ctx.sim.price({ do: 'source' }),
+        pc = ctx.sim.price({ do: 'crystal' }),
+        can = ctx.sim.can({ do: 'crystal' });
+      text(line, `Источник даёт ${fmt(s.source.rate, 1)} маны в секунду. ${n} ${plural(n, 'кристалл несёт', 'кристалла несут', 'кристаллов несут')} до ${fmt(n * ctx.sim.beam)}. Лишнее копится в хранилище.`);
+      text(src.children[2], `до ${fmt(ctx.sim.sourceRate(s.source.level + 1), 1)}/с · ${cost(ps)}`);
+      text(cr.children[2], can.ok || pc <= 1e6 ? `ещё один луч · ${cost(pc)}` : 'больше некуда');
+      afford(src, ps);
+      afford(cr, pc);
+      cr.disabled = !can.ok && s.points >= pc;
+    };
+  }
+  function panel() {
+    const s = play.sel,
+      k = play.tool ? 'p' + play.tool : s === 'castle' ? 'castle' : s && 'tower' in s ? 't' + s.tower : s && 'crystal' in s ? 'c' + s.crystal : 'shelf';
+    if (k !== sig) {
+      sig = k;
+      tray.className = k === 'shelf' ? 'shelf' : 'detail';
+      if (play.tool) placing(play.tool);
+      else if (s === 'castle') castle();
+      else if (s && 'tower' in s) tower(s.tower);
+      else if (s && 'crystal' in s) crystal(s.crystal);
+      else shelf();
+      flag(root, 'busy', k !== 'shelf');
+    }
+    live?.();
+  }
+  // ——— кристаллы
+  function chips() {
+    const cs = play.s.crystals;
+    while (gems.children.length > cs.length) gems.lastElementChild!.remove();
+    cs.forEach((c, i) => {
+      let b = gems.children[i] as HTMLButtonElement | undefined;
+      if (!b) {
+        b = html('button', 'gem', `${icon('mana')}<span></span>`) as HTMLButtonElement;
+        b.type = 'button';
+        b.onclick = () => play.select({ crystal: cs[i] ? play.s.crystals[i].id : 0 });
+        gems.append(b);
+      }
+      const t = play.tower(c.tower),
+        k = t ? t.kind + (t.hungry ? '!' : '') : '';
+      if (b.dataset.k !== k) {
+        b.dataset.k = k;
+        b.lastElementChild!.innerHTML = t ? icon(t.kind) : '';
+        b.title = t ? `Кристалл ${i + 1}: ${TOWERS[t.kind].name}` : `Кристалл ${i + 1} свободен`;
+        b.setAttribute('aria-label', b.title);
+        flag(b, 'free', !t);
+      }
+      flag(b, 'on', play.gem?.id === c.id || play.pulling === c.id);
+    });
+  }
+  // ——— ход волны
+  let plan = -1;
+  const met = new Set<EnemyKind>();
+  function gates() {
+    const s = play.s,
+      show = s.phase === 'calm' ? s.next.n : 0;
+    if (show === plan) return;
+    plan = show;
+    unmark('gate');
+    if (!show) return;
+    const by = new Map<number, Map<EnemyKind, number>>();
+    for (const g of s.next.groups) {
+      const m = by.get(g.gate) ?? new Map<EnemyKind, number>();
+      m.set(g.kind, (m.get(g.kind) ?? 0) + g.count);
+      by.set(g.gate, m);
+    }
+    for (const [g, m] of by) {
+      const gate = ctx.sim.level.gates[g],
+        n = ctx.sim.level.size / 2,
+        // подпись чуть внутри карты, чтобы не лежала на тумане
+        x = gate.cell.x + Math.sign(n - gate.cell.x) * 2.5 * +(Math.abs(n - gate.cell.x) > 3) + 0.5,
+        z = gate.cell.z + Math.sign(n - gate.cell.z) * 2.5 * +(Math.abs(n - gate.cell.z) > 3) + 0.5;
+      mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
+    }
+  }
+  /** Новый враг: показать и сказать, чем бить. */
+  function meet() {
+    const s = play.s;
+    if (s.phase !== 'calm') return null;
+    const seen = new Set(Object.entries(s.stats.kills).flatMap(([k, n]) => (n ? [k] : [])));
+    return s.next.groups.map(g => g.kind).find(k => !seen.has(k) && !(s.next.n > 1 && met.has(k))) ?? null;
+  }
+  // ——— подсказки
+  let quiet = 0,
+    lastActed = 0,
+    lesson: Lesson | null = null,
+    done = new Set<string>(),
+    report = '',
+    reportLeft = 0,
+    tip: Advice | null = null;
+  function coach(dt: number) {
+    const s = play.s;
+    quiet = play.acted !== lastActed ? 0 : quiet + dt;
+    lastActed = play.acted;
+    for (const l of LESSONS) if (l.ready(s) && l.done(s)) done.add(l.id);
+    lesson = LESSONS.find(l => !done.has(l.id) && l.ready(s)) ?? null;
+    let a = '',
+      b = '';
+    const kind = meet();
+    tip = lesson ? null : advise(ctx, play);
+    if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
+      reportLeft -= dt;
+      a = report;
+    } else if (lesson) {
+      a = lesson.goal;
+      if (quiet > 5 || lesson.point === 'slot') b = lesson.hint;
+    } else if (kind && s.next.n > 1) {
+      a = `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
+      b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer.toLowerCase()}.`;
+    } else if (s.phase === 'calm') {
+      a = tip?.goal ?? 'Всё готово к волне';
+      b = tip?.hint ?? '';
+    } else if (s.phase === 'wave') {
+      a = tip?.goal ?? '';
+      b = tip?.hint ?? '';
+    }
+    if (ctx.run.paused && s.phase === 'wave' && !ui.open) {
+      a = 'Пауза';
+      b = 'Можно строить и двигать лучи';
+    }
+    // башня уже в руке: куда её ставить, говорит нижняя панель
+    if (play.tool) b = '';
+    text(goal.children[0], a);
+    text(goal.children[1], b);
+    goal.hidden = !a;
+    // куда показать
+    let to: { x: number; y: number; z: number } | null = null;
+    const p = lesson?.point ?? tip?.point,
+      m = ctx.sim.level.castle;
+    if (p === 'slot' && play.tool && !play.cell) {
+      const c = play.freeSlot();
+      if (c) to = { x: c.x + 0.5, y: groundY(ctx.sim.level, c.x + 0.5, c.z + 0.5), z: c.z + 0.5 };
+    } else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
+    else if ((p === 'tower' && !play.picked) || (p === 'crystal' && play.gem)) {
+      const own = play.gem?.tower ?? -1,
+        t = play.tower(tip?.tower ?? null) ?? [...s.towers].filter(t => t.id !== own).sort((x, y) => play.need(y) - play.need(x))[0];
+      if (t) to = ctx.entities.muzzle(t.id);
+    } else if (p === 'upgrade' && play.picked?.id !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
+    else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
+    if (to) {
+      const k = mark('point', 'point', () => [], to.x, to.y, to.z);
+      k.e.dataset.next = '';
+    } else unmark('point');
+    // мерцают и кнопки, до которых дошла очередь
+    for (const c of tray.querySelectorAll<HTMLElement>('.card[data-kind]')) next(c, p === 'slot' && !play.tool && !c.classList.contains('poor') && c.dataset.kind === (tip?.kind ?? 'spark'));
+    const place = root.querySelector<HTMLElement>('#place');
+    if (place) next(place, !(place as HTMLButtonElement).disabled && !place.hidden);
+    const src = root.querySelector<HTMLElement>('#c-source');
+    if (src) next(src, p === 'source' && !src.classList.contains('poor'));
+    const gem = root.querySelector<HTMLElement>('#c-crystal');
+    if (gem) next(gem, p === 'gem' && !gem.classList.contains('poor'));
+    for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && play.picked?.id === tip?.tower && !b.hidden && !b.classList.contains('poor'));
+    const giveB = root.querySelector<HTMLElement>('.give');
+    if (giveB) next(giveB, p === 'tower');
+    next(go, p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool));
+  }
+  let toastLeft = 0;
+  function say(s: string, bad = false) {
+    text(toast, s);
+    toast.className = 'on' + (bad ? ' bad' : '');
+    toastLeft = 2.2 + s.length * 0.045;
+  }
+  play.say = say;
+  const bar = (e: HTMLElement, k: number) => (e.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`);
+  let slow = 0,
+    flowShown = 0;
+  return {
+    say,
+    reset() {
+      list.clear();
+      marks.replaceChildren();
+      plan = -1;
+      sig = '';
+      met.clear();
+      for (const [k, n] of Object.entries(play.s.stats.kills)) if (n) met.add(k as EnemyKind);
+      done = new Set(play.s.wave > 3 ? LESSONS.map(l => l.id) : []);
+      quiet = reportLeft = 0;
+    },
+    on(events: readonly SimEvent[]) {
+      for (const e of events) {
+        if (e.e === 'calm') {
+          const r = e.report;
+          report = `Волна ${r.n} отбита: +${fmt(r.points)} очков${r.early ? `, за ранний вызов +${fmt(r.early)}` : ''}${r.towersLost ? `, потеряно башен: ${r.towersLost}` : ''}`;
+          reportLeft = 5;
+          for (const k of Object.keys(play.s.stats.kills) as EnemyKind[]) if (play.s.stats.kills[k]) met.add(k);
+        } else if (e.e === 'strike') {
+          const m = ctx.sim.level.castle;
+          if (e.prey === 'castle') mark('hit-castle', 'alarm', () => [html('span', '', icon('heart'))], m.x + 0.5, 1.6, m.z + 0.5, 1.6);
+          else {
+            const p = ctx.entities.muzzle(e.prey);
+            if (p) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y, p.z, 1.6);
+          }
+        } else if (e.e === 'gone') unmark('hungry' + e.tower);
+      }
+    },
+    update(dt: number) {
+      const s = play.s;
+      if ((toastLeft -= dt) < 0) toast.className = '';
+      if ((slow -= dt) <= 0) {
+        slow = 0.1;
+        text(q('#h-wave'), s.wave ? `${innerWidth < 500 ? 'В.' : 'Волна'} ${s.wave}` : 'Затишье');
+        text(q('#h-hp b'), String(Math.max(0, Math.ceil(s.castle.hp))));
+        bar(q('#h-hp u'), s.castle.hp / s.castle.maxHp);
+        flag(q('#h-hp'), 'low', s.castle.hp < s.castle.maxHp * 0.35);
+        text(q('#h-pts b'), s.points >= 10000 ? `${fmt(Math.floor(s.points / 100) / 10, 1)}к` : fmt(Math.floor(s.points)));
+        const flow = s.crystals.reduce((n, c) => n + c.flow, 0);
+        flowShown += (flow - flowShown) * 0.3;
+        text(q('.flow b'), `${fmt(flowShown, 1)} / ${fmt(s.source.rate, 1)}`);
+        text(q('.flow small'), flowShown > s.source.rate + 0.2 ? (s.store.mana > 0.5 ? 'тратим запас' : 'маны мало') : 'мана в секунду');
+        flag(q('#h-mana'), 'low', flowShown > s.source.rate + 0.2 || (s.store.mana < 0.5 && flowShown > s.source.rate * 0.97));
+        bar(q('.store u'), s.store.mana / s.store.max);
+        text(q('.store small'), `запас ${Math.floor(s.store.mana)}`);
+        text(go.children[0], s.phase === 'wave' ? `Волна ${s.wave}` : s.wave ? 'Вызвать волну' : NEXT_WAVE);
+        const left = s.enemies.length + s.queue.length;
+        text(go.children[1], s.phase === 'wave' ? `врагов: ${left}` : s.calm === null ? 'когда будете готовы' : `сама через ${Math.ceil(s.calm)} с`);
+        go.disabled = s.phase !== 'calm';
+        flag(pause, 'on', ctx.run.paused);
+        flag(speed, 'on', ctx.run.speed === 2);
+        panel();
+        chips();
+        gates();
+        coach(0.1);
+        for (const t of s.towers) {
+          const p = t.hungry ? ctx.entities.muzzle(t.id) : null;
+          if (p) mark('hungry' + t.id, 'hungry', () => [html('span', '', icon('mana'))], p.x, p.y + 0.9, p.z, 0.7);
+        }
+      }
+      placeMarks(dt);
+    },
+  };
+}

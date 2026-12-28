@@ -8,7 +8,10 @@ importers:
 
   .:
     devDependencies:
-      '@fontsource/pixelify-sans':
+      '@fontsource/handjet':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/press-start-2p':
         specifier: ^6.0.0
         version: 6.0.0
       '@fontsource/sofia-sans-semi-condensed':
@@ -200,8 +203,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource/pixelify-sans@6.0.0':
-    resolution: {integrity: sha512-S/RBjutc/BphF1RreSKTKEVsaXadVdfmXqcyqiz6Z8+poy9X1dZfF57NkBMvu0JucjM9ItG6cnCObQcATNc1iQ==}
+  '@fontsource/handjet@6.0.1':
+    resolution: {integrity: sha512-CZHskCNOl3dHFhEZOjJq1bbaGZ0imimH+WU39Ostb+25y9+B6/YERY9jQ+M+yjPiDTo0suaFnVYnl/x/vDIUgw==}
+
+  '@fontsource/press-start-2p@6.0.0':
+    resolution: {integrity: sha512-4xZ+lrIyzPSVJQgDDFPBzlDjkdw97XZfw/lEYdX3CXbNYcntlcApcTdNbGLvWa6FPP5EywfxIKR5SxoD40KV+w==}
 
   '@fontsource/sofia-sans-semi-condensed@6.0.0':
     resolution: {integrity: sha512-qktUxk0urNqTD/UiKRd598dfjPm3jQbitfgsUgMYQHW0cfSlf6bpGAnhkMH+x7+8dSOLW/fqeYMePLjaBtH8Eg==}
@@ -643,7 +649,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource/pixelify-sans@6.0.0': {}
+  '@fontsource/handjet@6.0.1': {}
+
+  '@fontsource/press-start-2p@6.0.0': {}
 
   '@fontsource/sofia-sans-semi-condensed@6.0.0': {}
 

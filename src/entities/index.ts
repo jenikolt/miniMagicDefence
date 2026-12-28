@@ -1,9 +1,11 @@
 import type { Ctx, Entities } from '../core/types';
 import { Foes } from './foes';
 import { Builds } from './builds';
+import { Bars } from './bars';
 export function createEntities(ctx: Ctx): Entities {
   const foes = new Foes(ctx),
-    builds = new Builds(ctx);
+    builds = new Builds(ctx),
+    bars = new Bars(ctx);
   return {
     level() {
       foes.clear();
@@ -22,6 +24,7 @@ export function createEntities(ctx: Ctx): Entities {
     update(dt, time, game) {
       foes.update(dt, game);
       builds.update(dt, time);
+      bars.update(foes, time);
     },
     muzzle: id => builds.muzzle(id),
     crystal: id => builds.crystal(id),
