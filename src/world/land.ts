@@ -1,6 +1,6 @@
 // Форма земли: карта уровня и её продолжение за краем. Только числа, без three.js.
 // Сзади (−X, −Z: верх экрана) склоны поднимаются, спереди (+X, +Z) земля уступами уходит в туман, чтобы ничто не закрывало бой.
-import type { Gate, Level } from '../sim/schema';
+import { CRAG, type Gate, type Level } from '../sim/schema';
 import { clamp } from '../core/anim';
 
 /** Клеток земли за краем карты. */
@@ -33,6 +33,10 @@ export class Land {
   readonly hi: number;
   private w: number;
   private H: Int8Array;
+  /** Покрытие вместе с рекой за краем: как layers.ground. */
+  private G: Uint8Array;
+  /** Клетки утёсов: вся скала, а не только вершина. */
+  private C: Uint8Array;
   /** Расстояние до середины ближайшей тропы, по мелкой сетке. */
   private T: Float32Array;
   constructor(readonly level: Level) {
@@ -40,6 +44,11 @@ export class Land {
     this.hi = n + PAD;
     this.w = n + PAD * 2;
     this.H = new Int8Array(this.w * this.w);
+    this.G = new Uint8Array(this.w * this.w);
+    this.C = new Uint8Array(n * n);
+    for (const h of level.hills) if (h.crag) for (const c of h.cells) this.C[c.z * n + c.x] = 1;
+    for (let i = 0; i < n * n; i++) if (level.layers.height[i] >= CRAG) this.C[i] = 1;
+    for (let z = this.lo; z < this.hi; z++) for (let x = this.lo; x < this.hi; x++) this.G[this.i(x, z)] = this.inside(x, z) ? level.layers.ground[z * n + x] : this.flow(x, z);
     for (let z = this.lo; z < this.hi; z++) for (let x = this.lo; x < this.hi; x++) this.H[this.i(x, z)] = this.shape(x, z);
     this.T = new Float32Array((this.w * SUB) ** 2).fill(9);
     for (const g of level.gates) this.trail(g);
@@ -51,6 +60,9 @@ export class Land {
   front = (x: number, z: number) => Math.max(0, x - this.n, z - this.n);
   /** Ступень клетки; за пределами построенного — как у ближайшей. */
   h = (x: number, z: number) => this.H[this.i(clamp(x, this.lo, this.hi - 1), clamp(z, this.lo, this.hi - 1))];
+  /** 0 трава, 1 мостовая, 2 вода, 3 болото, 4 брод; за краем — только продолжение реки. */
+  ground = (x: number, z: number) => this.G[this.i(clamp(x, this.lo, this.hi - 1), clamp(z, this.lo, this.hi - 1))];
+  crag = (x: number, z: number) => this.inside(x, z) && this.C[z * this.n + x] === 1;
   layer = (l: 'ground' | 'build' | 'decor', x: number, z: number) => (this.inside(x, z) ? this.level.layers[l][z * this.n + x] : 0);
   /** Середина дороги за воротами на расстоянии d от края: слегка извилиста. */
   private bend = (g: Gate, d: number) => Math.sin(d * 0.42 + g.cell.x) * Math.min(1.6, d * 0.16);
@@ -61,6 +73,22 @@ export class Land {
       gz = g.cell.z + 0.5,
       d = (x - gx) * ox + (z - gz) * oz;
     return d < 0 ? null : { d, t: (ox ? z - gz : x - gx) - this.bend(g, d) };
+  }
+  /** Река за краем: русло крайних клеток тянется наружу и слегка петляет; у ворот его нет. */
+  private flow(cx: number, cz: number) {
+    const { n, level } = this,
+      ox = cx < 0 ? -cx : Math.max(0, cx - n + 1),
+      oz = cz < 0 ? -cz : Math.max(0, cz - n + 1);
+    if (ox && oz) return 0;
+    for (const g of level.gates) {
+      const r = this.road(g, cx + 0.5, cz + 0.5);
+      if (r && Math.abs(r.t) < 3) return 0;
+    }
+    const d = ox + oz,
+      s = Math.round(Math.sin(d * 0.45) * Math.min(1.5, d * 0.22)),
+      a = clamp((ox ? cz : cx) + s, 0, n - 1),
+      b = (ox ? cx : cz) < 0 ? 0 : n - 1;
+    return level.layers.ground[ox ? a * n + b : b * n + a] === 2 ? 2 : 0;
   }
   private shape(cx: number, cz: number) {
     if (this.inside(cx, cz)) return this.level.layers.height[cz * this.n + cx];
@@ -73,6 +101,12 @@ export class Land {
       const r = this.road(g, x, z);
       if (r && Math.abs(r.t) < (f > 0 ? 1.7 : 2.1) + (hash(cx, cz, 3) - 0.5) * 0.5) return 0;
     }
+    // берега реки: сзади русло по дну ущелья, спереди вода спускается ровными уступами
+    for (const [i, k] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const p = clamp(cx + i, this.lo, this.hi - 1),
+        q = clamp(cz + k, this.lo, this.hi - 1);
+      if (!this.inside(p, q) && this.G[this.i(p, q)] === 2) return f > 1.1 ? -Math.min(5, 1 + Math.floor((f - 1.1) / 0.9)) : 0;
+    }
     const up = b + j > 1.7 ? Math.min(5, 1 + Math.floor((b + j - 1.7) / 2.1)) : 0,
       down = f + j * 0.8 > 1.1 ? Math.min(5, 1 + Math.floor((f + j * 0.8 - 1.1) / 0.8)) : 0;
     return up - down;
@@ -80,7 +114,7 @@ export class Land {
   /** Тропа: дешёвый путь по долине от входа к замку, сглаженный. */
   private trail(g: Gate) {
     const { n, level } = this,
-      { moveCost, height } = level.layers,
+      { moveCost, height, ground } = level.layers,
       m = level.castle,
       cost = new Float32Array(n * n).fill(1e9),
       from = new Int32Array(n * n).fill(-1),
@@ -109,7 +143,7 @@ export class Land {
             let near = 0;
             for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (height[clamp(b + j, 0, n - 1) * n + clamp(a + i, 0, n - 1)]) near = 3;
             // тропа правил (moveCost 2) главнее, остальное — на случай карты без троп
-            const v = cost[k] + (moveCost[q] < 3 ? 1.2 : 6 + near + noise(a * 0.3, b * 0.3, 21) * 5) * (dx && dz ? 1.4 : 1);
+            const v = cost[k] + (moveCost[q] < 3 ? 1.2 : ground[q] === 4 ? 1.8 : 6 + near + noise(a * 0.3, b * 0.3, 21) * 5) * (dx && dz ? 1.4 : 1);
             if (v >= cost[q]) continue;
             cost[q] = v;
             from[q] = k;
@@ -143,17 +177,19 @@ export class Land {
       b = Math.floor((z + PAD) * SUB);
     return a < 0 || b < 0 || a >= W || b >= W ? 9 : this.T[b * W + a];
   }
-  /** Рисунок ровной земли в точке: 1 мостовая, 4 тропа, 0 трава. Края рваные. */
+  /** Рисунок ровной земли в точке: 1 мостовая, 4 тропа, 5 вода, 6 болото, 7 брод, 0 трава. Края мостовой рваные, берег рвёт шейдер. */
   kind(x: number, z: number) {
     const cx = Math.floor(x),
       cz = Math.floor(z),
-      r = noise(x * 1.7, z * 1.7, 31);
-    if (this.layer('ground', cx, cz)) {
+      g = this.ground(cx, cz);
+    if (g > 1) return g + 3;
+    const r = noise(x * 1.7, z * 1.7, 31);
+    if (g) {
       // крайние камни мостовой местами выпали
       const e = 0.3 * r + 0.08 * hash(x, z, 4),
         fx = x - cx,
         fz = z - cz,
-        off = (dx: number, dz: number) => !this.layer('ground', cx + dx, cz + dz);
+        off = (dx: number, dz: number) => !this.ground(cx + dx, cz + dz);
       if (r < 0.45 || !((fx < e && off(-1, 0)) || (1 - fx < e && off(1, 0)) || (fz < e && off(0, -1)) || (1 - fz < e && off(0, 1)))) return 1;
     }
     // петляет, хотя путь правил прямой

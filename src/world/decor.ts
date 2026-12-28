@@ -2,8 +2,9 @@
 // Убрать предмет с клетки — стянуть его вершины в точку.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import type { Cell, Gate } from '../sim/schema';
+import { CRAG, type Cell, type Gate } from '../sim/schema';
 import { RISE } from '../core/layout';
+import { bogAt, wetAt } from '../art/shore';
 import { hash, noise, OUT, type Land } from './land';
 interface Piece {
   mat: string;
@@ -48,6 +49,7 @@ export class Decor {
     return l;
   }
   private put(name: string, x: number, y: number, z: number, turn = 0, k = 1, cell = -1) {
+    if (name === 'reed') turn = ((turn % 1) - 0.5) * 1.1; // листья односторонние: лицом к зрителю
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), flip.setFromAxisAngle(UP, turn), new THREE.Vector3(k, k, k)),
       e = m.elements;
     for (const s of this.pieces(name)) {
@@ -91,11 +93,36 @@ export class Decor {
       this.fires.push(new THREE.Vector3(bx, by + 0.85, bz));
     }
   }
+  /** Камни утёса: по краю вершины клыки до CRAG_TOP, внутри глыбы, на уступах осыпь. Верх нигде не выше CRAG_TOP. */
+  private rocks(l: Land, x: number, z: number, hides: boolean) {
+    const h = l.h(x, z),
+      r = hash(x, z, 91),
+      turn = r * 40,
+      k = 0.82 + hash(x, z, 92) * 0.18,
+      px = x + 0.5 + (hash(x, z, 93) - 0.5) * 0.14,
+      pz = z + 0.5 + (hash(x, z, 94) - 0.5) * 0.14,
+      put = (n: string, q = k) => this.put(n, px, h * RISE, pz, turn, q);
+    if (h >= CRAG) {
+      const rim = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => l.h(x + i, z + j) < CRAG);
+      put(rim ? (r < 0.45 ? 'crag_a' : r < 0.75 ? 'crag_b' : 'crag_c') : r < 0.75 ? 'crag_c' : 'crag_b', rim && r < 0.45 ? 0.93 + 0.07 * k : k);
+    } else if (hides) {
+      if (r < 0.4) put('crag_low', 0.6);
+    } else {
+      // плиты у стены: стена — в сторону соседа повыше; модель прислонена к −X−Z, видимая зрителю сторона
+      const wall = l.h(x - 1, z) > h || l.h(x, z - 1) > h;
+      if (wall && r < 0.48) this.put('crag_d', px - 0.12, h * RISE, pz - 0.12, (r - 0.3) * 1.6, k);
+      else if (r > 0.48) put(r < 0.6 ? 'crag_c' : 'crag_low');
+    }
+  }
   build(l: Land) {
     this.clear();
     const { n, level } = l,
       { build, decor, height } = level.layers;
     this.size = n;
+    const wet = wetAt(level),
+      bog = bogAt(level),
+      dry = !!level.mission?.modifiers?.includes('drought'),
+      reeds = decor.includes(5); // камыш расставили правила; иначе — сами
     for (let z = 0; z < n; z++)
       for (let x = 0; x < n; x++) {
         const c = z * n + x,
@@ -110,25 +137,55 @@ export class Decor {
           this.put('pad', x + 0.5, y, z + 0.5, (Math.floor(r * 4) * Math.PI) / 2);
           continue;
         }
-        const d = decor[c];
-        if (d && free && !level.layers.ground[c]) {
-          // место башни позади (выше по экрану) должно остаться на виду
-          let hides = false;
-          for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) if ((i || j) && x >= i && z >= j && build[(z - j) * n + x - i] === 2) hides = true;
+        const d = decor[c],
+          g = level.layers.ground[c];
+        // место башни позади (выше по экрану) должно остаться на виду
+        let hides = false;
+        for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) if ((i || j) && x >= i && z >= j && build[(z - j) * n + x - i] === 2) hides = true;
+        if (l.crag(x, z)) {
+          this.rocks(l, x, z, hides);
+          continue;
+        }
+        if (g > 1) {
+          if (g === 4) this.put('ford', x + 0.5, y, z + 0.5, (Math.floor(r * 4) * Math.PI) / 2, 0.95);
+          else if (g === 3) {
+            if (bog(px, pz) < 0) continue;
+            if (!hides && (reeds ? d === 5 : r < 0.2)) this.put('reed', px, y, pz, turn, k);
+            else if (r > 0.72) this.put('low_mound', px, y, pz, turn, k);
+          } else {
+            // у воды камыш и камни жмутся к линии берега; она рваная, поэтому ищем точку в клетке
+            for (let q = 0; q < 5 && r < 0.62 && !(reeds && r < 0.3); q++) {
+              const sx = x + 0.1 + 0.8 * hash(x, z, 101 + q),
+                sz = z + 0.1 + 0.8 * hash(x, z, 111 + q),
+                w = wet(sx, sz);
+              if (w < -0.1 || w > 0.14) continue;
+              if (r > 0.42) this.put('low_stones', sx, y - 0.05, sz, turn, 0.9);
+              else if (!hides) this.put('reed', sx, y - 0.03, sz, turn, k * 0.92);
+              break;
+            }
+          }
+          continue;
+        }
+        if (d === 5 && !g) {
+          if (!hides && free) this.put('reed', px, y, pz, turn, k, c);
+          continue;
+        }
+        if (!g && !height[c] && (wet(px, pz) > -0.12 || bog(px, pz) > -0.05)) continue; // берег заходит на клетку
+        if (d && d < 5 && free && !g) {
           const low = build[c] === 1 || hides,
             edge = Math.max(x, z) > n - 5;
           if (low) this.put(['low_bush', 'low_stones', 'low_bush', 'low_ruin'][d - 1] === 'low_bush' && r < 0.25 ? 'low_stump' : ['low_bush', 'low_stones', 'low_bush', 'low_ruin'][d - 1], px, y, pz, turn, Math.min(1, k), c);
-          else if (d === 1) this.put(edge ? (r < 0.6 ? 'bush' : 'snag') : r < 0.4 ? 'pine_a' : r < 0.65 ? 'pine_b' : r < 0.86 ? 'oak' : 'snag', px, y, pz, turn, edge ? k * 0.8 : k, c);
+          else if (d === 1) this.put(edge ? (r < 0.6 ? 'bush' : 'snag') : r < 0.4 ? 'pine_a' : r < 0.65 ? 'pine_b' : r < (dry ? 0.7 : 0.86) ? 'oak' : 'snag', px, y, pz, turn, edge ? k * 0.8 : k, c);
           else if (d === 2) this.put(r < 0.55 ? 'boulder_a' : 'boulder_b', px, y, pz, turn, k * 0.95, c);
           else if (d === 3) this.put('bush', px, y, pz, turn, k, c);
           else this.put(r < 0.6 ? 'ruin_a' : 'ruin_b', x + 0.5, y, z + 0.5, (Math.floor(hash(x, z, 66) * 4) * Math.PI) / 2, 1, c);
           if (d === 1 || d === 3) this.nooks.push(new THREE.Vector3(px, y, pz));
-        } else if (free && !level.layers.ground[c] && r < 0.3 * noise(x * 0.23, z * 0.23, 67) ** 1.5) this.put('low_tuft', px, y, pz, turn, k * 1.1, c);
+        } else if (free && !g && r < (dry ? 0.55 : 0.3) * noise(x * 0.23, z * 0.23, 67) ** 1.5) this.put(dry && r < 0.2 ? 'low_hay' : 'low_tuft', px, y, pz, turn, k * 1.1, c);
       }
     // ——— за краем: лес на склонах сзади, верхушки из тумана спереди
     for (let z = l.lo; z < l.hi; z++)
       for (let x = l.lo; x < l.hi; x++) {
-        if (l.inside(x, z)) continue;
+        if (l.inside(x, z) || l.ground(x, z) === 2) continue;
         const cx = x + 0.5 + (hash(x, z, 71) - 0.5) * 0.7,
           cz = z + 0.5 + (hash(x, z, 72) - 0.5) * 0.7,
           b = l.back(cx, cz),
@@ -161,7 +218,7 @@ export class Decor {
       b.p = b.n = b.i = [];
       this.root.add(m);
     }
-    for (const t of this.ctx.sim.state.towers) this.free(t.cell);
+    for (const t of [...this.ctx.sim.state.towers, ...(this.ctx.sim.state.relays ?? [])]) this.free(t.cell);
   }
   /** На клетке строят: кусты и камни исчезают, кромка площадки остаётся. */
   free(cell: Cell) {

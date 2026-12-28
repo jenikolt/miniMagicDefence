@@ -31,7 +31,8 @@ export function createWorld(ctx: Ctx): Part {
     on(events) {
       for (const e of events)
         if (e.e === 'built') {
-          const t = ctx.sim.state.towers.find(t => t.id === e.tower);
+          const { towers, relays } = ctx.sim.state,
+            t = towers.find(t => t.id === e.tower) ?? relays.find(t => t.id === e.tower);
           if (t) decor.free(t.cell);
         }
     },

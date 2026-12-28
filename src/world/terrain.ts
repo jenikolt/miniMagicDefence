@@ -15,8 +15,9 @@ const EDGES = [
 ] as const;
 type V3 = [number, number, number];
 type RGB = readonly [number, number, number];
-export const rgb = (n: keyof typeof pal): RGB => {
-  const c = new THREE.Color(pal[n]);
+export const rgb = (n: string, spare = n): RGB => {
+  const all = pal as Record<string, string>,
+    c = new THREE.Color(all[n] ?? all[spare]);
   return [c.r, c.g, c.b];
 };
 /** Чем дальше за краем, тем темнее. */
@@ -32,6 +33,13 @@ export function buildTerrain(l: Land) {
     dirt = rgb('dirt'),
     stone = rgb('stoneDark'),
     cliff = rgb('cliff'),
+    rock = rgb('crag', 'stoneDark'),
+    water = rgb('water', 'roof'),
+    mud = rgb('mud', 'soot'),
+    ford = rgb('ford', 'iron'),
+    /** Цвет вида kind; patch 0..1 — пятно темнее. */
+    paint = (k: number, patch: number): RGB =>
+      k === 1 ? mix(stone, dark, 0.12 * patch) : k === 2 ? mix(dirt, stone, 0.35) : k === 4 ? mix(dirt, dark, 0.25 + 0.3 * patch) : k === 5 ? water : k === 6 ? mud : k === 7 ? ford : mix(grass, dark, patch),
     tri = (a: V3, b: V3, c: V3, ca: RGB, cb: RGB, cc: RGB, ka: number, kb: number, kc: number, kind: number, up = false) => {
       let nx = 0, ny = 1, nz = 0;
       if (!up) {
@@ -94,7 +102,7 @@ export function buildTerrain(l: Land) {
       return out;
     };
 
-  // ——— ровная трава без перепадов: квадраты до 4×4 клеток
+  // ——— ровные трава, вода и болото без перепадов: квадраты до 4×4 клеток
   const side = l.hi - l.lo,
     id = (x: number, z: number) => (z - l.lo) * side + x - l.lo,
     plain = new Uint8Array(side * side),
@@ -104,25 +112,29 @@ export function buildTerrain(l: Land) {
       const h = l.h(x, z);
       let ok = !gone(x, z) && l.layer('build', x, z) !== 2;
       for (let j = -1; ok && j <= 1; j++) for (let i = -1; i <= 1; i++) if (l.h(x + i, z + j) < h) ok = false;
-      if (ok && h === 0) for (let j = 0; ok && j < SUB; j++) for (let i = 0; i < SUB; i++) if (l.kind(x + (i + 0.5) / SUB, z + (j + 0.5) / SUB)) ok = false;
-      plain[id(x, z)] = +ok;
+      const wet = l.ground(x, z) > 1 ? l.ground(x, z) + 3 : 0;
+      if (ok && h === 0 && !wet) for (let j = 0; ok && j < SUB; j++) for (let i = 0; i < SUB; i++) if (l.kind(x + (i + 0.5) / SUB, z + (j + 0.5) / SUB)) ok = false;
+      // 1 + вид; у скалы вид тот же, что у травы, но цвет свой — её не объединяем
+      plain[id(x, z)] = ok && !l.crag(x, z) ? 1 + wet : 0;
     }
   const done = new Uint8Array(side * side);
   for (const m of [4, 2])
     for (let z = l.lo; z + m <= l.hi; z += m)
       for (let x = l.lo; x + m <= l.hi; x += m) {
-        const h = l.h(x, z);
-        let ok = true;
-        for (let j = 0; ok && j < m; j++) for (let i = 0; i < m; i++) if (!plain[id(x + i, z + j)] || done[id(x + i, z + j)] || l.h(x + i, z + j) !== h || l.inside(x + i, z + j) !== l.inside(x, z)) ok = false;
+        const h = l.h(x, z),
+          sort = plain[id(x, z)];
+        let ok = sort > 0;
+        for (let j = 0; ok && j < m; j++) for (let i = 0; i < m; i++) if (plain[id(x + i, z + j)] !== sort || done[id(x + i, z + j)] || l.h(x + i, z + j) !== h || l.inside(x + i, z + j) !== l.inside(x, z)) ok = false;
         if (!ok) continue;
         for (let j = 0; j < m; j++) done.fill(1, id(x, z + j), id(x, z + j) + m);
         const y = h * RISE,
-          c = mix(grass, dark, noise(x * 0.21, z * 0.21, 2) * 0.8),
+          kind = sort - 1,
+          c = paint(kind, noise(x * 0.21, z * 0.21, 2) * 0.8),
           k = (a: number, b: number) => dim(l, a, b) * (1 + h * 0.09),
           p: V3[] = [[x, y, z], [x, y, z + m], [x + m, y, z + m], [x + m, y, z]],
           q = p.map(v => k(v[0], v[2]));
-        tri(p[0], p[1], p[2], c, c, c, q[0], q[1], q[2], 0, true);
-        tri(p[0], p[2], p[3], c, c, c, q[0], q[2], q[3], 0, true);
+        tri(p[0], p[1], p[2], c, c, c, q[0], q[1], q[2], kind, true);
+        tri(p[0], p[2], p[3], c, c, c, q[0], q[2], q[3], kind, true);
       }
 
   for (let z = l.lo; z < l.hi; z++)
@@ -133,7 +145,9 @@ export function buildTerrain(l: Land) {
         cz = z + 0.5,
         far = dim(l, cx, cz),
         out = !l.inside(x, z),
-        slot = l.layer('build', x, z) === 2;
+        slot = l.layer('build', x, z) === 2,
+        crag = l.crag(x, z),
+        wet = l.ground(x, z) === 2;
       ({ P, N, C, K } = bufs[!out && h > 0 ? 1 : 0]);
       let low = h; // самый низкий сосед: до него под клеткой видны нижние ступени
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) low = Math.min(low, l.h(x + i, z + j));
@@ -144,13 +158,12 @@ export function buildTerrain(l: Land) {
           light = far * (1 + L * 0.09),
           cut = EDGES.map(e => l.h(x + e.nx, z + e.nz) < L),
           ragged = L > low;
-        const paint = (k: number): RGB => (k === 1 ? mix(stone, dark, 0.12 * patch) : k === 2 ? mix(dirt, stone, 0.35) : k === 4 ? mix(dirt, dark, 0.25 + 0.3 * patch) : mix(grass, dark, patch));
         if (L === h && !slot && !ragged && h === 0) {
           // ровная земля: мелкая сетка там, где проходят тропа и мостовая
           const ks: number[] = [];
           for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) ks.push(l.kind(x + (i + 0.5) / SUB, z + (j + 0.5) / SUB));
           const quad = (x0: number, z0: number, x1: number, z1: number, k: number) => {
-            const c = paint(k), a: V3 = [x0, y, z0], b: V3 = [x0, y, z1], d: V3 = [x1, y, z1], e: V3 = [x1, y, z0];
+            const c = paint(k, patch), a: V3 = [x0, y, z0], b: V3 = [x0, y, z1], d: V3 = [x1, y, z1], e: V3 = [x1, y, z0];
             tri(a, b, d, c, c, c, light, light, light, k, true);
             tri(a, d, e, c, c, c, light, light, light, k, true);
           };
@@ -169,8 +182,8 @@ export function buildTerrain(l: Land) {
               }
           continue;
         }
-        const kind = L === h && slot ? 2 : L === 0 && l.kind(cx, cz) === 4 ? 4 : 0,
-          c = paint(kind),
+        const kind = L === h && slot ? 2 : L === h && wet ? 5 : L === 0 && l.kind(cx, cz) === 4 ? 4 : 0,
+          c = crag && L > 0 && kind !== 2 ? rock : paint(kind, patch),
           ring: { p: V3; k: number }[] = [];
         EDGES.forEach((e, i) => {
           // кромка светлее: край холма читается с первого взгляда
@@ -189,7 +202,10 @@ export function buildTerrain(l: Land) {
       // ——— обрывы: грани к зрителю кусками, задние — одной полосой, ради теней
       for (const e of EDGES) {
         const nh = l.h(x + e.nx, z + e.nz),
-          seen = e.nx + e.nz > 0;
+          seen = e.nx + e.nz > 0,
+          fall = wet && l.ground(x + e.nx, z + e.nz) === 2, // река сходит уступом
+          face = fall ? water : crag ? rock : cliff,
+          kind = fall ? 5 : 3;
         if (out && !seen) continue;
         for (let L = h; L > nh; L--) {
           const y1 = L * RISE,
@@ -215,8 +231,8 @@ export function buildTerrain(l: Land) {
                 s = far * (0.78 + 0.4 * hash(a[0], a[2], r + L * 3)),
                 k0 = s * lerp(0.8, 1.12, r / rows.length),
                 k1 = s * lerp(0.8, 1.12, (r + 1) / rows.length);
-              tri(a, b, d, cliff, cliff, cliff, k0, k0, k1, 3);
-              tri(a, d, c, cliff, cliff, cliff, k0, k1, k1, 3);
+              tri(a, b, d, face, face, face, k0, k0, k1, kind);
+              tri(a, d, c, face, face, face, k0, k1, k1, kind);
             }
         }
       }

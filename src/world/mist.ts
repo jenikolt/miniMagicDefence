@@ -9,7 +9,7 @@ const NOISE = /* glsl */ `
 float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`;
 export class Mist {
-  /** Слой тумана в низинах и общая пелена за краем — одна сетка: mode 0 лежит в мире, mode 1 закрывает экран. */
+  /** Слой тумана в низинах и общая пелена за краем — одна сетка: mode 0 лежит в мире, mode 1 закрывает экран, mode 2 — полосы над картой в условии «туман». */
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   trees: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   motes: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -25,20 +25,23 @@ export class Mist {
         uniforms: { uT: this.time, uGate: this.gates, uSize: { value: 48 }, uNear: col(C.near), uDeep: col(C.deep), uHot: col(C.gate) },
         vertexShader: /* glsl */ `attribute float mode;varying vec2 vG;varying float vM;
         void main(){vM=mode;
-          if(mode<.5){vG=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);return;}
+          if(mode<.5||mode>1.5){vG=position.xz;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);return;}
           vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]),b=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
           vec3 p=cameraPosition+r*position.x/projectionMatrix[0][0]+u*position.y/projectionMatrix[1][1];
           vG=(p-b*p.y/b.y).xz;gl_Position=vec4(position.xy,-.999,1.);}`,
         fragmentShader: /* glsl */ `uniform float uT,uSize;uniform vec3 uNear,uDeep,uHot,uGate[4];varying vec2 vG;varying float vM;${NOISE}
         void main(){
           float db=max(-vG.x,-vG.y),df=max(vG.x,vG.y)-uSize;
-          if(max(db,df)<.4)discard;
+          if(vM<1.5&&max(db,df)<.4)discard;
           /* рисуем блоками 2×2 игровых пикселя, привязанными к миру */
           vec2 s=floor(vec2(vG.x-vG.y,vG.x+vG.y)*vec2(10.,5.)),e=(s+.5)/vec2(10.,5.);
           vec2 g=vec2(e.x+e.y,e.y-e.x)*.5;
           db=max(max(-g.x,-g.y),0.);df=max(max(g.x,g.y)-uSize,0.);
           float n=vn(vec2(e.x*.11+uT*.05,e.y*.3))*.62+vn(vec2(e.x*.3-uT*.08,e.y*.8+uT*.02))*.38,j=(h2(s)-.5)*.5,a;
           vec3 c;float d=max(db,df*1.35);
+          if(vM>1.5){ /* у замка пусто, холмы и утёсы торчат из него сами: слой ниже первой ступени */
+            a=smoothstep(.34,.72,vn(vec2(e.x*.085+uT*.09,e.y*.27))*.7+vn(vec2(e.x*.27-uT*.05,e.y*.7))*.3)*.24*smoothstep(6.5,11.,length(g-uSize*.5))*(1.-smoothstep(1.,3.,d));
+            a=floor(a*16.+.5+j)/16.;if(a<.02)discard;gl_FragColor=vec4(.3,.34,.36,a);return;}
           if(vM<.5){a=smoothstep(.45,.85,n+min(df,6.)*.05)*smoothstep(.6,2.6,df)*.75;c=mix(uNear,uDeep,smoothstep(3.,12.,d)*.6);}
           else{
             a=max(smoothstep(4.5,14.,db+(n-.5)*6.),smoothstep(4.5,15.,df+(n-.5)*5.));
@@ -48,7 +51,8 @@ export class Mist {
             c*=mix(1.,mix(1.2,.8,floor(t*5.+j)/5.),smoothstep(9.,14.,d)*(db>df?1.:.45));
             c*=.9+.25*n;
           }
-          for(int i=0;i<4;i++){float q=length((g-uGate[i].xy)*vec2(.42));q=exp(-q*q)*uGate[i].z*(.7+.6*n);c=mix(c,uHot,min(q*.55,.8));a=max(a,q*.62*step(vM,2.));}
+          float rag=smoothstep(.22,.68,vn(vec2(e.x*.45+uT*.06,e.y*1.1-uT*.03))*.6+vn(vec2(e.x*1.3-uT*.05,e.y*2.6))*.4);
+          for(int i=0;i<4;i++){float q=length((g-uGate[i].xy)*vec2(.42));q=exp(-q*q)*uGate[i].z*(.7+.6*n)*(.25+.95*rag);c=mix(c,uHot,min(q*.55,.8));a=max(a,q*.62*step(vM,2.));}
           a=clamp(floor(a*8.+.5+j)/8.,0.,1.);
           if(a<.02)discard;
           gl_FragColor=vec4(c,a);}`,
@@ -71,7 +75,7 @@ export class Mist {
       new THREE.BufferGeometry(),
       new THREE.ShaderMaterial({
         uniforms: { uT: this.time },
-        // seed: фаза, вид (0 светлячок, 1 дым, 2 искра), размах, срок
+        // seed: фаза, вид (0 светлячок, 1 дым, 2 искра, 3 лист), размах, срок
         vertexShader: /* glsl */ `attribute vec4 seed;uniform float uT;varying vec4 vC;
         void main(){vec3 p=position;float f=seed.x*6.283,t;
           if(seed.y<.5){
@@ -80,6 +84,8 @@ export class Mist {
           }else{
             t=fract(uT/seed.w+seed.x);
             if(seed.y<1.5){p+=vec3(t*t*.9+sin(f+t*5.)*.09,t*seed.z,-t*t*.5);float a=min(t*6.,1.)*(1.-t)*.42;a=floor(a*8.+.5)/8.;vC=vec4(vec3(.17,.2,.27)*a,a);gl_PointSize=2.+floor(t*5.);}
+            else if(seed.y>2.5){ /* лист по ветру */
+              p+=vec3(1.,0.,-1.)*(t-.5)*16.+vec3(0.,abs(sin(f+t*17.))*seed.z,sin(f*3.+t*9.)*.8);vC=vec4(mix(vec3(.3,.1,.03),vec3(.36,.22,.05),seed.x)*step(.03,t)*step(t,.97),1.);gl_PointSize=sin(f+uT*7.)>0.?3.:2.;}
             else{p+=vec3(sin(f+t*7.)*.14,t*seed.z,cos(f*2.+t*5.)*.14);vC=vec4(vec3(1.6,.55,.16)*step(t,.8),0.);gl_PointSize=1.;}
           }
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
@@ -105,13 +111,16 @@ export class Mist {
         return geo;
       };
     // туман низин — только спереди: там земля ниже карты
-    const y = -1.05, F = n + 26, B = -20;
+    const y = -1.05, F = n + 26, B = -20, mods = l.level.mission?.modifiers ?? [], f = 0.6,
+      veil = mods.includes('fog') ? [-3, f, -3, -3, f, n + 3, n + 3, f, n + 3, -3, f, -3, n + 3, f, n + 3, n + 3, f, -3] : [];
     this.mesh.geometry.dispose();
     this.mesh.geometry = set(new THREE.BufferGeometry(), {
-      position: [[n, y, B, n, y, F, F, y, F, n, y, B, F, y, F, F, y, B, B, y, n, B, y, F, n, y, F, B, y, n, n, y, F, n, y, n, -1, -1, 0, 3, -1, 0, -1, 3, 0], 3],
-      mode: [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], 1],
+      position: [[...veil, n, y, B, n, y, F, F, y, F, n, y, B, F, y, F, F, y, B, B, y, n, B, y, F, n, y, F, B, y, n, n, y, F, n, y, n, -1, -1, 0, 3, -1, 0, -1, 3, 0], 3],
+      mode: [[...veil.slice(0, veil.length / 3).fill(2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], 1],
     });
     this.mesh.material.uniforms.uSize.value = n;
+    // входов бывает три: лишний отсвет погашен и убран
+    for (const g of this.gates.value) g.set(-99, -99, 0);
     l.level.gates.forEach((g, i) => {
       if (i > 3) return;
       const [ox, oz] = OUT[g.side], d = ox + oz > 0 ? 5 : 6.5;
@@ -124,7 +133,7 @@ export class Mist {
         if (l.inside(x, z)) continue;
         const cx = x + hash(x, z, 81), cz = z + hash(x, z, 82), b = l.back(cx, cz), f = l.front(cx, cz);
         if (f > 0 ? f < 3 || f > 8 : b < 5.5 || b > 14.5) continue;
-        if (l.toTrail(cx, cz) < 1.7 || hash(x, z, 83) > 0.3 + noise(cx * 0.2, cz * 0.2, 84) * 0.8) continue;
+        if (l.toTrail(cx, cz) < 1.7 || l.ground(x, z) === 2 || hash(x, z, 83) > 0.3 + noise(cx * 0.2, cz * 0.2, 84) * 0.8) continue;
         const d = f > 0 ? f * 1.1 : b,
           y0 = l.h(x, z) * RISE - 0.1,
           s = (f > 0 ? 1.5 : 1.9) * (0.7 + hash(x, z, 85) * 0.6), w = s * 0.27;
@@ -147,6 +156,7 @@ export class Mist {
     }
     // костры за перевалом: два далёких дыма
     for (const [x, z] of [[-9, n * 0.3], [n * 0.28, -8]]) for (let i = 0; i < 14; i++) add(new THREE.Vector3(x, 3.2, z), 1, 5, 16);
+    if (mods.includes('drought')) for (let i = [40, 70, 130][this.ctx.quality.level]; i--; ) add(new THREE.Vector3(hash(i, 1, 95) * n, 0.3, hash(i, 2, 95) * n), 3, 0.5 + hash(i, 3, 95), 7 + hash(i, 4, 95) * 5);
     this.motes.geometry.dispose();
     this.motes.geometry = set(new THREE.BufferGeometry(), { position: [M, 3], seed: [S, 4] });
   }
@@ -160,7 +170,7 @@ export class Mist {
       if (phase === 'calm') for (const g of next?.groups ?? []) this.goal[g.gate] = 0.7;
       if (phase === 'wave') for (const q of queue) this.goal[q.gate] = 1.1;
     }
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < Math.min(4, this.ctx.sim.level.gates.length); i++) {
       const g = this.gates.value[i];
       g.z += (this.goal[i] - g.z) * Math.min(1, dt * 1.6);
     }
