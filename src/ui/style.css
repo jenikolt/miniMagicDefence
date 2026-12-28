@@ -192,8 +192,12 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
   #goal small { font-size: 14px; }
   footer { grid-template-columns: auto 1fr; justify-items: end; align-items: end; }
   #gems { max-width: 104px; }
+  #gems:has(:nth-child(5)) { width: 92px; }
+  #gems:has(:nth-child(5)) .gem { padding: 0; min-width: 0; width: 43px; }
+  #gems:has(:nth-child(5)) .gem:not([data-k='']) > .ico { display: none; }
   .card { min-width: 98px; }
   .info { max-width: 300px; }
+  #tray.detail .acts { flex: 1; }
   .info p { font-size: 14px; }
   .hud.busy #go { display: none; }
   #toast { bottom: 96px; }
@@ -243,4 +247,32 @@ details.about .notes { margin: 8px 0 0; }
   .box.map { gap: 14px; }
   .map h2, .box h2 { font-size: 28px; }
   .notes li { font-size: 15px; }
+}
+/* маленький телефон боком: шапка в одну строку вместе с паузой и меню, карточка башни уже */
+@media (max-height: 480px) and (max-width: 760px) {
+  header { gap: 6px; }
+  .stat { gap: 8px; }
+  #h-wave { min-width: 0; }
+  #h-hp i { display: none; }
+  #tray.detail .info { min-width: 0; flex: 1 1 150px; max-width: 220px; }
+  #tray.detail .info h3 { font-size: 19px; }
+  #tray.detail .info p { font-size: 13px; }
+  #tray.detail .acts { flex: 1 1 230px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-content: center; }
+  #tray.detail .acts > button { padding: 6px; font-size: 17px; gap: 4px; white-space: nowrap; }
+  .card { min-width: 0; padding: 6px 8px; column-gap: 6px; font-size: 19px; }
+  .card .ico { width: 24px; height: 24px; }
+  .card small { white-space: nowrap; }
+  #tray { padding: 5px; gap: 4px; }
+  #go { min-width: 110px; font-size: 20px; padding: 8px; }
+}
+@media (max-width: 600px) and (max-height: 480px) {
+  .store { display: none; }
+  #h-mana .flow { min-width: 0; }
+  nav { gap: 4px; }
+  nav button { width: 40px; }
+  .card { min-width: 0; padding: 6px 8px; font-size: 19px; grid-template-columns: auto; }
+  .card .ico { display: none; }
+  #tray { padding: 5px; gap: 4px; }
+  #go { min-width: 96px; font-size: 19px; padding: 8px; }
+  .box.map { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 12px; }
 }

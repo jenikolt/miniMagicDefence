@@ -137,10 +137,10 @@ export class Stage implements IStage {
     this.v = clamp(this.v, -m * 0.92, -m * 0.08);
   }
   /** Поставить середину кадра на место карты. */
-  look(x: number, z: number, y = 0) {
+  look(x: number, z: number, y = 0, at = innerHeight / 2) {
     this.u = x * RIGHT[0] + z * RIGHT[2];
     this.v = x * UP[0] + y * UP[1] + z * UP[2];
-    this.move(0, 0);
+    this.move(0, ((at - innerHeight / 2) * devicePixelRatio) / this.pixel / PPU);
     this.place();
   }
   shake(k: number) {

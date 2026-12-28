@@ -91,9 +91,20 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         list.delete(k);
       }
   }
+  /** Свободное от панелей место. На низком экране кристаллы стоят столбцом слева от карточек. */
+  function room() {
+    const g = gems.getBoundingClientRect(),
+      d = q('#dock').getBoundingClientRect().top,
+      beside = g.bottom > d;
+    return { top: goal.getBoundingClientRect().bottom + 14, bottom: (beside ? d : Math.min(d, g.top)) - 18, left: beside ? g.right : 0 };
+  }
+  /** Показать место карты посередине свободного места, а не под панелью. */
+  function show(x: number, y: number, z: number) {
+    const { top, bottom } = room();
+    ctx.stage.look(x, z, y, (top + bottom) / 2);
+  }
   function placeMarks(dt: number) {
-    const top = goal.getBoundingClientRect().bottom + 14,
-      bottom = q('footer').getBoundingClientRect().top - 18;
+    const { top, bottom, left } = room();
     for (const [k, m] of list) {
       if ((m.left -= dt) <= 0) {
         m.e.remove();
@@ -102,7 +113,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       }
       const p = ctx.stage.project(m.x, m.y, m.z),
         w = k.startsWith('point') ? 40 : m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10),
-        x = Math.min(innerWidth - w, Math.max(w, p.x)),
+        x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('gate') || k.startsWith('squad') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
         y = Math.min(bottom - tall, Math.max(top + tall, p.y)),
@@ -467,7 +478,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       k.e.dataset.next = '';
       const at = to;
       // метка у края: касание везёт туда камеру
-      k.e.onclick = () => ctx.stage.look(at.x, at.z);
+      k.e.onclick = () => show(at.x, at.y, at.z);
     } else unmark('point');
     // мерцают и кнопки, до которых дошла очередь
     for (const c of tray.querySelectorAll<HTMLElement>('.card[data-kind]')) next(c, p === 'slot' && !play.tool && !c.classList.contains('poor') && c.dataset.kind === (tip?.kind ?? kindNow));
