@@ -1,0 +1,155 @@
+// Рисунок земли пикселями: трава, мостовая, место башни, обрыв, тропа, следы боя. Один тексель = один игровой пиксель.
+// На горизонтальной плоскости экранный пиксель это (x − z)·20 и (x + z)·10, на отвесной — тот же столбец и высота y·24.5:
+// камера стоит на сетке пикселей, поэтому рисунок не мерцает при прокрутке.
+import { PPU_Y, RISE } from '../core/layout';
+
+/** Мелочь на траве, 5×4: L — светлый пиксель, D — тёмный. Верхняя строка — верх. */
+const GLYPHS = [
+  ['L....', 'L..L.', '.L.L.', '.DDD.'], // высокий пучок
+  ['.....', '...L.', '.L.L.', '.DDD.'], // низкий пучок
+  ['.....', '.....', 'L.L..', '.DD..'], // травинки
+  ['.....', '.LL..', '.LDD.', '..DD.'], // камешек
+  ['.....', '.L...', 'L.L..', '.D...'], // цветок
+];
+const mask = (g: string[], c: string) => g.reduce((s, row, r) => s + [...row].reduce((q, ch, x) => q + (ch === c ? 2 ** ((3 - r) * 5 + x) : 0), 0), 0) + 'u';
+const list = (c: string) => `uint[${GLYPHS.length}](${GLYPHS.map(g => mask(g, c)).join(',')})`;
+
+export const HASH = /* glsl */ `
+float aH(ivec2 p,int s){uint n=uint(p.x)*374761393u+uint(p.y)*668265263u+uint(s)*974711u;n=(n^(n>>13u))*1274126177u;n^=n>>16u;return float(n&65535u)/65536.;}
+float aN(vec2 p,int s){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 a=ivec2(i);
+  return mix(mix(aH(a,s),aH(a+ivec2(1,0),s),f.x),mix(aH(a+ivec2(0,1),s),aH(a+ivec2(1,1),s),f.x),f.y);}
+/* середина пикселя плоскости → точка мира */
+vec2 aXZ(ivec2 p){vec2 k=(vec2(p)+.5)/vec2(20.,10.);return vec2(k.y+k.x,k.y-k.x)*.5;}
+`;
+export const GROUND = /* glsl */ `
+uniform vec3 uG[17];uniform sampler2D tCells,tMarks;uniform float uSize;
+#define gDark uG[0]
+#define gBase uG[1]
+#define gMid uG[2]
+#define gLite uG[3]
+#define gDirtD uG[4]
+#define gDirt uG[5]
+#define gDirtL uG[6]
+#define gPaveD uG[7]
+#define gPave uG[8]
+#define gPaveL uG[9]
+#define gClifD uG[10]
+#define gClif uG[11]
+#define gClifL uG[12]
+#define gSoot uG[13]
+#define gIce uG[14]
+#define gFlow uG[15]
+#define gSite uG[16]
+const uint GL_L[${GLYPHS.length}]=${list('L')},GL_D[${GLYPHS.length}]=${list('D')};
+/* клетка: r — ступень, g — вид покрытия, b — тропа */
+vec4 cellAt(vec2 q){vec4 t=texture2D(tCells,q/uSize);return vec4(floor(t.r*255.+.5),floor(t.g*255.+.5),t.b,t.a);}
+vec3 grass(ivec2 p,vec2 q){
+  float a=aN(q*.42,1)*.62+aN(q*1.3,2)*.38,j=(aH(p,3)-.5)*.07,b=a+j;
+  vec3 c=b<.36?gDark:b<.58?gBase:b<.74?gMid:gLite;
+  float bare=aN(q*.55+7.,4)*.7+aN(q*2.1,5)*.3+j;
+  if(bare>.765)c=bare>.8?gDirt:gDirtD;
+  /* мелочь: одна фигурка на квадрат 9×6 пикселей, не везде */
+  ivec2 g=ivec2(floor(vec2(p)/vec2(9.,6.))),l=p-g*ivec2(9,6)-ivec2(int(aH(g,6)*4.),int(aH(g,7)*2.));
+  float r=aH(g,8),thick=smoothstep(.3,.75,a)*.42+.1;
+  if(r<thick&&l.x>=0&&l.x<5&&l.y>=0&&l.y<4){
+    float t=aH(g,9);int k=bare>.74?(t<.75?3:2):t<.34?0:t<.62?1:t<.9?2:t<.955?3:4;uint bit=1u<<uint(l.y*5+l.x);
+    if((GL_L[k]&bit)!=0u)c=k==3?gPaveL*.8:k==4?gFlow:gLite*1.16;
+    else if((GL_D[k]&bit)!=0u)c=k==3?gPaveD*.8:gDark*.8;
+  }
+  return c;
+}
+vec3 dirt(ivec2 p,vec2 q){
+  float a=aN(q*1.6,11)*.6+aN(q*4.,12)*.4+(aH(p,13)-.5)*.1;
+  vec3 c=a<.34?gDirtD:a<.68?gDirt:gDirtL;
+  ivec2 g=ivec2(floor(vec2(p)/vec2(7.,5.))),l=p-g*ivec2(7,5)-ivec2(int(aH(g,14)*4.),int(aH(g,15)*3.));
+  if(aH(g,16)<.22&&l.x>=0&&l.x<3&&l.y>=0&&l.y<2)c=l.y==1&&l.x<2?gPaveL*.82:gDirtD*.72;
+  return c;
+}
+/* кладка плитами: w — ширина ряда и плиты в клетках */
+vec3 slabs(ivec2 p,vec2 q,vec2 w,float worn){
+  float row=floor(q.x/w.x),z=q.y/w.y+aH(ivec2(int(row),3),21);vec2 f=vec2(q.x/w.x-row,fract(z))*w;ivec2 id=ivec2(int(row),int(floor(z)));
+  float t=aH(id,22),e=aN(q*3.1,24);
+  vec3 c=t<.3?gPave*.88:t<.78?gPave:gPave*1.13;
+  if(aH(p,23)<.05)c*=.88;
+  if(f.x<.05||f.y<.05)return e>.62?mix(gDark,gBase,.5):gPaveD;       /* шов, местами мох */
+  if((f.x<.1||f.y<.1)&&e<.7)return mix(c,gPaveL,.55);                 /* освещённая кромка */
+  if(t>.9&&abs(f.x-f.y*.6-.1+(aN(q*9.,25)-.5)*.12)<.035)return gPaveD; /* трещина */
+  if(t<worn*.12&&aN(q*2.7,26)>.35)return dirt(p,q);
+  return c;
+}
+/* расстояние до ближайшей соседней клетки другого вида; рваная кромка */
+float border(vec2 q,float kind){
+  vec2 f=fract(q);float d=1.;
+  if(cellAt(q+vec2(-1.,0.)).g!=kind)d=min(d,f.x);if(cellAt(q+vec2(1.,0.)).g!=kind)d=min(d,1.-f.x);
+  if(cellAt(q+vec2(0.,-1.)).g!=kind)d=min(d,f.y);if(cellAt(q+vec2(0.,1.)).g!=kind)d=min(d,1.-f.y);
+  return d;
+}
+vec3 cliff(ivec2 p,vec3 P,vec3 N){
+  vec2 in2=P.xz-N.xz*.35,out2=P.xz+N.xz*.35;const float ST=${(RISE * PPU_Y).toFixed(4)};
+  float y=float(p.y)+.5,top=cellAt(in2).r*ST,foot=cellAt(out2).r*ST;
+  /* за краем карты высот нет: каждая ступень — своя кромка */
+  if(min(in2.x,in2.y)<0.||max(out2.x,out2.y)>=uSize){top=(floor(P.y/${RISE.toFixed(2)}-.02)+1.)*ST;foot=top-ST;}
+  int side=N.x>N.z?1:0;
+  /* пласты: волнистые слои по 5–7 пикселей, каждый рассечён на глыбы */
+  float wob=floor(aN(vec2(float(p.x)/19.,float(side)),31)*8.+aN(vec2(float(p.x)/5.,float(side)+9.),39)*2.6),yy=y+wob,S=yy/13.,L=floor(S)*2.,ly=yy-floor(S)*13.;if(ly>=7.){ly-=7.;L+=1.;}float hh=mod(L,2.)<.5?7.:6.;ivec2 lay=ivec2(int(L),side);
+  float w=11.+floor(aH(lay,32)*12.),bx=(float(p.x)+.5+floor(ly*(aH(lay,30)-.5)*1.5))/w+aH(lay,33),fx=fract(bx)*w;ivec2 id=ivec2(int(floor(bx)),int(L)*2+side);
+  float t=aH(id,34);
+  vec3 c=t<.3?mix(gClifD,gClif,.55):t<.75?gClif:mix(gClif,gClifL,.45);
+  float gap=aN(vec2(float(p.x)/7.,L*3.+float(side)),29);
+  if(ly<1.)c=gap>.36?gClifD:c*.86;
+  else if(fx<1.&&t<.45)c=ly>hh*.6&&t<.2?c:gClifD;
+  else if(ly>=hh-1.&&gap>.42)c=mix(c,gClifL,.6);
+  else if(ly<2.)c*=.86;
+  if(aH(p,35)<.04)c*=.8;
+  float dn=top-y,up=y-foot;
+  if(up<3.+aH(ivec2(p.x>>1,side),36)*2.)c*=.72;
+  /* трава свисает с кромки */
+  float hang=1.+floor(aH(ivec2(p.x,side),37)*2.5+aH(ivec2(p.x>>2,side),38)*3.);
+  if(dn>-2.&&dn<hang)c=dn>hang-1.?gDark:dn<1.2?gMid:gBase;
+  else if(dn>=0.&&dn<hang+1.5)c*=.66;
+  return c;
+}
+float vor(vec2 q){vec2 i=floor(q);float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=i+vec2(x,y);ivec2 k=ivec2(g);
+  float d=length(g+vec2(aH(k,41),aH(k,42))-q);if(d<a){b=a;a=d;}else b=min(b,d);}return b-a;}
+/* оттенок клетки: насколько цвет вершины светлее своего вида */
+float toneOf(vec3 c,float kind){const vec3 w=vec3(.3,.6,.1);vec3 b=kind<.5?gBase:kind<1.5?gPave:kind<2.5?gDirt:kind<3.5?gClif:gDirt;float t=clamp(dot(c,w)/dot(b,w),.24,1.28);return t<1.?mix(t,1.,smoothstep(.45,.78,t)):1.+(t-1.)*.45;}
+vec3 flatGround(vec3 P,float kind,float tint){
+  ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,(P.x+P.z)*-10.)));
+  vec2 q=aXZ(ivec2(p.x,-p.y-1));
+  vec3 c;float rag=(aN(q*3.7,51)-.5)*.3;
+  if(kind<.5)c=grass(p,q);
+  else if(kind<1.5){float d=border(q,1.);c=d+rag<.12?grass(p,q):d+rag<.17?gDirtD:slabs(p,q,vec2(.5,.8),1.);}
+  else if(kind<2.5){
+    vec2 f=fract(q)-.5;float r=length(f),d=border(q,2.);
+    c=d+rag<.02?grass(p,q):dirt(p,q);
+    /* площадка внутри каменной кромки: светлый мощёный круг */
+    if(r<.33)c=mix(slabs(p,q+.13,vec2(.3,.36),0.),gSite,.45);else if(r<.38)c=gDirtD*.8;
+  }else c=aN(q*2.3,53)>.74?grass(p,q):dirt(p,q);
+  c*=tint;
+  /* подножие холма темнее */
+  float h=min(q.x,q.y)<0.||max(q.x,q.y)>=uSize?99.:cellAt(q).r,ao=0.;vec2 f=fract(q);
+  if(cellAt(q+vec2(-1.,0.)).r>h)ao=max(ao,1.-f.x/.42);if(cellAt(q+vec2(0.,-1.)).r>h)ao=max(ao,1.-f.y/.42);
+  if(cellAt(q+vec2(1.,0.)).r>h)ao=max(ao,1.-(1.-f.x)/.42);if(cellAt(q+vec2(0.,1.)).r>h)ao=max(ao,1.-(1.-f.y)/.42);
+  ao+=(aH(p>>1,52)-.5)*.3;c*=ao>.62?.68:ao>.22?.84:1.;
+  /* следы боя */
+  vec3 m=texture2D(tMarks,q/uSize).rgb;
+  if(m.r+m.g+m.b>.04){
+    float n=aN(q*2.6,61)*.55+aN(q*7.,62)*.3+aH(p,63)*.15;
+    float k=m.b*1.15-n*.5;
+    if(k>.05){float e=vor(q*2.3);if(e<.035+k*.075)c=gSoot*.75;else if(e<.1+k*.08&&k>.25)c*=.8;}
+    k=m.r*1.25-n*.62;c=k>.42?mix(gSoot,c,.12):k>.22?mix(gSoot,c,.42):k>.04?c*vec3(.8,.72,.66):c;
+    if(k>.42&&aH(p,64)<.035)c=gPave*.9;
+    k=m.g*1.1-n*.95;
+    /* иней: корка с гранями, по краю — иглы и искры */
+    if(k>-.12){float v2=vor(q*3.2+5.);bool rib=v2<.12,spk=aH(p>>ivec2(1,0),65)<.1+max(k,0.)*.35;
+      c=k>.2?mix(gIce*(rib?1.12:.74),c,.22):k>.06?mix(gIce*.8,c,rib?.1:.6):rib&&k>-.05?mix(gIce,c,.35):spk?mix(gIce,c,.5):c;}
+  }
+  return c;
+}
+vec3 ground(vec3 P,vec3 N,float kind,float tint){
+  vec3 res=gBase;
+  if(kind>2.5&&kind<3.5||N.y<.5)res=cliff(ivec2(floor(vec2((P.x-P.z)*20.,P.y*${PPU_Y.toFixed(4)}))),P,N);
+  else res=flatGround(P,kind,tint);
+  return res;
+}
+`;

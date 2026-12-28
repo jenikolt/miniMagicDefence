@@ -1,18 +1,30 @@
-// Свет, материалы, вспышки, следы. Черновик — владелец художник.
+// Свет сумерек, материалы, вспышки, следы боя, лампы магии. Облик описан в docs/ART.md.
 import * as THREE from 'three';
 import type { Art, Ctx } from '../core/types';
+import { SOURCE_TOP, TOWER_TOP, groundY } from '../core/layout';
+import { damp } from '../core/anim';
 import { createMats, color } from './materials';
 import { Flash } from './flashes';
+import { MarkMap } from './marks';
+import { ArtMaterial, LAMPS, shared } from './shade';
 export { Post } from './post';
+/** Свет: затишье и бой. Меняются только числа, шейдеры те же. */
+const MOOD = {
+  calm: { sun: new THREE.Color(0xffd9a6), k: 2.95, sky: new THREE.Color(0x8c9fd6), low: new THREE.Color(0x4a3b52), h: 1.7 },
+  wave: { sun: new THREE.Color(0xffc29a), k: 2.4, sky: new THREE.Color(0x7f8fd8), low: new THREE.Color(0x40304e), h: 1.68 },
+  over: { sun: new THREE.Color(0xff9a86), k: 1.3, sky: new THREE.Color(0x6a74b8), low: new THREE.Color(0x33263f), h: 1.35 },
+};
 export function createArt(ctx: Ctx): Art {
-  const { scene } = ctx.stage,
-    flashes = new Flash(scene, ctx.quality),
-    sun = new THREE.DirectionalLight(0xffe2b8, 2.6),
-    hemi = new THREE.HemisphereLight(0x8fa6d8, 0x3a3442, 1.5);
+  const { scene, renderer } = ctx.stage,
+    flashes = new Flash(ctx),
+    marks = new MarkMap(renderer),
+    sun = new THREE.DirectionalLight(MOOD.calm.sun, MOOD.calm.k),
+    hemi = new THREE.HemisphereLight(MOOD.calm.sky, MOOD.calm.low, MOOD.calm.h);
   scene.background = color('sky');
   sun.castShadow = true;
   sun.shadow.mapSize.set(ctx.quality.shadow, ctx.quality.shadow);
   sun.shadow.normalBias = 0.05;
+  sun.shadow.radius = 0.7;
   const c = sun.shadow.camera;
   c.left = c.bottom = -34;
   c.right = c.top = 34;
@@ -21,5 +33,64 @@ export function createArt(ctx: Ctx): Art {
   sun.target.position.set(24, 0, 24);
   sun.position.set(24 - 30, 42, 24 + 12); // слева-сверху на экране, как в спрайтах
   scene.add(sun, sun.target, hemi);
-  return { mats: createMats(), flashes, marks: { add() {} }, ground: new THREE.MeshLambertMaterial({ vertexColors: true }), update: dt => flashes.update(dt) };
+  shared.tMarks.value = marks.rt.texture;
+  const glow = { mana: color('mana'), spark: color('spark'), flame: color('flame'), frost: color('frost') },
+    limit = [5, 9, LAMPS][ctx.quality.level],
+    warm = new Map<number, number>();
+  let cells: THREE.DataTexture | null = null,
+    n = 0;
+  const lamp = (x: number, y: number, z: number, r: number, col: THREE.Color, k: number) => {
+    if (n >= limit) return;
+    shared.uLP.value[n].set(x, y, z, r);
+    shared.uLC.value[n++].set(col.r, col.g, col.b).multiplyScalar(k);
+  };
+  return {
+    mats: createMats(),
+    flashes,
+    marks,
+    ground: new ArtMaterial({ name: 'ground' }, 'ground'),
+    level(l) {
+      const d = new Uint8Array(l.size * l.size * 4);
+      for (let i = 0; i < l.size * l.size; i++) {
+        d[i * 4] = l.layers.height[i];
+        d[i * 4 + 1] = l.layers.ground[i] ? 1 : l.layers.build[i] === 2 ? 2 : 0;
+        d[i * 4 + 3] = 255;
+      }
+      cells?.dispose();
+      cells = new THREE.DataTexture(d, l.size, l.size);
+      cells.needsUpdate = true;
+      shared.tCells.value = cells;
+      shared.uSize.value = l.size;
+      marks.reset(l.size);
+      flashes.clear();
+      warm.clear();
+    },
+    update(dt, time, game) {
+      flashes.update(game || dt); // постройка на паузе тоже вспыхивает и гаснет
+      marks.flush();
+      const { state, level } = ctx.sim,
+        m = MOOD[state.phase];
+      sun.color.lerp(m.sun, 1 - Math.exp(-dt * 0.9));
+      hemi.color.lerp(m.sky, 1 - Math.exp(-dt * 0.9));
+      hemi.groundColor.lerp(m.low, 1 - Math.exp(-dt * 0.9));
+      sun.intensity = damp(sun.intensity, m.k, 0.9, dt);
+      hemi.intensity = damp(hemi.intensity, m.h, 0.9, dt);
+      // лампы: источник замка и питаемые башни рядом с кадром
+      n = 0;
+      const x = level.castle.x + 0.5,
+        z = level.castle.z + 0.5;
+      if (state.phase !== 'over') lamp(x, groundY(level, x, z) + SOURCE_TOP - 0.6, z, 5.5, glow.mana, 0.75 + 0.07 * Math.sin(time * 1.4));
+      for (const t of state.towers) {
+        const tx = t.cell.x + 0.5,
+          tz = t.cell.z + 0.5;
+        if (n >= limit || !ctx.stage.sees(tx, tz, 3)) continue;
+        const low = t.hungry || t.mana < t.maxMana * 0.2,
+          k = damp(warm.get(t.id) ?? 0, low ? 0.05 : 1 + t.boost * 0.6, 6, dt),
+          live = t.kind === 'flame' ? 0.88 + 0.12 * Math.sin(time * 11 + t.id) * Math.sin(time * 7.3) : 1;
+        warm.set(t.id, k);
+        lamp(tx + 0.12, groundY(level, tx, tz) + TOWER_TOP[t.kind] + 0.15, tz + 0.12, 3.1, glow[t.kind], k * live * 1.1);
+      }
+      shared.uLN.value = n;
+    },
+  };
 }

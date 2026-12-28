@@ -1,25 +1,43 @@
-// Обработка кадра в низком разрешении: контуры по глубине, свечение, палитра с узором. Черновик — владелец художник.
+// Обработка кадра в низком разрешении: контуры по глубине, свечение, палитра с узором. 
 import * as THREE from 'three';
 import type { Stage } from '../core/stage';
 import type { Quality } from '../core/types';
 const V = `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const FINAL = `
 uniform sampler2D map,dep,glow;uniform vec2 res;uniform float bloom;varying vec2 v;
+vec4 tap(ivec2 p){return texelFetch(map,clamp(p,ivec2(0),ivec2(res)-1),0);}
 float z(ivec2 p){return texelFetch(dep,clamp(p,ivec2(0),ivec2(res)-1),0).r*159.;}
 float bayer(ivec2 p){int x=p.x&3,y=p.y&3;int a=x^y;return (float(((a&1)<<3)|((y&1)<<2)|((a&2))|((y&2)>>1))+.5)/16.;}
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy);
-  vec3 c=texelFetch(map,p,0).rgb;
-  float d=z(p),n=min(min(z(p+ivec2(1,0)),z(p-ivec2(1,0))),min(z(p+ivec2(0,1)),z(p-ivec2(0,1))));
-  c*=1.-.5*smoothstep(.45,.9,d-n);
-  c+=texture2D(glow,v).rgb*bloom;
-  c=1.-exp(-c*1.25);
+  vec4 s=tap(p);vec3 c=s.rgb;
+  float d=z(p),l=z(p-ivec2(1,0)),r=z(p+ivec2(1,0)),u=z(p+ivec2(0,1)),b=z(p-ivec2(0,1));
+  /* контур: пиксель за чужим краем темнеет в свой цвет, не в чёрный */
+  float o=smoothstep(.35,.9,d-min(min(l,r),min(u,b)));
+  float seen=s.a<.5?s.a*s.a*4.:clamp((1.-s.a)*2.2,0.,1.);
+  c*=mix(vec3(1.),vec3(.34,.33,.42),o*seen);
+  /* изломы граней: выпуклое ребро ловит свет, вогнутый угол в тени. Метка .5 в альфе — поверхность мира; туман края карты ведёт её к 0, спрайты и эффекты к 1, и рисунок граней под ними гаснет */
+  if(seen>.4&&o<.05){
+    float h=l+r-2.*d,w=u+b-2.*d,far=max(max(abs(l-d),abs(r-d)),max(abs(u-d),abs(b-d)));
+    if(far<.55){
+      float k=clamp((abs(h)>abs(w)?h:w)*16.,-1.,1.);
+      c*=1.+seen*(k>.35?.38*k:k<-.35?.34*k:0.);
+    }
+  }
+  vec3 g=texture2D(glow,v).rgb*bloom;c+=g;
+  /* сжатие по самому яркому каналу: сильный свет сохраняет цвет */
+  float m=max(max(c.r,c.g),max(c.b,1e-4)),t=1.-exp(-m*1.35);
+  c*=t/m;c=mix(c,vec3(t),smoothstep(.9,1.,t)*.55);
+  float y=dot(c,vec3(.25,.62,.13));
+  c=mix(vec3(y),c,1.08);c+=vec3(-.004,-.002,.012)*(1.-smoothstep(0.,.18,y));
   c=pow(max(c,0.),vec3(1./2.2));
-  c=floor(c*20.+(bayer(p)-.5)*.9+.5)/20.;
-  gl_FragColor=vec4(c,1.);
+  /* ступени яркости, оттенок цел; узор только в сиянии, где есть плавный переход */
+  y=max(max(c.r,c.g),max(c.b,1e-3));
+  float q=floor(y*26.+(bayer(p)-.5)*mix(.04,.7,smoothstep(.004,.05,g.r+g.g+g.b))+.5)/26.;
+  gl_FragColor=vec4(c*q/y*(1.-dot(v-.5,v-.5)*.3),1.);
 }`;
 const BLUR = `uniform sampler2D map;uniform vec2 dir;uniform float cut;varying vec2 v;
-void main(){vec3 s=vec3(0.);float w=0.;for(int i=-4;i<=4;i++){float k=exp(-float(i*i)/8.);vec3 q=texture2D(map,v+dir*float(i)).rgb;s+=max(q-cut,0.)*k;w+=k;}gl_FragColor=vec4(s/w,1.);}`;
+void main(){vec3 s=vec3(0.);float w=0.;for(int i=-4;i<=4;i++){float k=exp(-float(i*i)/8.);vec3 q=texture2D(map,v+dir*float(i)).rgb;float m=max(q.r,max(q.g,q.b));s+=q*max(m-cut,0.)/max(m,1e-3)*k;w+=k;}gl_FragColor=vec4(s/w,1.);}`;
 export class Post {
   private rt: THREE.WebGLRenderTarget;
   private a: THREE.WebGLRenderTarget;
@@ -38,7 +56,7 @@ export class Post {
     this.b = this.a.clone();
     const m = (f: string, u: Record<string, unknown>) =>
       new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])) });
-    this.final = m(FINAL, { map: this.rt.texture, dep: this.rt.depthTexture, glow: this.a.texture, res: new THREE.Vector2(), bloom: 0.9 });
+    this.final = m(FINAL, { map: this.rt.texture, dep: this.rt.depthTexture, glow: this.a.texture, res: new THREE.Vector2(), bloom: 0.8 });
     this.blur = m(BLUR, { map: null, dir: new THREE.Vector2(), cut: 0 });
     this.quad.frustumCulled = false;
     this.resize(stage.gw, stage.gh);
