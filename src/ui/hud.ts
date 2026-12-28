@@ -115,7 +115,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         w = k.startsWith('point') ? 40 : m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10),
         x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
-        tall = k.startsWith('gate') || k.startsWith('squad') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
+        tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
         y = Math.min(bottom - tall, Math.max(top + tall, p.y)),
         off = Math.abs(x - p.x) > 24 || Math.abs(y - p.y) > 24;
       m.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
@@ -271,7 +271,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       line = el('p', 'about');
     src.id = 'c-source';
     cr.id = 'c-crystal';
-    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('heart')}Замок`), line), src, cr, btn('Закрыть', () => play.select(null), 'quiet'));
+    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('heart')}Замок`), line), src, cr, btn('Закрыть', () => play.select(null), 'quiet shut'));
     live = () => {
       const s = play.s,
         n = s.crystals.length,
@@ -395,7 +395,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     kindNow: TowerKind = 'spark',
     slotNow: ReturnType<typeof play.freeSlot> = null,
     advLeft = 0,
-    advKey = '';
+    advKey = '',
+    toolSeen: typeof play.tool = null,
+    aimLeft = 0;
   const skip = btn('Пропустить обучение', () => {
     for (const l of LESSONS) if (l.id !== 'prism') done.add(l.id);
     act.taught();
@@ -406,6 +408,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const s = play.s;
     skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => l.id === 'prism' || done.has(l.id));
     if (ctx.sim.level.mission.lesson && s.wave > 2) act.taught();
+    // сделал дело — отчёт о волне больше не заслоняет следующий шаг
+    if (play.acted !== lastActed) reportLeft = 0;
     quiet = play.acted !== lastActed ? 0 : quiet + dt;
     lastActed = play.acted;
     const level = ctx.sim.level;
@@ -432,8 +436,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       a = report;
     } else if (lesson) {
       a = lesson.goal;
-      if (quiet > 5 || lesson.point === 'slot') b = lesson.hint;
-    } else if (kind && s.next.n > 1) {
+      if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = lesson.hint;
+    } else if (kind && s.next.n > 1 && !tip?.next) {
       a = `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
       b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer.toLowerCase()}.`;
     } else if (s.phase === 'calm') {
@@ -467,6 +471,17 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
     } else if (p === 'upgrade' && play.picked?.id !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
     else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
+    // призму и первую башню ставят по метке: если она за кадром или под панелью, подводим камеру один раз
+    if (play.tool !== toolSeen) {
+      toolSeen = play.tool;
+      if (to && play.tool && (play.tool === 'relay' || !s.towers.length)) aimLeft = 2;
+    }
+    // через кадр: карточка башни меняет высоту панели
+    if (aimLeft > 0 && --aimLeft === 0 && to) {
+      const q = ctx.stage.project(to.x, to.y, to.z),
+        f = room();
+      if (q.x < f.left + 30 || q.x > innerWidth - 30 || q.y < f.top + 20 || q.y > f.bottom - 20) show(to.x, to.y, to.z);
+    }
     const sel = p === 'source' || p === 'gem' ? 'castle' : p === 'upgrade' ? { tower: tip!.tower! } : p === 'tower' && aimed ? { tower: aimed.id } : null;
     play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
@@ -491,14 +506,16 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const gem = root.querySelector<HTMLElement>('#c-crystal');
     if (gem) next(gem, p === 'gem' && !gem.classList.contains('poor'));
     for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && play.picked?.id === tip?.tower && !b.hidden && !b.classList.contains('poor'));
-    const x = root.querySelector<HTMLElement>('#tray .x');
-    if (x) next(x, p === 'slot' || p === 'relay');
+    const x = root.querySelector<HTMLElement>('#tray .x, #tray .shut');
+    const start = p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool);
+    // на телефоне открытая карточка прячет кнопку волны: сначала закрыть её
+    if (x) next(x, p === 'slot' || p === 'relay' || (start && !go.offsetWidth));
     // башня в руке, а совет уже о другом: сначала отпустить её
     const no = root.querySelector<HTMLElement>('#tray .no');
     if (no) next(no, !!p && !play.cell && (p === 'slot' ? play.tool === 'relay' : p !== 'relay' || play.tool !== 'relay'));
     const giveB = root.querySelector<HTMLElement>('.give');
     if (giveB) next(giveB, p === 'tower' && !!aimed && play.picked?.id === aimed.id);
-    next(go, p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool));
+    next(go, start);
   }
   let toastLeft = 0;
   function say(s: string, bad = false) {

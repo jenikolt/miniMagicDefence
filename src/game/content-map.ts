@@ -1,7 +1,7 @@
 // Слова о карте: имя долины, строки карточки, условия. Имя и строки выводятся из самой карты, хранить их не нужно.
 import { rng } from '../core/anim';
 import { traits, type Face } from '../sim/face';
-import { shade } from '../sim/masts';
+import { shade, worthy } from '../sim/masts';
 import { Sight } from '../sim/sight';
 import type { Level, ModifierId, State, TowerKind } from '../sim/schema';
 
@@ -144,7 +144,8 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
     // башня у брода: до него не дальше пяти клеток
     fords = [...layers.ground.keys()].filter(i => layers.ground[i] === 4),
     guards = s.towers.filter(q => fords.some(i => Math.hypot((i % S) - q.cell.x, ((i / S) | 0) - q.cell.z) <= 5)).length,
-    dark = shade(l).masts.length ? shade(l).dark.length : 0;
+    // площадки в тени, с которых видно дорогу: только их и стоило освещать
+    dark = worthy(l) ? shade(l).sees.filter(Boolean).length : 0;
   sight.build(s.relays);
   const blind = s.towers.filter(q => !sight.route(q.cell)).length,
     line = s.stats.relays
@@ -153,12 +154,12 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
         ? guards
           ? `У брода стояло башен: ${guards}`
           : 'Брод остался без башен'
-        : dark > 1 && s.wave > 3
-          ? `Холмы за утёсом пустовали: призму так и не поставили`
+        : dark && s.wave > 3
+          ? 'Холм у дороги за утёсом пустовал: призму так и не поставили'
           : '',
     advice =
-      dark > 3 && !s.stats.relays
-        ? 'За утёсами остались хорошие холмы. Одна призма осветит сразу несколько.'
+      dark > 1 && !s.stats.relays
+        ? 'За утёсом остался холм у самой дороги. Поставьте призму, и башня там заработает.'
         : m.includes('storm') && part('spark') < 0.4
           ? 'В грозу Искра бьёт в полтора раза сильнее, а огонь гаснет. Здесь ей и место.'
           : m.includes('fog') && s.towers.filter(q => !q.hill).length < n / 3

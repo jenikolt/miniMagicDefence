@@ -1,7 +1,8 @@
 // Советник: одна подсказка «что сейчас полезнее всего», когда обучение позади. Решает src/sim/hint.ts, здесь слова и место на экране.
 import type { Ctx } from '../core/types';
 import type { Cell, Side, Tower, TowerKind } from '../sim/schema';
-import { hint } from '../sim/hint';
+import { bestKind, hint } from '../sim/hint';
+import { litSlot } from '../sim/masts';
 import { FROM, TOWERS } from './content';
 export interface Advice {
   goal: string;
@@ -11,9 +12,15 @@ export interface Advice {
   tower?: number;
   /** Готовое место: у осаждённой стены подходит не любое. */
   cell?: Cell;
+  /** Продолжение начатого шага: важнее знакомства с новым врагом. */
+  next?: boolean;
 }
 export function advise(ctx: Ctx): Advice | null {
-  const h = hint(ctx.sim);
+  const { sim } = ctx,
+    lit = sim.state.phase === 'calm' ? litSlot(sim) : null,
+    kind = bestKind(sim);
+  if (lit && sim.can({ do: 'build', kind, cell: lit }).ok) return { goal: 'Призма осветила холм за утёсом', hint: 'Поставьте туда башню: луч дойдёт', point: 'slot', kind, cell: lit, next: true };
+  const h = hint(sim);
   if (!h) return null;
   const c = h.command,
     name = (id: number) => `«${TOWERS[(ctx.sim.state.towers.find(t => t.id === id) as Tower).kind].name}»`;
@@ -35,10 +42,10 @@ export function advise(ctx: Ctx): Advice | null {
       cell: c?.do === 'relay' ? c.cell : undefined,
     };
   if (!c) return { goal: 'Маны не хватает всем', hint: 'После волны усильте источник или купите кристалл', point: null };
-  if (c.do === 'relay') return { goal: 'За утёсом хорошие холмы: их осветит призма', hint: 'Поставьте её на отмеченную клетку', point: 'relay', cell: c.cell };
+  if (c.do === 'relay') return { goal: 'За утёсом холм у дороги: его осветит призма', hint: 'Поставьте её на отмеченную клетку', point: 'relay', cell: c.cell };
   if (c.do === 'build')
     return h.why === 'free'
-      ? { goal: 'Кристалл свободен: поставьте ещё башню', hint: '', point: 'slot', kind: c.kind, cell: c.cell }
+      ? { goal: sim.state.towers.length ? 'Кристалл свободен: поставьте ещё башню' : 'Поставьте первую башню', hint: '', point: 'slot', kind: c.kind, cell: c.cell }
       : { goal: 'Одна сторона прикрыта слабо: нужна ещё башня', hint: 'Лучей на всех не хватит, их можно перебрасывать', point: 'slot', kind: c.kind, cell: c.cell };
   if (c.do === 'repair') return { goal: `Почините башню ${name(c.tower)}`, hint: 'Она в поле, и враги до неё достают', point: 'upgrade', tower: c.tower };
   if (c.do === 'upgrade') return { goal: 'Очков хватает на улучшение', hint: `Коснитесь башни ${name(c.tower)}`, point: 'upgrade', tower: c.tower };

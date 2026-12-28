@@ -47,6 +47,17 @@ function shady(seed = 1) {
     if (sh.dark.length > 1 && sh.masts.length) return { l, sh, sim: M.createSim(l) };
   }
 }
+test('призму советуют только ради площадки, с которой видно дорогу', () => {
+  let worthy = 0, blind = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const l = M.makeLevel(seed), sh = M.shade(l), m = M.bestMast(M.createSim(l));
+    assert.equal(!!m, M.worthy(l));
+    if (!m) { if (sh.masts.length) blind++; continue; }
+    worthy++;
+    assert.ok(sh.masts.find(q => q.cell === m.cell).lights.some(i => sh.sees[i]));
+  }
+  assert.ok(worthy && blind, 'встретились карты обоих видов');
+});
 const run = (sim, t) => { const ev = [...sim.drain()]; for (let k = 0; k < t * 30; k++) ev.push(...sim.step()); return ev; };
 test('утёс закрывает луч, призма обводит, поломка гасит', () => {
   for (const from of [1, 20, 40]) {

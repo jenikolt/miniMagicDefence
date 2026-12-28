@@ -2,7 +2,7 @@
 import { mapStory } from './content-map';
 export { MODIFIERS, mapName, mapNotes, type MapNote } from './content-map';
 import { RELAY as MAST, sourceCost } from '../sim/numbers';
-import { shade } from '../sim/masts';
+import { worthy } from '../sim/masts';
 import type { EnemyKind, Level, Side, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
   spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая и мокрые враги', bad: 'латники' },
@@ -89,10 +89,10 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'prism',
-    goal: 'За утёсом хорошие холмы. Поставьте призму',
-    hint: 'Луч сквозь утёс не проходит. Призма обведёт его: ставьте её на краю тени',
+    goal: 'За утёсом есть холм у дороги. Поставьте призму',
+    hint: 'Луч сквозь утёс не проходит. Призма обведёт его, потом ставьте башню в тени',
     point: 'relay',
-    ready: (s, l) => !!l && s.phase === 'calm' && s.wave > 1 && s.towers.length > 3 && s.points >= MAST.cost && shade(l).masts.length > 0,
+    ready: (s, l) => !!l && s.phase === 'calm' && s.wave > 1 && s.towers.length > 3 && s.points >= MAST.cost && worthy(l),
     done: s => s.stats.relays > 0 || s.wave > 7,
   },
 ];
@@ -177,7 +177,11 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
                     ? 'Поставьте Стужу рядом с Пламенем: замёрзшие дольше стоят в огне.'
                     : !towers.some(t => beams(t.id) > 1)
                       ? 'Сводите два луча там, где идут панцирники.'
-                      : 'Зовите волну раньше, когда замок цел: за смелость платят.';
+                      : stats.lost > 2
+                        ? 'В поле башни ломают. Ставьте их на холмы, а в поле чините в затишье.'
+                        : dry
+                          ? 'Башен больше, чем маны. Лучше усилить источник, чем ставить ещё одну.'
+                          : 'Зовите волну раньше, когда замок цел: за смелость платят.';
   return {
     title: `Замок пал на ${s.wave}-й волне`,
     why: `${held ? `Отбито ${count(held, 'волна', 'волны', 'волн')}. ` : ''}${where} ${cause}`,
