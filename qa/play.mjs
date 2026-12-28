@@ -1,4 +1,4 @@
-// Полная партия настоящими нажатиями: постройка, луч протягиванием и кнопкой, источник, пауза, перезагрузка посреди волны, падение, та же карта.
+// Полная партия настоящими нажатиями: карта, постройка, призма, луч протягиванием и кнопкой, источник, пауза, перезагрузка посреди волны, падение, та же карта.
 // node qa/play.mjs — компьютер и телефон одновременно; --size=390x844 [--touch] — один размер
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
@@ -35,8 +35,12 @@ async function game(size, touch) {
       };
     await boot();
     await snap('title');
+    // обучение считаем пройденным: играем на обычной карте с утёсом
+    await p.evaluate(() => localStorage.setItem('mmd:taught', '1'));
     await press('#starts .main');
-    check('партия начинается с заставки', await get("document.body.classList.contains('started')&&t.phase==='calm'"));
+    await snap('chooser');
+    await press('.box.map .main');
+    check('партия начинается с карточки карты', await get("document.body.classList.contains('started')&&t.phase==='calm'"));
     check('Искра построена', await build('spark'));
     check('свободный кристалл подхватил башню', await get('t.crystals.some(q=>q.tower===t.towers[0].id)'));
     const sold = await build('frost');
@@ -55,6 +59,35 @@ async function game(size, touch) {
     check('«Дать луч» возвращает луч', await get(`t.crystals.some(q=>q.tower===${t1})`));
     await p.evaluate(() => __mmd.game.play.select(null));
     await p.evaluate(() => { __mmd.ctx.sim.state.points += 2000; });
+    // призма: выбрать карточку, коснуться клетки, увидеть обещание, поставить, разделить луч
+    const mast = await p.evaluate(() => {
+      const P = __mmd, s = P.ctx.sim, l = s.level, m = l.castle, S = l.size;
+      let best = null;
+      for (let i = 0; i < S * S; i++) {
+        const cell = { x: i % S, z: (i / S) | 0 }, d = Math.hypot(cell.x - m.x, cell.z - m.z);
+        if (l.layers.build[i] !== 1 || d > 9 || !s.can({ do: 'relay', cell }).ok) continue;
+        const v = P.stage.project(cell.x + 0.5, 0, cell.z + 0.5), n = s.relayAt(cell).feeds.length;
+        if (v.x < 30 || v.x > innerWidth - 30 || document.elementFromPoint(v.x, v.y)?.id !== 'scene' || v.y > innerHeight * 0.68) continue;
+        if (!best || n > best.n) best = { v, n };
+      }
+      return best;
+    });
+    await press('.t-relay');
+    await hit(mast.v.x, mast.v.y);
+    await snap('prism');
+    if (touch) await press('#place');
+    check('призма построена', await get('t.relays.length===1'));
+    if (await get('t.relays.length')) {
+      const v = await at({ tower: await get('t.relays[0].id') });
+      await tick(0.7);
+      await hit(v.x, v.y);
+      check('призма выбирается касанием', await get('!!pl.mast'));
+      await press('.give');
+      await tick(1.5);
+      check('луч разделён между башнями', await get('t.crystals.some(q=>q.tower===t.relays[0].id)&&t.relays[0].feeds.length>0'), JSON.stringify(await get('t.relays')));
+      await snap('split');
+    }
+    await p.evaluate(() => { __mmd.game.play.select(null); const s = __mmd.ctx.sim; s.act({ do: 'aim', crystal: 0, tower: s.state.towers[0].id }); });
     await press('#h-mana');
     await snap('castle');
     const [lv, n0] = await get('[t.source.level,t.crystals.length]');
@@ -95,7 +128,7 @@ async function game(size, touch) {
     await snap('end');
     check('итог показан', await get("!!document.querySelector('.box.end')"));
     await press('.box.end .acts button:nth-child(2)');
-    check('та же карта начата заново', await get("t.phase==='calm'&&t.wave===0&&s.level.seed===12"), String(await get('s.level.seed')));
+    check('та же карта начата заново', await get("t.phase==='calm'&&t.wave===0&&s.level.seed===12&&!s.level.mission.lesson"), String(await get('s.level.seed')));
     check('ошибок нет', !err.length, err.join('\n'));
   } catch (e) {
     check('сбой', false, e.message.slice(0, 600));

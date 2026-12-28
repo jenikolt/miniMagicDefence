@@ -8,6 +8,13 @@ import { icon } from './icons';
 import { minimap } from './minimap';
 export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const record = (b: Best | null) => (b ? `Рекорд: волна ${b.wave}, ${fmt(b.score)} очков, ${clock(b.time)}` : 'Рекорда пока нет');
+/** Чем особенна карта: значок и строка. */
+export const notesOf = (l: Level) =>
+  mapNotes(l).map(n => {
+    const li = html('li', '', `${icon(n.icon)}<span></span>`);
+    li.lastElementChild!.textContent = n.text;
+    return li;
+  });
 /** Вопрос с двумя ответами. Безопасный ответ в фокусе. */
 export function confirm(ui: Shell, title: string, body: string, yes: string, on: () => void) {
   const m = ui.modal(
@@ -34,8 +41,7 @@ export function chooser(ui: Shell, o: { level: Level; best: Best | null; next: (
   const show = () => {
     pic.replaceChildren(minimap(level));
     name.textContent = mapName(level);
-    notes.replaceChildren(...mapNotes(level).map(n => html('li', '', `${icon(n.icon)}<span></span>`)));
-    mapNotes(level).forEach((n, i) => (notes.children[i].lastElementChild!.textContent = n.text));
+    notes.replaceChildren(...notesOf(level));
     rec.hidden = !o.best;
     rec.textContent = record(o.best);
   };

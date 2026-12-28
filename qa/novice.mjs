@@ -1,12 +1,12 @@
 // Новичок: нажимает только то, что игра сама выделяет ([data-next]), остальное время ждёт. Должен дойти до падения замка.
-// node qa/novice.mjs [--size=390x844 --touch] [--seed=N] [--min=8]
+// node qa/novice.mjs [--size=390x844 --touch] [--seed=N] [--min=8] [--taught] — без taught первая партия идёт на учебной карте
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { bundle } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
 const a = Object.fromEntries(process.argv.slice(2).map(s => (([, k, v]) => [k, v ?? '1'])(s.match(/^--([^=]+)=?(.+)?$/)))),
   [width, height] = (a.size ?? '1280x720').split('x').map(Number),
-  tag = `novice-${width}-${a.seed ?? 11}`,
+  tag = `novice-${width}-${a.seed ?? 11}${a.taught ? 't' : ''}`,
   { js, css } = await bundle({ minify: true }),
   free = await slot(),
   log = [];
@@ -21,10 +21,10 @@ try {
   await p.goto('http://qa.local/?qa');
   await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
   // карта известна заранее, чтобы проверка повторялась
-  await p.evaluate(s => { Math.random = () => s / 1e6; }, +(a.seed ?? 11));
+  await p.evaluate(([s, t]) => { Math.random = () => s / 1e6; if (t) localStorage.setItem('mmd:taught', '1'); }, [+(a.seed ?? 11), !!a.taught]);
   const t0 = Date.now(), used = {};
   let last = '', same = 0, wave = 0, idle = 0;
-  for (let i = 0; i < 4000 && Date.now() - t0 < 50e3; i++) {
+  for (let i = 0; i < 4000 && Date.now() - t0 < 80e3; i++) {
     const r = await p.evaluate(() => {
       const P = __mmd, s = P.ctx.sim.state;
       let goal = '';

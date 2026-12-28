@@ -229,6 +229,8 @@ button.danger:hover { background: #a93c49; }
 .none { margin: 0 0 14px; }
 .end .place { margin: 0 0 2px; color: var(--mana); font-size: 18px; }
 .end .was { color: var(--dim); margin: 0 0 6px; }
+details.about summary { cursor: pointer; color: var(--mana); font: 700 21px/1.2 Handjet, sans-serif; min-height: 36px; padding-top: 6px; }
+details.about .notes { margin: 8px 0 0; }
 #skip { justify-self: center; pointer-events: auto; font-size: 17px; min-height: 36px; padding: 6px 12px; background: none; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
   .box.map { grid-template-columns: 1fr; gap: 12px; }

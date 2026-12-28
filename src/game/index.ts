@@ -8,7 +8,7 @@ import { createHud } from '../ui/hud';
 import { btn, el, fmt } from '../ui/dom';
 import { Play } from './play';
 import { Vault, mapId, taught, type Best, type Game } from './vault';
-import { chooser, clock, confirm, library } from '../ui/maps';
+import { chooser, clock, confirm, library, notesOf } from '../ui/maps';
 import { epilogue, mapName } from './content';
 export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number, lesson?: boolean): void; play: Play } {
   const stage = ctx.stage as Stage,
@@ -38,12 +38,12 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       const l = ctx.sim.level,
         star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
       star.disabled = vault.has(mapId(l));
-      ui.settings([keep(star), keep(btn('Как играть', () => ui.help(), '')), btn('Выйти, партия сохранится', () => leave(), 'quiet')]);
+      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), keep(star), keep(btn('Как играть', () => ui.help(), '')), btn('Выйти, партия сохранится', () => leave(), 'quiet')]);
     },
     zoom: d => input.zoom(d),
     taught: () => taught.set(),
   });
-  const keep = (b: HTMLButtonElement) => ((b.dataset.keep = ''), b);
+  const keep = <T extends HTMLElement>(b: T) => ((b.dataset.keep = ''), b);
   ui.hud = dt => {
     if (started) hud.update(dt);
   };

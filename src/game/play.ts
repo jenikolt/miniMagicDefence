@@ -292,7 +292,7 @@ export class Play implements Hands {
     else if (code === 'Escape') this.cancel();
     else if (code === 'Enter' && this.tool && this.cell) this.confirm();
     else if (code === 'KeyU' && this.picked) this.do({ do: 'upgrade', tower: this.picked.id });
-    else if (code === 'KeyF' && this.picked) this.give(this.picked.id);
+    else if (code === 'KeyF' && (this.picked ?? this.mast)) this.give((this.picked ?? this.mast)!.id);
     else return this.onKey(code);
     return true;
   }
