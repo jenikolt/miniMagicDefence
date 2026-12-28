@@ -2,7 +2,8 @@
 import { chromium } from 'playwright-core';
 import { bundle } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
-const slow = +(process.argv.find(a => a.startsWith('--slow='))?.slice(7) ?? 4),
+const seed = +(process.argv.find(a => a.startsWith('--seed='))?.slice(7) ?? 33), // скалы и гроза: самая тяжёлая карта
+  slow = +(process.argv.find(a => a.startsWith('--slow='))?.slice(7) ?? 4),
   { js, css } = await bundle({ minify: true }),
   free = await slot();
 let b, bad = 0;
@@ -18,8 +19,10 @@ try {
     await p.goto('http://qa.local/?qa');
     await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
     if (o.isMobile) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: slow });
-    const r = await p.evaluate(async () => {
-      const P = __mmd, c = P.ctx, s = c.sim, m = s.level.castle;
+    const r = await p.evaluate(async seed => {
+      const P = __mmd, c = P.ctx;
+      c.use(P.createSim(P.makeLevel(seed)));
+      const s = c.sim, m = s.level.castle;
       s.state.points += 9000;
       const q = s.level.hills.flatMap(h => h.slots).sort((a, z) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(z.x - m.x, z.z - m.z)).slice(0, 8);
       q.forEach((cell, i) => s.act({ do: 'build', kind: ['spark', 'flame', 'frost'][i % 3], cell }));
@@ -42,7 +45,7 @@ try {
       T.sort((a, z) => a - z);
       const f = k => +(P.perf[k] / P.perf.frames).toFixed(2);
       return { врагов: s.state.enemies.length, sim: f('sim'), parts: f('parts'), draw: f('draw'), p95: +T[142].toFixed(1), ...info };
-    });
+    }, seed);
     const cpu = r.sim + r.parts + r.draw, ok = cpu <= limit.cpu && r.calls <= limit.calls;
     if (!ok) bad++;
     console.log(ok ? '✓' : '✗', name + (o.isMobile ? ` (процессор замедлен ×${slow})` : ''), `CPU ${cpu.toFixed(1)} из ${limit.cpu} мс, вызовов ${r.calls} из ${limit.calls}`, JSON.stringify(r));
