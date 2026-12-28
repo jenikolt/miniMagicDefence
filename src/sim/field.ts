@@ -1,5 +1,5 @@
 // Поле направлений: от каждой клетки — следующая клетка на пути к замку. Считается от замка один раз после постройки или поломки в поле.
-import { CASTLE, type Level, type Tower } from './schema';
+import { CASTLE, type Cell, type Level } from './schema';
 const RING = (CASTLE >> 1) + 1;
 /** Цена башни в поле, в единицах moveCost: крюк клеток в десять ещё выгоднее, чем ломать. */
 const TOWER_COST = 30;
@@ -43,7 +43,7 @@ export class Field {
         this.cost[i] = moveCost[i] + edge; // вдоль самого обрыва идут неохотно
       }
   }
-  build(towers: readonly Tower[]) {
+  build(towers: readonly { id: number; cell: Cell; hill: boolean }[]) {
     const S = this.level.size,
       { x: cx, z: cz } = this.level.castle,
       { dist, next, aim, tower, near, open, cost } = this;

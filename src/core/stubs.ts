@@ -5,5 +5,5 @@ import { createMats } from '../art/materials';
 export const stubArt = (): Art => ({ mats: createMats(), flashes: { pop() {} }, marks: { add() {} }, ground: new THREE.MeshLambertMaterial({ vertexColors: true }) });
 export const stubWorld = (): Part => ({});
 export const stubEntities = (): Entities => ({ muzzle: () => null, crystal: () => null, enemy: () => null });
-export const stubFx = (): Fx => ({ ghostBeam(_: THREE.Vector3 | null) {} });
+export const stubFx = (): Fx => ({ ghostBeam() {} });
 export const stubAudio = (): Audio => ({ unlock() {}, volume: { sound: 1, music: 1 } });

@@ -56,12 +56,15 @@ export const reach = (kind: TowerKind, level: number, height: number) =>
 export const shotCost = (t: Tower) => KIND[t.kind].shot * drainK(t.level) * (1 + BOOST.shot * t.boost);
 export const drain = (kind: TowerKind, level: number) => KIND[kind].shot * drainK(level) * KIND[kind].rate;
 export const maxMana = (kind: TowerKind, level: number) => Math.round(drain(kind, level) * 4 + KIND[kind].shot * 0.5);
+/** Ретранслятор: reach — докуда светит, split — на сколько башен делит, loss — доля маны, теряемая на каждом. */
+export const RELAY = { cost: 45, grow: 1.35, reach: 8, split: 3, loss: 0.15, hp: 14 };
 export const maxHp = (level: number) => 30 + 14 * (level - 1);
 
 // ——— цены
 const near5 = (v: number) => Math.round(v / 5) * 5;
 /** Каждая стоящая башня удорожает следующую. */
 export const buildCost = (kind: TowerKind, standing: number) => near5(KIND[kind].cost * (1 + 0.22 * Math.max(0, standing - 3)));
+export const relayCost = (standing: number) => near5(RELAY.cost * Math.pow(RELAY.grow, standing));
 export const upgradeCost = (kind: TowerKind, level: number) =>
   near5(KIND[kind].cost * (level === 1 ? 1.3 : level === 2 ? 2.6 : 3 * Math.pow(1.3, level - 3)));
 export const sourceCost = (level: number) => near5(100 * Math.pow(1.32, level - 1));
@@ -87,6 +90,9 @@ export const FOE: Record<EnemyKind, Foe> = {
   pack: { hp: 15, speed: 1.75, hit: 0.8, every: 0.8, points: 2, cost: 0.5, spark: 1, flame: 0.35, size: 0.45 },
   armor: { hp: 110, speed: 0.68, hit: 5, every: 1.8, points: 15, cost: 3, spark: 0.3, flame: 1, size: 0.7 },
 };
+
+/** Во сколько раз медленнее идут по болоту и броду. */
+export const WADE = { swamp: 0.55, ford: 0.75 };
 
 /** Стены огрызаются: каждый, кто их бьёт, получает разряд — столько урона в секунду. Один заблудший отряд замок не решит. */
 export const WALL_BITE = 4.5;

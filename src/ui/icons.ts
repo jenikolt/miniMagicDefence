@@ -5,6 +5,7 @@ const A: Record<string, string> = {
   flame: '....o..../...oo..../...ooo.o./..ooooo../.ooyyooo./.oyyyyoo./ooywwyoo./ooywwyoo./.oyyyyo../..oooo...',
   frost: '....b..../.b..b..b./..b.b.b../...bwb.../bbbwwwbbb/...bwb.../..b.b.b../.b..b..b./....b....',
   mana: '....t..../....t..../...ttt.../...twt.../..ttwtt../..twttt../.ttwtttT./.ttttttT./.TttttTT./..TTTTT..',
+  relay: '...tt..../..twtt.../..tttt.../...tt..../t..ss..t./.t.ss.t../...ss..../...ss..../..ssss.../.ssssss..',
   coin: '..ggggg../.gyyyyyg./gyywgyyyg/gywgyyyyg/gyygyyyyg/gyygyyyyg/gyyyyyyyg/.gyyyyyg./..ggggg..',
   heart: 's.s.s.s.s/sssssssss/.sssssss./.ssdddss./.ssdddss./.ssdddss./sssdddsss/SSSSSSSSS',
   pause: '.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww.',

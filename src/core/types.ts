@@ -111,20 +111,21 @@ export interface Art extends Part {
   flashes: Flashes;
   marks: Marks;
   /** Материал земли: рисунок травы, камня и обрывов, следы боя. Геометрия мира несёт атрибуты normal, color (оттенок клетки) и kind:
-   * 0 трава, 1 мостовая, 2 место для башни, 3 обрыв, 4 тропа. */
+   * 0 трава, 1 мостовая, 2 место для башни, 3 обрыв, 4 тропа, 5 вода, 6 болото, 7 брод. */
   ground: THREE.Material;
 }
 /** Существа и строения: где что стоит на экране сейчас. */
 export interface Entities extends Part {
-  /** Откуда бьёт башня (верх, с учётом холма); null — такой нет. */
+  /** Верх башни или ретранслятора (id общие) с учётом холма; null — такой нет. */
   muzzle(tower: number): THREE.Vector3 | null;
   crystal(id: number): THREE.Vector3 | null;
   /** Место врага, сглаженное между шагами; помнит погибших до следующей волны. h — высота фигуры. */
   enemy(id: number): { x: number; y: number; z: number; h: number } | null;
 }
 export interface Fx extends Part {
-  /** Призрак луча до постройки или перенаправления; null — убрать. */
-  ghostBeam(from: THREE.Vector3 | null, to?: THREE.Vector3): void;
+  /** Призрак луча до постройки или перенаправления: ломаная от кристалла через ретрансляторы к цели; null — убрать.
+   * ok = false — луч упирается в утёс: показать красным и оборвать у последней точки. */
+  ghostBeam(path: readonly THREE.Vector3[] | null, ok?: boolean): void;
 }
 export interface Audio extends Part {
   unlock(): void;

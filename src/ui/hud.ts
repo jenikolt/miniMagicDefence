@@ -1,8 +1,8 @@
 // Панель боя: состояние сверху, действия снизу, подписи у входов и стрелки у края экрана.
 import type { Ctx } from '../core/types';
-import type { Play } from '../game/play';
+import type { Play, Tool } from '../game/play';
 import type { EnemyKind, SimEvent, TowerKind } from '../sim/schema';
-import { ENEMIES, FROM, LESSONS, TOWERS, type Lesson } from '../game/content';
+import { ENEMIES, FROM, LESSONS, RELAY, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
 import { btn, el, fmt, html, plural } from './dom';
@@ -131,39 +131,50 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       c.dataset.kind = k;
       return c;
     });
-    tray.replaceChildren(...cards);
-    live = () =>
+    const mast = card('t-relay', 'relay', RELAY.name, '', () => play.pickTool('relay'), `${RELAY.about}. Клавиша 4`);
+    tray.replaceChildren(...cards, mast);
+    live = () => {
       cards.forEach((c, i) => {
         const p = ctx.sim.info(KINDS[i]).cost;
         text(c.children[2], cost(p));
         afford(c, p);
       });
+      const p = ctx.sim.price({ do: 'relay', cell: ctx.sim.level.castle });
+      text(mast.children[2], cost(p));
+      afford(mast, p);
+    };
   }
-  function placing(kind: TowerKind) {
-    const t = TOWERS[kind],
+  function placing(kind: Tool) {
+    const about = kind === 'relay' ? `${RELAY.about}. ${RELAY.how}.` : `${TOWERS[kind].about}. Сильна: ${TOWERS[kind].good}. Слаба: ${TOWERS[kind].bad}. Выберите площадку.`,
       line = el('p', 'about'),
       ok = btn('Поставить', () => play.confirm(), 'main'),
       no = btn('Отмена', () => play.pickTool(null), '');
     ok.id = 'place';
     no.classList.add('no');
-    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon(kind)}${t.name}`), line), el('div', 'acts', ok, no));
+    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon(kind)}${(kind === 'relay' ? RELAY : TOWERS[kind]).name}`), line), el('div', 'acts', ok, no));
     live = () => {
       const c = play.cell,
-        r = c ? ctx.sim.can({ do: 'build', kind, cell: c }) : null,
-        i = ctx.sim.info(kind, 1, c ? play.height(c) : 0),
-        free = play.s.crystals.some(g => g.tower === null);
+        r = c ? ctx.sim.can(play.plan(kind, c)) : null,
+        price = ctx.sim.price(play.plan(kind, c ?? ctx.sim.level.castle)),
+        free = play.s.crystals.some(g => g.tower === null),
+        way = c ? ctx.sim.route(c) : null,
+        gain = c && kind === 'relay' && r?.ok ? ctx.sim.relayAt(c) : null;
       text(
         line,
         !c
-          ? `${t.about}. Сильна: ${t.good}. Слаба: ${t.bad}. Выберите площадку.`
+          ? about
           : r && !r.ok
             ? r.why
-            : `${play.height(c) ? 'На холме: дальше стреляет, врагам не достать.' : 'В поле: враги могут её сломать.'} ${free ? 'Луч подхватит её сам.' : 'Свободных лучей нет: придётся перебросить.'}`,
+            : gain
+              ? `${gain.lights ? `Осветит ${gain.lights} ${plural(gain.lights, 'клетку', 'клетки', 'клеток')} в тени утёса.` : 'Тени утёса отсюда не видно.'} ${gain.feeds.length ? `Разделит луч на ${gain.feeds.length} ${plural(gain.feeds.length, 'башню', 'башни', 'башен')}.` : 'Башен рядом пока нет.'}${play.height(c) ? '' : ' В поле её могут сломать.'}`
+            : !way
+              ? 'Тень утёса: луч сюда не дойдёт, пока рядом нет призмы.'
+            : `${play.height(c) ? 'На холме: дальше стреляет, врагам не достать.' : 'В поле: враги могут её сломать.'} ${way.length ? 'Луч придёт через призму.' : ''} ${free ? 'Луч подхватит её сам.' : 'Свободных лучей нет: придётся перебросить.'}`,
       );
-      flag(line, 'bad', !!r && !r.ok);
+      flag(line, 'bad', !!c && ((!!r && !r.ok) || !way));
       ok.disabled = !r?.ok;
       ok.hidden = !c;
-      text(ok, `Поставить · ${cost(i.cost)}`);
+      text(ok, `Поставить · ${cost(price)}`);
     };
   }
   function tower(id: number) {
@@ -200,6 +211,35 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       const can = ctx.sim.can({ do: 'repair', tower: id });
       text(fix, `Починить · ${fmt(ctx.sim.price({ do: 'repair', tower: id }))}`);
       flag(fix, 'poor', !can.ok);
+      text(sell, `Снести · +${fmt(ctx.sim.price({ do: 'sell', tower: id }))}`);
+    };
+  }
+  function mast(id: number) {
+    const name = html('h3', '', `${icon('relay')}<span>${RELAY.name}</span>`),
+      line = el('p', 'about'),
+      give = btn('', () => play.give(id), 'main give'),
+      fix = btn('', () => play.do({ do: 'repair', tower: id }), 'fix'),
+      sell = btn('', () => play.do({ do: 'sell', tower: id }), 'quiet'),
+      x = btn('', () => play.select(null), 'x');
+    give.innerHTML = `${icon('beam')}<span>Разделить луч</span>`;
+    x.innerHTML = icon('x');
+    x.title = x.ariaLabel = 'Закрыть';
+    name.append(x);
+    tray.replaceChildren(el('div', 'info', name, line), el('div', 'acts', give, fix, sell));
+    live = () => {
+      const r = play.relay(id);
+      if (!r) return;
+      const through = play.s.crystals.filter(c => c.via.includes(id)).length,
+        own = play.beams(id).length,
+        n = ctx.sim.relayAt(r.cell).feeds.length;
+      text(
+        line,
+        `${through ? `Проводит ${through} ${plural(through, 'луч', 'луча', 'лучей')} дальше. ` : ''}${own ? `Делит ${own} ${plural(own, 'луч', 'луча', 'лучей')} на ${n} ${plural(n, 'башню', 'башни', 'башен')}. ` : n ? `Может разделить луч на ${n} ${plural(n, 'башню', 'башни', 'башен')} рядом. ` : 'Башен рядом нет, делить не на кого. '}${r.hill ? '' : `Прочность ${Math.ceil(r.hp)} из ${r.maxHp}.`}`,
+      );
+      give.disabled = !n || !play.spare(id);
+      fix.hidden = r.hill || r.hp >= r.maxHp - 0.5;
+      text(fix, `Починить · ${fmt(ctx.sim.price({ do: 'repair', tower: id }))}`);
+      flag(fix, 'poor', !ctx.sim.can({ do: 'repair', tower: id }).ok);
       text(sell, `Снести · +${fmt(ctx.sim.price({ do: 'sell', tower: id }))}`);
     };
   }
@@ -241,7 +281,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       tray.className = k === 'shelf' ? 'shelf' : 'detail';
       if (play.tool) placing(play.tool);
       else if (s === 'castle') castle();
-      else if (s && 'tower' in s) tower(s.tower);
+      else if (s && 'tower' in s) play.relay(s.tower) ? mast(s.tower) : tower(s.tower);
       else if (s && 'crystal' in s) crystal(s.crystal);
       else shelf();
       flag(root, 'busy', k !== 'shelf');
@@ -260,12 +300,13 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         b.onclick = () => play.select({ crystal: cs[i] ? play.s.crystals[i].id : 0 });
         gems.append(b);
       }
-      const t = play.tower(c.tower),
+      const r = play.relay(c.tower),
+        t = play.tower(c.tower) ?? (r && { kind: 'relay' as const, hungry: false }),
         k = t ? t.kind + (t.hungry ? '!' : '') : '';
       if (b.dataset.k !== k) {
         b.dataset.k = k;
         b.lastElementChild!.innerHTML = t ? icon(t.kind) : '';
-        b.title = t ? `Кристалл ${i + 1}: ${TOWERS[t.kind].name}` : `Кристалл ${i + 1} свободен`;
+        b.title = t ? `Кристалл ${i + 1}: ${t.kind === 'relay' ? RELAY.name : TOWERS[t.kind].name}` : `Кристалл ${i + 1} свободен`;
         b.setAttribute('aria-label', b.title);
         flag(b, 'free', !t);
       }

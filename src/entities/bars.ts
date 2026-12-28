@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import type { Foes } from './foes';
-import { TOWER_TOP } from '../core/layout';
+import { RELAY_TOP, TOWER_TOP } from '../core/layout';
 const MAX = 160;
 const V = `attribute vec3 iPos;attribute vec4 iBar;uniform vec2 res;varying vec2 p,o;varying vec4 b;
 void main(){vec4 c=projectionMatrix*viewMatrix*vec4(iPos,1.);vec2 s=vec2(iBar.x+2.,iBar.z>1.5?5.:4.);b=iBar;
@@ -49,6 +49,10 @@ export class Bars {
         low = t.mana < t.maxMana * 0.25;
       put(p.x, y, p.z, 16, t.mana / t.maxMana, 2, low && Math.sin(time * 9) > 0 ? 1 : 0);
       if (!t.hill && t.hp < t.maxHp) put(p.x, p.y - TOWER_TOP[t.kind] - 0.25, p.z, 16, t.hp / t.maxHp, 0, 0);
+    }
+    for (const r of sim.state.relays) {
+      const p = r.hp < r.maxHp ? entities.muzzle(r.id) : null;
+      if (p && stage.sees(p.x, p.z, 2)) put(p.x, p.y - RELAY_TOP - 0.25, p.z, 14, r.hp / r.maxHp, 0, 0);
     }
     for (const e of sim.state.enemies) {
       // лёгкие раны не показываем: в толпе полоски закрывают врагов

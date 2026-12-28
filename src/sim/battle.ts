@@ -1,7 +1,8 @@
 // Ход боя: мана, башни, пожары, враги. Всё меняет только State; порядок обхода постоянный, поэтому партия повторяется точно.
 import * as N from './numbers';
 import { Field } from './field';
-import { CASTLE, STEP, type Enemy, type Fire, type Level, type SimEvent, type State, type Tower, type TowerKind } from './schema';
+import { Sight } from './sight';
+import { CASTLE, STEP, type Enemy, type Fire, type Level, type Relay, type SimEvent, type State, type Tower, type TowerKind } from './schema';
 
 const WALL = CASTLE / 2;
 /** Сколько врагов сразу бьют одну башню: остальные проходят мимо. */
@@ -9,23 +10,34 @@ const MOB = 6;
 
 export class Battle {
   readonly field: Field;
+  readonly sight: Sight;
   private head: Int16Array;
   private link = new Int16Array(1024);
   private mob = new Map<number, number>();
   private byId = new Map<number, Tower>();
+  /** Всё, что можно сломать: башни и ретрансляторы. */
+  private posts = new Map<number, Tower | Relay>();
   private feed: number[] = [];
   constructor(
     readonly level: Level,
     readonly s: State,
   ) {
     this.field = new Field(level);
+    this.sight = new Sight(level);
     this.head = new Int16Array(level.size * level.size);
     this.rebuild();
   }
   rebuild() {
-    this.field.build(this.s.towers);
+    const { towers, relays } = this.s;
+    this.field.build([...towers, ...relays]);
+    this.sight.build(relays);
     this.byId.clear();
-    for (const t of this.s.towers) this.byId.set(t.id, t);
+    this.posts.clear();
+    for (const t of towers) {
+      this.byId.set(t.id, t);
+      this.posts.set(t.id, t);
+    }
+    for (const r of relays) this.posts.set(r.id, r);
   }
   tower(id: number) {
     return this.byId.get(id);
@@ -41,31 +53,70 @@ export class Battle {
   mana() {
     const { s, feed } = this,
       { towers, crystals, store } = s;
-    // 1. сколько каждая башня готова принять
+    // доля маны, дошедшая через ретрансляторы
+    const keep = (hops: number) => Math.pow(1 - N.RELAY.loss, hops),
+      // раздача ретрансляторов: сколько достанется каждой башне и сколько на это уйдёт у источника
+      extra = new Float64Array(towers.length);
     let want = 0;
+    for (const r of s.relays) {
+      let power = 0,
+        eff = 1,
+        rays = 0;
+      for (const c of crystals)
+        if (c.tower === r.id && c.turning <= 0) {
+          eff = keep(c.via.length + 1);
+          power += N.BEAM * STEP * eff;
+          rays++;
+        }
+      const ids = rays ? this.sight.feeds(r.cell, towers) : [],
+        idx = ids.map(id => towers.findIndex(t => t.id === id)),
+        room = idx.map(i => Math.min(power, Math.max(0, towers[i].maxMana - towers[i].mana - extra[i]))),
+        all = room.reduce((a, b) => a + b, 0),
+        k = all > power ? power / all : 1,
+        flow = (s.source.rate * STEP + store.mana > 0 ? 1 : 0) * k;
+      r.feeds = ids.map((tower, j) => {
+        const was = r.feeds.find(f => f.tower === tower)?.flow ?? 0;
+        return { tower, flow: was + ((room[j] * flow) / STEP - was) * 0.2 };
+      });
+      idx.forEach((i, j) => (extra[i] += room[j] * k));
+      const spent = (Math.min(all, power) || 0) / eff;
+      want += spent;
+      for (const c of crystals) if (c.tower === r.id) c.flow += ((c.turning > 0 || !rays ? 0 : spent / rays / STEP) - c.flow) * 0.2;
+    }
+    const passed = want;
+    // 1. сколько каждая башня готова принять
     feed.length = 0;
+    const effs: number[] = [];
     for (const t of towers) {
-      let beams = 0;
-      for (const c of crystals) if (c.tower === t.id && c.turning <= 0) beams++;
+      let beams = 0,
+        eff = 1;
+      for (const c of crystals)
+        if (c.tower === t.id && c.turning <= 0) {
+          beams++;
+          eff = keep(c.via.length);
+        }
       feed.push(beams);
-      want += Math.min(beams * N.BEAM * STEP, t.maxMana - t.mana);
+      effs.push(eff);
+      want += Math.min(beams * N.BEAM * STEP * eff, Math.max(0, t.maxMana - t.mana - extra[effs.length - 1])) / eff;
     }
     for (const c of crystals) if (c.turning > 0) c.turning = Math.max(0, c.turning - STEP);
     // 2. источник, потом хранилище, потом все слабеют поровну
     let left = s.source.rate * STEP;
     const have = left + store.mana,
       k = want > have ? have / want : 1;
+    left -= passed * k;
     for (let i = 0; i < towers.length; i++) {
       const t = towers[i],
         beams = feed[i],
-        give = Math.min(beams * N.BEAM * STEP, t.maxMana - t.mana) * k;
-      t.mana += give;
-      left -= give;
-      s.stats.manaSpent += give;
+        eff = effs[i],
+        give = Math.min(beams * N.BEAM * STEP * eff, Math.max(0, t.maxMana - t.mana - extra[i])) * k;
+      t.mana = Math.min(t.maxMana, t.mana + give + extra[i] * k);
+      left -= give / eff;
+      s.stats.manaSpent += give + extra[i] * k;
       // второй луч: всё, что сверх обычного расхода, — в силу
-      const goal = beams > 1 ? Math.min(1, Math.max(0, ((beams * N.BEAM * k) / N.drain(t.kind, t.level) - 1) / N.BOOST.need)) : 0;
+      const goal = beams > 1 ? Math.min(1, Math.max(0, ((beams * N.BEAM * eff * k) / N.drain(t.kind, t.level) - 1) / N.BOOST.need)) : 0;
       t.boost += Math.max(-1.5 * STEP, Math.min(1.5 * STEP, goal - t.boost));
-      const each = beams ? give / beams / STEP : 0;
+      const each = beams ? give / eff / beams / STEP : 0;
       for (const c of crystals) if (c.tower === t.id) c.flow += ((c.turning > 0 ? 0 : each) - c.flow) * 0.2;
     }
     for (const c of crystals) if (c.tower === null) c.flow *= 0.8;
@@ -228,8 +279,13 @@ export class Battle {
   }
 
   // ——— враги
+  /** Болото и брод замедляют. */
+  private wade(e: Enemy) {
+    const g = this.level.layers.ground[this.field.cell(e.x, e.z)];
+    return g === 3 ? N.WADE.swamp : g === 4 ? N.WADE.ford : 1;
+  }
   speed(e: Enemy) {
-    return N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * (0.94 + 0.12 * N.own(e.id * 7));
+    return N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * this.wade(e) * (0.94 + 0.12 * N.own(e.id * 7));
   }
   spawn(kind: Enemy['kind'], gate: number, power: number, ev: SimEvent[]) {
     const { s, level } = this,
@@ -289,7 +345,7 @@ export class Battle {
       if (e.chill > 0) e.chill = Math.max(0, e.chill - STEP);
       if (e.burn > 0) e.burn = Math.max(0, e.burn - STEP);
       const c = field.cell(e.x, e.z);
-      if (typeof e.prey === 'number' && !this.byId.has(e.prey)) e.prey = null;
+      if (typeof e.prey === 'number' && !this.posts.has(e.prey)) e.prey = null;
       // кого бить: стену, башню на дороге, башню рядом (стая мимо не задерживается)
       const far = Math.max(Math.abs(e.x - cx), Math.abs(e.z - cz));
       if (far <= WALL + 0.5 + N.own(e.id) * 0.8) e.prey = 'castle';
@@ -304,7 +360,7 @@ export class Battle {
         }
       }
       if (e.prey !== null) {
-        const t = e.prey === 'castle' ? null : this.byId.get(e.prey)!,
+        const t = e.prey === 'castle' ? null : this.posts.get(e.prey)!,
           dx = (t ? t.cell.x + 0.5 : cx) - e.x,
           dz = (t ? t.cell.z + 0.5 : cz) - e.z;
         if (e.act === 'walk') {
@@ -324,6 +380,7 @@ export class Battle {
               s.stats.lost++;
               if (rep) rep.towersLost++;
               this.byId.delete(t.id);
+              this.posts.delete(t.id);
               broke = true;
             }
           } else if (s.castle.hp > 0) {
@@ -352,7 +409,9 @@ export class Battle {
     }
     if (broke) {
       for (const t of s.towers) if (!this.byId.has(t.id)) ev.push({ e: 'gone', tower: t.id, cell: t.cell, kind: t.kind, why: 'broken' });
-      s.towers = s.towers.filter(t => this.byId.has(t.id));
+      for (const r of s.relays) if (!this.posts.has(r.id)) ev.push({ e: 'gone', tower: r.id, cell: r.cell, kind: 'relay', why: 'broken' });
+      s.towers = s.towers.filter(t => this.posts.has(t.id));
+      s.relays = s.relays.filter(r => this.posts.has(r.id));
       this.rebuild();
     }
     let n = 0;

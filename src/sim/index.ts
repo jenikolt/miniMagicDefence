@@ -4,6 +4,7 @@ import { Battle } from './battle';
 import { planWave, schedule } from './waves';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
+  STATE_V,
   STEP,
   type Command,
   type Enemy,
@@ -16,28 +17,31 @@ import {
   type Tower,
 } from './schema';
 export { makeLevel } from './level';
+export { liftLevel, liftState } from './migrate';
 
 const no = (why: string): Result => ({ ok: false, why });
 const YES: Result = { ok: true };
 
 function fresh(level: Level): State {
-  const rate = N.sourceRate(1),
+  const M = level.mission,
+    rate = N.sourceRate(1) * M.source,
     max = N.storeMax(1),
     s: State = {
-      v: 1,
+      v: STATE_V,
       tick: 0,
       time: 0,
       rng: (level.seed * 2654435761 + 77) >>> 0,
       phase: 'calm',
       calm: null,
       wave: 0,
-      points: N.START.points,
+      points: M.startPoints,
       score: 0,
       castle: { hp: N.START.castle, maxHp: N.START.castle },
       source: { level: 1, rate },
       store: { mana: max / 2, max },
-      crystals: Array.from({ length: N.START.crystals }, (_, id) => ({ id, tower: null, turning: 0, flow: 0 })),
+      crystals: Array.from({ length: M.startCrystals }, (_, id) => ({ id, tower: null, via: [], turning: 0, flow: 0 })),
       towers: [],
+      relays: [],
       enemies: [],
       fires: [],
       queue: [],
@@ -45,6 +49,7 @@ function fresh(level: Level): State {
       stats: {
         kills: { infantry: 0, pack: 0, armor: 0 },
         built: 0,
+        relays: 0,
         lost: 0,
         aims: 0,
         manaSpent: 0,
@@ -63,25 +68,37 @@ export function createSim(level: Level, saved?: State): Sim {
   let ev: SimEvent[] = [],
     pend: SimEvent[] = [];
   const find = (id: number) => s.towers.find(t => t.id === id),
+    relay = (id: number) => s.relays.find(t => t.id === id),
+    post = (id: number) => find(id) ?? relay(id),
     lit = (id: number) => s.crystals.some(c => c.tower === id),
     aim = (crystal: number, tower: number | null, auto: boolean, out: SimEvent[]) => {
       const c = s.crystals[crystal];
       c.tower = tower;
+      c.via = tower === null ? [] : (b.sight.route(post(tower)!.cell) ?? []);
       c.turning = tower === null ? 0 : N.TURN;
       out.push({ e: 'aimed', crystal, tower, auto });
     },
-    /** Кристаллы погибших и проданных башен подхватывают самую голодную башню без луча. */
+    /** Сеть изменилась: лучи ищут новый путь; погасшие и осиротевшие подхватывают самую голодную башню без луча. */
     release = (out: SimEvent[]) => {
       for (const c of s.crystals) {
-        if (c.tower === null || find(c.tower)) continue;
+        const to = c.tower === null ? undefined : post(c.tower),
+          way = to && b.sight.route(to.cell);
+        if (way) {
+          c.via = way;
+          continue;
+        }
+        if (to) out.push({ e: 'cut', crystal: c.id, tower: to.id });
+        const was = c.tower;
         c.tower = null;
-        aim(c.id, hungriest()?.id ?? null, true, out);
+        c.via = [];
+        const t = hungriest();
+        if (t || was !== null) aim(c.id, t?.id ?? null, true, out);
       }
     },
     hungriest = () => {
       let best: Tower | null = null;
       for (const t of s.towers)
-        if (!lit(t.id) && (!best || +t.hungry - t.mana / t.maxMana > +best.hungry - best.mana / best.maxMana)) best = t;
+        if (!lit(t.id) && b.sight.route(t.cell) && (!best || +t.hungry - t.mana / t.maxMana > +best.hungry - best.mana / best.maxMana)) best = t;
       return best;
     },
     wave = (out: SimEvent[]) => {
@@ -103,25 +120,28 @@ export function createSim(level: Level, saved?: State): Sim {
       return lack > 0 ? no(`Не хватает очков: ещё ${Math.ceil(lack)}`) : YES;
     };
     switch (k.do) {
+      case 'relay':
       case 'build': {
         const { x, z } = k.cell,
           S = level.size;
         if (x < 0 || z < 0 || x >= S || z >= S) return no('Это уже за краем долины');
+        if (level.layers.ground[z * S + x] > 1) return no('Здесь мокро: ни башня, ни призма не устоят');
         if (!level.layers.build[z * S + x])
           return no(
             level.layers.height[z * S + x] ? 'На склоне башня не устоит. Ищите ровную площадку' : 'Слишком близко к замку или к краю',
           );
-        if (s.towers.some(t => t.cell.x === x && t.cell.z === z)) return no('Здесь уже стоит башня');
+        if ([...s.towers, ...s.relays].some(t => t.cell.x === x && t.cell.z === z)) return no('Здесь уже занято');
+        if (k.do === 'relay' && !b.sight.route(k.cell)) return no('Сюда не доходит луч замка: призме нечего передавать');
         if (level.layers.build[z * S + x] === 1 && s.enemies.some(e => Math.abs(e.x - x - 0.5) < 0.8 && Math.abs(e.z - z - 0.5) < 0.8))
           return no('Здесь враги. Они против стройки');
         return pay();
       }
       case 'sell':
-        return find(k.tower) ? YES : no('Этой башни уже нет');
+        return post(k.tower) ? YES : no('Этой башни уже нет');
       case 'upgrade':
         return find(k.tower) ? pay() : no('Этой башни уже нет');
       case 'repair': {
-        const t = find(k.tower);
+        const t = post(k.tower);
         if (!t) return no('Этой башни уже нет');
         if (t.hp >= t.maxHp) return no('Башня цела');
         if (s.phase === 'wave') return no('Каменщики выходят только в затишье');
@@ -130,7 +150,9 @@ export function createSim(level: Level, saved?: State): Sim {
       case 'aim': {
         const c = s.crystals[k.crystal];
         if (!c) return no('Такого кристалла нет');
-        if (k.tower !== null && !find(k.tower)) return no('Этой башни уже нет');
+        const to = k.tower === null ? null : post(k.tower);
+        if (to === undefined) return no('Этой башни уже нет');
+        if (to && !b.sight.route(to.cell)) return no('Луч закрыт утёсом. Поставьте призму, она обведёт луч');
         if (c.tower === k.tower) return no(k.tower === null ? 'Кристалл и так свободен' : 'Луч уже идёт сюда');
         return YES;
       }
@@ -143,12 +165,14 @@ export function createSim(level: Level, saved?: State): Sim {
     }
   }
   function price(k: Command): number {
-    const t = 'tower' in k && k.tower !== null ? find(k.tower) : undefined;
+    const t = 'tower' in k && k.tower !== null ? post(k.tower) : undefined;
     switch (k.do) {
       case 'build':
         return N.buildCost(k.kind, s.towers.length);
+      case 'relay':
+        return N.relayCost(s.relays.length);
       case 'upgrade':
-        return t ? N.upgradeCost(t.kind, t.level) : 0;
+        return t && 'kind' in t ? N.upgradeCost(t.kind, t.level) : 0;
       case 'sell':
         return t ? Math.round(t.spent * N.SELL_BACK * (0.3 + (0.7 * t.hp) / t.maxHp)) : 0;
       case 'repair':
@@ -190,17 +214,29 @@ export function createSim(level: Level, saved?: State): Sim {
           kills: 0,
         });
         s.stats.built++;
-        pend.push({ e: 'built', tower: id });
-        const free = s.crystals.find(c => c.tower === null);
-        if (free) aim(free.id, id, true, pend);
+        pend.push({ e: 'built', tower: id, kind: k.kind });
         b.rebuild();
+        const free = s.crystals.find(c => c.tower === null);
+        if (free && b.sight.route(cell)) aim(free.id, id, true, pend);
+        return { ok: true, id };
+      }
+      case 'relay': {
+        const id = s.nextId++,
+          cell = { x: k.cell.x, z: k.cell.z };
+        s.points -= cost;
+        s.relays.push({ id, cell, hill: level.layers.build[cell.z * level.size + cell.x] === 2, hp: N.RELAY.hp, maxHp: N.RELAY.hp, spent: cost, feeds: [] });
+        s.stats.relays++;
+        pend.push({ e: 'built', tower: id, kind: 'relay' });
+        b.rebuild();
+        release(pend);
         return { ok: true, id };
       }
       case 'sell': {
-        const t = find(k.tower)!;
+        const t = post(k.tower)!;
         s.points += cost;
         s.towers = s.towers.filter(q => q !== t);
-        pend.push({ e: 'gone', tower: t.id, cell: t.cell, kind: t.kind, why: 'sold' });
+        s.relays = s.relays.filter(q => q !== t);
+        pend.push({ e: 'gone', tower: t.id, cell: t.cell, kind: 'kind' in t ? t.kind : 'relay', why: 'sold' });
         b.rebuild();
         release(pend);
         return YES;
@@ -220,7 +256,7 @@ export function createSim(level: Level, saved?: State): Sim {
         return YES;
       }
       case 'repair': {
-        const t = find(k.tower)!;
+        const t = post(k.tower)!;
         s.points -= cost;
         t.hp = t.maxHp;
         pend.push({ e: 'repaired', tower: t.id });
@@ -233,14 +269,14 @@ export function createSim(level: Level, saved?: State): Sim {
       case 'source':
         s.points -= cost;
         s.source.level++;
-        s.source.rate = N.sourceRate(s.source.level);
+        s.source.rate = N.sourceRate(s.source.level) * level.mission.source;
         s.store.max = N.storeMax(s.source.level);
         pend.push({ e: 'source' });
         return YES;
       case 'crystal': {
         const id = s.crystals.length;
         s.points -= cost;
-        s.crystals.push({ id, tower: null, turning: 0, flow: 0 });
+        s.crystals.push({ id, tower: null, via: [], turning: 0, flow: 0 });
         pend.push({ e: 'crystal', crystal: id });
         const t = hungriest();
         if (t) aim(id, t.id, true, pend);
@@ -304,7 +340,11 @@ export function createSim(level: Level, saved?: State): Sim {
       return p;
     },
     info: (kind, lv = 1, h = 0) => N.info(kind, lv, h, s.towers.length),
-    sourceRate: N.sourceRate,
+    sourceRate: lv => N.sourceRate(lv) * level.mission.source,
+    route: cell => b.sight.route(cell),
+    shadow: () => b.sight.shadow(),
+    relayAt: cell => ({ feeds: b.sight.feeds(cell, s.towers), lights: b.sight.lights(cell) }),
+    relay: N.RELAY,
     snapshot: () => structuredClone(s),
   };
 }

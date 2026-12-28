@@ -36,7 +36,7 @@ export function createFx(ctx: Ctx): Fx {
       attacks.reset();
       scenes.reset();
     },
-    ghostBeam: (from, to) => beams.show(from, to),
+    ghostBeam: path => beams.show(path?.[0] ?? null, path?.at(-1)), // черновик: без ломаной и без «закрыто»
     on(events) {
       for (const e of events)
         switch (e.e) {

@@ -180,20 +180,21 @@ export class Scenes {
       return;
     }
     // магия вырывается, камни летят, дым остаётся
-    sp.brush(STAR, HOT[e.kind], 0.16, 27, 11);
+    const kind = e.kind === 'relay' ? 'frost' : e.kind; // временно: у ретранслятора будет своя постройка и гибель
+    sp.brush(STAR, HOT[kind], 0.16, 27, 11);
     sp.put(x, y + 1.3, z, 0, 0, 0);
     sp.brush(CRUMB, STONE, 1, 4, 3, 10);
     this.burst(Math.ceil(12 * this.rich), x, y + 0.9, z, 3, 4, 0, 0.25);
     sp.brush(CRUMB, STONE_DARK, 0.9, 3, 2, 10);
     this.burst(Math.ceil(12 * this.rich), x, y + 0.5, z, 2.4, 3, 0.05, 0.3);
-    sp.brush(SPARKLE, TINT[e.kind], 0.8, 3, 1, 5, 1.5);
+    sp.brush(SPARKLE, TINT[kind], 0.8, 3, 1, 5, 1.5);
     this.burst(Math.ceil(16 * this.rich), x, y + 1.4, z, 3.6, 3);
     sp.brush(FIRE, WHITE, 0.5, 13, 19, -2, 3);
     if (e.kind === 'flame') this.burst(Math.ceil(7 * this.rich), x, y + 1, z, 2, 1.6);
     sp.brush(PUFF, DUST, 1.5, 13, 23, -0.9, 2);
     this.burst(Math.ceil(13 * this.rich), x, y + 0.3, z, 1.8, 0.8, 0.1, 0.3);
-    this.spots.put(RING, x, y, z, 0.3, 2.1, TINT[e.kind], 0.45);
-    this.ctx.flashes.pop(x, y + 1.2, z, TINT_LIGHT(e.kind), this.lamp(2.4), 0.6);
+    this.spots.put(RING, x, y, z, 0.3, 2.1, TINT[kind], 0.45);
+    this.ctx.flashes.pop(x, y + 1.2, z, TINT_LIGHT(kind), this.lamp(2.4), 0.6);
     this.ctx.marks.add('crack', x, z, 1.1, 0.9);
     this.ctx.marks.add('scorch', x, z, 1.2, 0.5);
     this.ctx.stage.shake(0.45);

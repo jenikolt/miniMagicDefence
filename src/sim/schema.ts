@@ -6,7 +6,8 @@ export const STEP = 1 / 30;
 
 export type TowerKind = 'spark' | 'flame' | 'frost';
 export type EnemyKind = 'infantry' | 'pack' | 'armor';
-export type Ground = 0 | 1; // 0 трава, 1 камень (дальше: вода, болото, гарь)
+/** 0 трава, 1 камень, 2 вода (не пройти и не построить), 3 болото (идут медленно, не построить), 4 брод (идут чуть медленнее, не построить). */
+export type Ground = 0 | 1 | 2 | 3 | 4;
 export type Side = 'n' | 'e' | 's' | 'w';
 export interface Cell {
   x: number;
@@ -19,36 +20,69 @@ export interface Hill {
   cells: Cell[];
   /** Места для башен: ровные клетки на вершине. */
   slots: Cell[];
-  /** 1..3 — высота вершины в ступенях. */
+  /** 1..3 — высота вершины в ступенях; у утёса CRAG. */
   height: number;
+  /** Утёс: вершина закрывает лучи маны, мест для башен на ней нет (slots могут быть на уступе ниже). */
+  crag: boolean;
 }
+/** Высота утёса. Правило одно и простое: луч не проходит над клеткой такой высоты. Остальные холмы лучу не мешают. */
+export const CRAG = 4;
 export interface Gate {
   cell: Cell;
   side: Side;
 }
+/** Условие карты: меняет правила на всю партию. Слова — MODIFIERS в game/content.ts. */
+export type ModifierId =
+  | 'drought' // засуха: источник слабее, зато на старте больше очков
+  | 'storm' // гроза: Искра бьёт сильнее, огонь на земле гаснет быстрее
+  | 'fog' // туман: высота холма не прибавляет дальности
+  | 'swarm' // год стай: больше быстрых
+  | 'iron'; // железный поход: больше панцирников и раньше
+/** Условия партии на этой карте. */
+export interface Mission {
+  /** Учебная карта: ровная, без утёсов и условий, ведёт за руку три первые волны. */
+  lesson: boolean;
+  startPoints: number;
+  startCrystals: number;
+  /** Множитель источника. */
+  source: number;
+  /** Множитель бюджета волн. */
+  waves: number;
+  enemyWeights: Record<EnemyKind, number>;
+  /** Не больше двух. */
+  modifiers: ModifierId[];
+}
 export interface Level {
+  /** Версия генератора: LEVEL_V. Карта хранится матрицами, поэтому старая остаётся собой. */
   version: number;
   seed: number;
   size: number;
   /** Матрицы size×size, индекс z*size+x.
-   * height 0..3; ground — Ground; moveCost 1..254, 255 — непроходимо; rock 0/1;
+   * height 0..4; ground — Ground; moveCost 1..254, 255 — непроходимо; rock 0/1;
    * build: 0 нельзя, 1 поле, 2 место на холме; decor: 0 пусто, 1 дерево, 2 валун, 3 куст, 4 руины (на правила не влияет). */
   layers: Record<LayerName, Uint8Array>;
   /** Средняя клетка замка; замок занимает CASTLE×CASTLE клеток. */
   castle: Cell;
   hills: Hill[];
+  /** 3 или 4 входа с разных сторон, на стороне — где угодно, не только в середине. */
   gates: Gate[];
+  mission: Mission;
   /** Запасная карта: генератор не справился с зерном. */
   fallback: boolean;
 }
+export const LEVEL_V = 2;
+/** Версия состояния партии. */
+export const STATE_V = 2;
 /** Сторона квадрата замка в клетках (нечётная). */
 export const CASTLE = 5;
 
 // ——— состояние: простой объект, целиком пишется в JSON
 export interface Crystal {
   id: number;
-  /** Башня, к которой идёт луч; null — свободен. */
+  /** Башня или ретранслятор (id), к которым идёт луч; null — свободен. */
   tower: number | null;
+  /** Через какие ретрансляторы луч идёт к цели, по порядку от замка (сама цель не входит). Пусто — напрямую. Путь выбирают правила. */
+  via: number[];
   /** Секунд до включения после поворота; 0 — светит. */
   turning: number;
   /** Мана в секунду, прошедшая за последний шаг (сглаженная) — толщина луча. */
@@ -75,6 +109,18 @@ export interface Tower {
   spent: number;
   kills: number;
 }
+/** Ретранслятор: кристалл на мачте. Две службы. Проводит луч мимо утёса: любой луч к закрытой башне сам идёт через него.
+ * Делит луч: если навести кристалл на сам ретранслятор, мана расходится по видимым ему башням рядом. Хрупкий. */
+export interface Relay {
+  id: number;
+  cell: Cell;
+  hill: boolean;
+  hp: number;
+  maxHp: number;
+  spent: number;
+  /** Кому раздаёт сейчас и сколько маны в секунду уходит каждой (сглажено). Пусто, если на него не светят. */
+  feeds: { tower: number; flow: number }[];
+}
 export interface Enemy {
   id: number;
   kind: EnemyKind;
@@ -90,7 +136,7 @@ export interface Enemy {
   chill: number;
   burn: number;
   act: 'walk' | 'hit';
-  /** Кого бьёт: id башни, 'castle' или null. */
+  /** Кого бьёт: id башни или ретранслятора, 'castle' или null. */
   prey: number | 'castle' | null;
   /** Секунд до следующего удара. */
   reload: number;
@@ -122,6 +168,8 @@ export interface WaveReport {
 export interface Stats {
   kills: Record<EnemyKind, number>;
   built: number;
+  /** Поставлено ретрансляторов. */
+  relays: number;
   lost: number;
   /** Сколько раз игрок переставил луч сам. */
   aims: number;
@@ -150,6 +198,8 @@ export interface State {
   store: { mana: number; max: number };
   crystals: Crystal[];
   towers: Tower[];
+  /** Номера общие с башнями. */
+  relays: Relay[];
   enemies: Enemy[];
   fires: Fire[];
   /** Ещё не вышедшие враги идущей волны. */
@@ -162,6 +212,8 @@ export interface State {
 // ——— команды
 export type Command =
   | { do: 'build'; kind: TowerKind; cell: Cell }
+  | { do: 'relay'; cell: Cell }
+  /** sell, repair, aim: tower — и башня, и ретранслятор. */
   | { do: 'sell'; tower: number }
   | { do: 'upgrade'; tower: number }
   | { do: 'repair'; tower: number }
@@ -180,11 +232,13 @@ export type SimEvent =
   | { e: 'death'; enemy: number; kind: EnemyKind; x: number; z: number; dir: number; power: number; by: TowerKind; points: number }
   | { e: 'spawn'; enemy: number; gate: number }
   | { e: 'strike'; enemy: number; prey: number | 'castle'; amount: number }
-  | { e: 'built'; tower: number }
+  | { e: 'built'; tower: number; kind: TowerKind | 'relay' }
   | { e: 'upgraded'; tower: number }
   | { e: 'repaired'; tower: number }
-  | { e: 'gone'; tower: number; cell: Cell; kind: TowerKind; why: 'sold' | 'broken' }
+  | { e: 'gone'; tower: number; cell: Cell; kind: TowerKind | 'relay'; why: 'sold' | 'broken' }
   | { e: 'aimed'; crystal: number; tower: number | null; auto: boolean }
+  /** Путь луча пропал (сломан ретранслятор), кристалл освободился; следом может прийти aimed с auto. */
+  | { e: 'cut'; crystal: number; tower: number }
   | { e: 'source' }
   | { e: 'crystal'; crystal: number }
   | { e: 'wave'; n: number }
@@ -221,6 +275,13 @@ export interface Sim {
   price(c: Command): number;
   /** Свойства башни вида kind уровня level на холме высотой height (0 — в поле). */
   info(kind: TowerKind, level?: number, height?: number): TowerInfo;
+  /** Дорога маны из замка к клетке: [] — напрямую, [id…] — через ретрансляторы, null — закрыто утёсом. */
+  route(cell: Cell): number[] | null;
+  /** Матрица size×size: 0 — луч доходит, 1 — тень утёса. Готовые ретрансляторы её уменьшают. Один и тот же массив, пока сеть не изменилась. */
+  shadow(): Uint8Array;
+  /** Каким башням раздал бы ману ретранслятор на этой клетке (id, не больше RELAY.split) и какие клетки он осветит в тени. */
+  relayAt(cell: Cell): { feeds: number[]; lights: number };
+  readonly relay: { reach: number; split: number; loss: number };
   /** Источник: сейчас и после улучшения, мана в секунду. */
   sourceRate(level: number): number;
   /** Предельная мощность луча одного кристалла, мана в секунду. */

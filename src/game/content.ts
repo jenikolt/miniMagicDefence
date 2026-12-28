@@ -6,6 +6,12 @@ export const TOWERS: Record<TowerKind, { name: string; about: string; good: stri
   flame: { name: 'Пламя', about: 'Поджигает землю под ногами', good: 'пехота и латники', bad: 'быстрые: проскочат' },
   frost: { name: 'Стужа', about: 'Замедляет вдвое всех в круге', good: 'рядом с другой башней', bad: 'почти не ранит' },
 };
+/** Ретранслятор: about — что делает, how — куда ставить. */
+export const RELAY = {
+  name: 'Призма',
+  about: 'Обводит луч вокруг утёса и делит его между башнями рядом',
+  how: 'Нужна клетка, куда доходит луч замка и откуда видно тень',
+};
 export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: string; answer: string }> = {
   infantry: { name: 'Пехотинец', many: 'Пехота', about: 'Идёт к замку. Башню в поле по дороге не пропустит', answer: 'любая башня' },
   pack: { name: 'Зверь', many: 'Стая', about: 'Бежит вдвое быстрее пехоты, на башни не отвлекается', answer: 'Искра и Стужа' },

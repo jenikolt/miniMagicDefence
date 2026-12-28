@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ctx } from '../core/types';
-import { TOWER_TOP, crystalSpot, groundY } from '../core/layout';
+import { RELAY_TOP, TOWER_TOP, crystalSpot, groundY } from '../core/layout';
 import { damp, ease, tween } from '../core/anim';
 import type { MatName } from '../core/types';
+import type { Relay, Tower } from '../sim/schema';
 interface Shown {
   g: THREE.Group;
   gem: THREE.Object3D | null;
@@ -115,13 +116,14 @@ export class Builds {
       s.g.position.set(c.x + p.x, c.y + p.y, c.z + p.z);
       this.crystals.set(k.id, s);
     }
-    for (const t of state.towers) {
+    for (const t of [...state.towers, ...state.relays] as (Tower | Relay)[]) {
+      const kind = 'kind' in t ? t.kind : null;
       let s = this.towers.get(t.id);
       if (!s) {
         const x = t.cell.x + 0.5,
           z = t.cell.z + 0.5,
           y = groundY(level, x, z);
-        s = this.show('tower_' + t.kind, t.kind, new THREE.Vector3(x, y + TOWER_TOP[t.kind], z));
+        s = this.show(kind ? 'tower_' + kind : 'relay', kind ?? 'mana', new THREE.Vector3(x, y + (kind ? TOWER_TOP[kind] : RELAY_TOP), z));
         s.g.position.set(x, y, z);
         this.towers.set(t.id, s);
         if (anim) {
@@ -139,11 +141,11 @@ export class Builds {
       }
       for (const lv of [2, 3]) {
         const o = s.g.getObjectByName('lv' + lv);
-        if (o) o.visible = t.level >= lv;
+        if (o) o.visible = 'level' in t && t.level >= lv;
       }
     }
     for (const [id, s] of this.towers)
-      if (!state.towers.some(t => t.id === id)) {
+      if (!state.towers.some(t => t.id === id) && !state.relays.some(t => t.id === id)) {
         this.towers.delete(id);
         const g = s.g;
         this.loose(s);
@@ -182,6 +184,16 @@ export class Builds {
       s.k = damp(s.k, out ? 0 : c.tower === null ? 0.35 : 0.8 + c.flow * 0.12, 6, dt);
       s.glow.value = s.k;
       if (s.gem) s.gem.rotation.y = time * (c.tower === null ? 0.4 : 1.8);
+    }
+    for (const r of state.relays) {
+      const s = this.towers.get(r.id);
+      if (!s) continue;
+      // светит, пока через него идёт хоть один луч
+      let run = 0;
+      for (const c of state.crystals) if (c.turning <= 0 && (c.tower === r.id || c.via.includes(r.id))) run += 0.45 + c.flow * 0.15;
+      s.k = damp(s.k, this.fallen > 0.8 ? 0 : run ? Math.min(1.8, 0.5 + run) : 0.18, 8, dt);
+      s.glow.value = s.k;
+      if (s.gem) s.gem.rotation.y = time * (run ? 2.2 : 0.3);
     }
     for (const t of state.towers) {
       const s = this.towers.get(t.id);
