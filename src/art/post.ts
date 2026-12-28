@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import type { Stage } from '../core/stage';
 import type { Quality } from '../core/types';
+import { haze } from './weather';
 const V = `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const FINAL = `
-uniform sampler2D map,dep,glow;uniform vec2 res;uniform float bloom;varying vec2 v;
+uniform sampler2D map,dep,glow;uniform vec2 res;uniform float bloom;uniform vec4 haze;varying vec2 v;
 vec4 tap(ivec2 p){return texelFetch(map,clamp(p,ivec2(0),ivec2(res)-1),0);}
 float z(ivec2 p){return texelFetch(dep,clamp(p,ivec2(0),ivec2(res)-1),0).r*159.;}
 /* у спрайтов контур свой; земля рядом с ними не темнеет, иначе тёмная кайма отстаёт от врага */
@@ -27,7 +28,9 @@ void main(){
       c*=1.+seen*(k>.35?.38*k:k<-.35?.34*k:0.);
     }
   }
-  vec3 g=texture2D(glow,v).rgb*bloom;c+=g;
+  vec3 g=texture2D(glow,v).rgb*bloom;
+  /* дымка погоды ложится на землю; враги, лучи и яркая магия остаются чистыми */
+  c=mix(c,haze.rgb,haze.a*(s.a>.97?.25:1.)*(1.-smoothstep(.25,.8,max(c.r,max(c.g,c.b)))));c+=g;
   /* сжатие по самому яркому каналу: сильный свет сохраняет цвет */
   float m=max(max(c.r,c.g),max(c.b,1e-4)),t=1.-exp(-m*1.35);
   c*=t/m;c=mix(c,vec3(t),smoothstep(.9,1.,t)*.55);
@@ -60,6 +63,7 @@ export class Post {
     const m = (f: string, u: Record<string, unknown>) =>
       new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])) });
     this.final = m(FINAL, { map: this.rt.texture, dep: this.rt.depthTexture, glow: this.a.texture, res: new THREE.Vector2(), bloom: 0.8 });
+    this.final.uniforms.haze = haze;
     this.blur = m(BLUR, { map: null, dir: new THREE.Vector2(), cut: 0 });
     this.quad.frustumCulled = false;
     stage.depth.value = this.rt.depthTexture;

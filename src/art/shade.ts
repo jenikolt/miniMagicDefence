@@ -10,13 +10,18 @@ const white = () => {
   t.needsUpdate = true;
   return t;
 };
+/** Порядок цветов uG: имена в glsl-ground.ts и glsl-wet.ts. */
+export const GROUND_COLORS = [
+  'grassDark', 'grass', 'grassMid', 'grassLight', 'dirtDark', 'dirt', 'dirtLight', 'paveDark', 'pave', 'paveLight', 'cliffDark', 'cliff', 'cliffLight', 'soot', 'ice', 'flower', 'site',
+  'waterDark', 'water', 'waterLight', 'foam', 'mudDark', 'mud', 'mudLight', 'sedge', 'ford', 'cragDark', 'crag', 'cragLight',
+] as const;
 /** Общие униформы: карта клеток, следы, лампы магии. */
 export const shared = {
   uG: {
-    value: (
-      ['grassDark', 'grass', 'grassMid', 'grassLight', 'dirtDark', 'dirt', 'dirtLight', 'paveDark', 'pave', 'paveLight', 'cliffDark', 'cliff', 'cliffLight', 'soot', 'ice', 'flower', 'site'] as const
-    ).map(C),
+    value: GROUND_COLORS.map(C),
   },
+  /** Время мира ступенями: рябь, пузыри, отражения. */
+  uT: { value: 0 },
   tCells: { value: white() as THREE.Texture },
   tMarks: { value: white() as THREE.Texture },
   uSize: { value: 48 },
@@ -75,7 +80,11 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
       for(int i=0;i<${LAMPS};i++){if(i>=uLN)break;vec3 l=uLP[i].xyz-vWP;float d=length(l),k=max(0.,1.-d/uLP[i].w);
-        reflectedLight.directDiffuse+=diffuseColor.rgb*uLC[i]*k*k*(.3+.7*max(0.,dot(aW,l/max(d,.05))));}`,
+        reflectedLight.directDiffuse+=diffuseColor.rgb*uLC[i]*k*k*(.3+.7*max(0.,dot(aW,l/max(d,.05))));
+        if(aGloss>0.)reflectedLight.directDiffuse+=uLC[i]*shimmer(l)*.42;}
+      #if NUM_POINT_LIGHTS>0
+      if(aGloss>0.)for(int i=0;i<NUM_POINT_LIGHTS;i++)reflectedLight.directDiffuse+=pointLights[i].color*shimmer((pointLights[i].position+vViewPosition)*mat3(viewMatrix))*.06;
+      #endif`,
     );
     // альфа .5 — метка «поверхность мира» для контуров в обработке
     s.fragmentShader = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=.5;');

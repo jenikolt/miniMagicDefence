@@ -6,7 +6,8 @@ import { damp } from '../core/anim';
 import { createMats, color } from './materials';
 import { Flash } from './flashes';
 import { MarkMap } from './marks';
-import { ArtMaterial, LAMPS, shared } from './shade';
+import { ArtMaterial, GROUND_COLORS, LAMPS, shared } from './shade';
+import { Weather } from './weather';
 export { Post } from './post';
 /** Свет: затишье и бой. Меняются только числа, шейдеры те же. */
 const MOOD = {
@@ -18,6 +19,8 @@ export function createArt(ctx: Ctx): Art {
   const { scene, renderer } = ctx.stage,
     flashes = new Flash(ctx),
     marks = new MarkMap(renderer),
+    weather = new Weather(ctx),
+    tone = new THREE.Color(),
     sun = new THREE.DirectionalLight(MOOD.calm.sun, MOOD.calm.k),
     hemi = new THREE.HemisphereLight(MOOD.calm.sky, MOOD.calm.low, MOOD.calm.h);
   scene.background = color('sky');
@@ -37,7 +40,9 @@ export function createArt(ctx: Ctx): Art {
   const glow = { mana: color('mana'), spark: color('spark'), flame: color('flame'), frost: color('frost') },
     limit = [5, 9, LAMPS][ctx.quality.level],
     warm = new Map<number, number>();
+  let fresh = true; // новая карта: свет сразу свой, без перехода
   let cells: THREE.DataTexture | null = null,
+    bright = MOOD.calm.h,
     n = 0;
   const lamp = (x: number, y: number, z: number, r: number, col: THREE.Color, k: number) => {
     if (n >= limit) return;
@@ -53,9 +58,11 @@ export function createArt(ctx: Ctx): Art {
       const d = new Uint8Array(l.size * l.size * 4);
       for (let i = 0; i < l.size * l.size; i++) {
         d[i * 4] = l.layers.height[i];
-        d[i * 4 + 1] = l.layers.ground[i] ? 1 : l.layers.build[i] === 2 ? 2 : 0;
+        const g = l.layers.ground[i];
+        d[i * 4 + 1] = g > 1 ? g + 3 : g ? 1 : l.layers.build[i] === 2 ? 2 : 0; // 5 вода, 6 болото, 7 брод, как kind
         d[i * 4 + 3] = 255;
       }
+      for (const h of l.hills) if (h.crag) for (const c of h.cells) d[(c.z * l.size + c.x) * 4 + 2] = 255;
       cells?.dispose();
       cells = new THREE.DataTexture(d, l.size, l.size);
       cells.needsUpdate = true;
@@ -64,17 +71,24 @@ export function createArt(ctx: Ctx): Art {
       marks.reset(l.size);
       flashes.clear();
       warm.clear();
+      weather.level(l, GROUND_COLORS);
+      fresh = true;
     },
     update(dt, time, game) {
       flashes.update(game || dt); // постройка на паузе тоже вспыхивает и гаснет
       marks.flush();
+      shared.uT.value = Math.floor((time % 3600) * 8) / 8;
       const { state, level } = ctx.sim,
         m = MOOD[state.phase];
-      sun.color.lerp(m.sun, 1 - Math.exp(-dt * 0.9));
-      hemi.color.lerp(m.sky, 1 - Math.exp(-dt * 0.9));
-      hemi.groundColor.lerp(m.low, 1 - Math.exp(-dt * 0.9));
-      sun.intensity = damp(sun.intensity, m.k, 0.9, dt);
-      hemi.intensity = damp(hemi.intensity, m.h, 0.9, dt);
+      weather.update(dt, time);
+      const e = fresh ? 1 : 1 - Math.exp(-dt * 0.9);
+      fresh = false;
+      sun.color.lerp(tone.copy(m.sun).multiply(weather.sun), e);
+      hemi.color.lerp(tone.copy(m.sky).multiply(weather.sky), e);
+      hemi.groundColor.lerp(m.low, e);
+      sun.intensity += (m.k * weather.k - sun.intensity) * e;
+      bright += (m.h * weather.h - bright) * e;
+      hemi.intensity = bright * (1 + weather.flash * 1.1);
       // лампы: источник замка и питаемые башни рядом с кадром
       n = 0;
       const x = level.castle.x + 0.5,

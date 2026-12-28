@@ -8,5 +8,8 @@
   "paveDark": "#3a3a47", "pave": "#5f5e6b", "paveLight": "#86838c", "cliffDark": "#3b3339", "cliff": "#65564f", "cliffLight": "#8c7762",
   "soot": "#1d1a20", "ice": "#a9d3e6", "flower": "#c9b98a",
   "skin": "#7f9a4a", "skinDark": "#56702f", "hide": "#7a5236", "hideDark": "#4e3425", "bone": "#d8cba4", "rust": "#94502f",
-  "steel": "#9aa4b2", "steelDark": "#59616f", "fur": "#6b5a58", "furDark": "#403741", "eye": "#ffd84a", "crimson": "#b5303a", "brick": "#80483a"
+  "steel": "#9aa4b2", "steelDark": "#59616f", "fur": "#6b5a58", "furDark": "#403741", "eye": "#ffd84a", "crimson": "#b5303a", "brick": "#80483a",
+  "waterDark": "#1b2c40", "water": "#253f55", "waterLight": "#3a5d6c", "foam": "#8fa9ac",
+  "mudDark": "#1f2b2c", "mud": "#363c29", "mudLight": "#565934", "sedge": "#767d45", "ford": "#5d6156",
+  "cragDark": "#3a3e4b", "crag": "#686d7a", "cragLight": "#9aa0a8"
 }

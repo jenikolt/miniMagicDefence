@@ -1,7 +1,10 @@
 // Рисунок земли пикселями: трава, мостовая, место башни, обрыв, тропа, следы боя. Один тексель = один игровой пиксель.
 // На горизонтальной плоскости экранный пиксель это (x − z)·20 и (x + z)·10, на отвесной — тот же столбец и высота y·24.5:
 // камера стоит на сетке пикселей, поэтому рисунок не мерцает при прокрутке.
+import { Color } from 'three';
 import { PPU_Y, RISE } from '../core/layout';
+import { WET } from './glsl-wet';
+import pal from './palette.json';
 
 /** Мелочь на траве, 5×4: L — светлый пиксель, D — тёмный. Верхняя строка — верх. */
 const GLYPHS = [
@@ -14,6 +17,11 @@ const GLYPHS = [
 const mask = (g: string[], c: string) => g.reduce((s, row, r) => s + [...row].reduce((q, ch, x) => q + (ch === c ? 2 ** ((3 - r) * 5 + x) : 0), 0), 0) + 'u';
 const list = (c: string) => `uint[${GLYPHS.length}](${GLYPHS.map(g => mask(g, c)).join(',')})`;
 
+/** Яркость цвета палитры: по ней из цвета вершины достаётся оттенок, даже если земля перекрашена засухой. */
+const lum = (n: keyof typeof pal) => {
+  const c = new Color(pal[n]);
+  return (c.r * 0.3 + c.g * 0.6 + c.b * 0.1).toFixed(5);
+};
 export const HASH = /* glsl */ `
 float aH(ivec2 p,int s){uint n=uint(p.x)*374761393u+uint(p.y)*668265263u+uint(s)*974711u;n=(n^(n>>13u))*1274126177u;n^=n>>16u;return float(n&65535u)/65536.;}
 float aN(vec2 p,int s){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 a=ivec2(i);
@@ -22,7 +30,7 @@ float aN(vec2 p,int s){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 a=ivec2(i);
 vec2 aXZ(ivec2 p){vec2 k=(vec2(p)+.5)/vec2(20.,10.);return vec2(k.y+k.x,k.y-k.x)*.5;}
 `;
 export const GROUND = /* glsl */ `
-uniform vec3 uG[17];uniform sampler2D tCells,tMarks;uniform float uSize;
+uniform vec3 uG[29];uniform sampler2D tCells,tMarks;uniform float uSize;
 #define gDark uG[0]
 #define gBase uG[1]
 #define gMid uG[2]
@@ -41,7 +49,7 @@ uniform vec3 uG[17];uniform sampler2D tCells,tMarks;uniform float uSize;
 #define gFlow uG[15]
 #define gSite uG[16]
 const uint GL_L[${GLYPHS.length}]=${list('L')},GL_D[${GLYPHS.length}]=${list('D')};
-/* клетка: r — ступень, g — вид покрытия, b — тропа */
+/* клетка: r — ступень, g — вид: 1 мостовая, 2 место башни, 5 вода, 6 болото, 7 брод; b — холм-утёс */
 vec4 cellAt(vec2 q){vec4 t=texture2D(tCells,q/uSize);return vec4(floor(t.r*255.+.5),floor(t.g*255.+.5),t.b,t.a);}
 vec3 grass(ivec2 p,vec2 q){
   float a=aN(q*.42,1)*.62+aN(q*1.3,2)*.38,j=(aH(p,3)-.5)*.07,b=a+j;
@@ -84,17 +92,20 @@ float border(vec2 q,float kind){
   if(cellAt(q+vec2(0.,-1.)).g!=kind)d=min(d,f.y);if(cellAt(q+vec2(0.,1.)).g!=kind)d=min(d,1.-f.y);
   return d;
 }
+${WET}
 vec3 cliff(ivec2 p,vec3 P,vec3 N){
   vec2 in2=P.xz-N.xz*.35,out2=P.xz+N.xz*.35;const float ST=${(RISE * PPU_Y).toFixed(4)};
   float y=float(p.y)+.5,top=cellAt(in2).r*ST,foot=cellAt(out2).r*ST;
   /* за краем карты высот нет: каждая ступень — своя кромка */
   if(min(in2.x,in2.y)<0.||max(out2.x,out2.y)>=uSize){top=(floor(P.y/${RISE.toFixed(2)}-.02)+1.)*ST;foot=top-ST;}
   int side=N.x>N.z?1:0;
+  vec3 c;
+  if(cellAt(in2).b>.5&&min(in2.x,in2.y)>=0.&&max(in2.x,in2.y)<uSize)c=cragWall(p,side,top-y,y-foot);else{
   /* пласты: волнистые слои по 5–7 пикселей, каждый рассечён на глыбы */
   float wob=floor(aN(vec2(float(p.x)/19.,float(side)),31)*8.+aN(vec2(float(p.x)/5.,float(side)+9.),39)*2.6),yy=y+wob,S=yy/13.,L=floor(S)*2.,ly=yy-floor(S)*13.;if(ly>=7.){ly-=7.;L+=1.;}float hh=mod(L,2.)<.5?7.:6.;ivec2 lay=ivec2(int(L),side);
   float w=11.+floor(aH(lay,32)*12.),bx=(float(p.x)+.5+floor(ly*(aH(lay,30)-.5)*1.5))/w+aH(lay,33),fx=fract(bx)*w;ivec2 id=ivec2(int(floor(bx)),int(L)*2+side);
   float t=aH(id,34);
-  vec3 c=t<.3?mix(gClifD,gClif,.55):t<.75?gClif:mix(gClif,gClifL,.45);
+  c=t<.3?mix(gClifD,gClif,.55):t<.75?gClif:mix(gClif,gClifL,.45);
   float gap=aN(vec2(float(p.x)/7.,L*3.+float(side)),29);
   if(ly<1.)c=gap>.36?gClifD:c*.86;
   else if(fx<1.&&t<.45)c=ly>hh*.6&&t<.2?c:gClifD;
@@ -107,17 +118,36 @@ vec3 cliff(ivec2 p,vec3 P,vec3 N){
   float hang=1.+floor(aH(ivec2(p.x,side),37)*2.5+aH(ivec2(p.x>>2,side),38)*3.);
   if(dn>-2.&&dn<hang)c=dn>hang-1.?gDark:dn<1.2?gMid:gBase;
   else if(dn>=0.&&dn<hang+1.5)c*=.66;
+  }
   return c;
 }
 float vor(vec2 q){vec2 i=floor(q);float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=i+vec2(x,y);ivec2 k=ivec2(g);
   float d=length(g+vec2(aH(k,41),aH(k,42))-q);if(d<a){b=a;a=d;}else b=min(b,d);}return b-a;}
 /* оттенок клетки: насколько цвет вершины светлее своего вида */
-float toneOf(vec3 c,float kind){const vec3 w=vec3(.3,.6,.1);vec3 b=kind<.5?gBase:kind<1.5?gPave:kind<2.5?gDirt:kind<3.5?gClif:gDirt;float t=clamp(dot(c,w)/dot(b,w),.24,1.28);return t<1.?mix(t,1.,smoothstep(.45,.78,t)):1.+(t-1.)*.45;}
+float toneOf(vec3 c,float kind){float b=kind<.5?${lum('grass')}:kind<1.5?${lum('pave')}:kind<2.5?${lum('dirt')}:kind<3.5?${lum('cliff')}:kind<4.5?${lum('dirt')}:kind<5.5?${lum('water')}:kind<6.5?${lum('mud')}:${lum('ford')};
+  float t=clamp(dot(c,vec3(.3,.6,.1))/b,.24,1.28);return t<1.?mix(t,1.,smoothstep(.45,.78,t)):1.+(t-1.)*.45;}
 vec3 flatGround(vec3 P,float kind,float tint){
   ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,(P.x+P.z)*-10.)));
   vec2 q=aXZ(ivec2(p.x,-p.y-1));
-  vec3 c;float rag=(aN(q*3.7,51)-.5)*.3;
-  if(kind<.5)c=grass(p,q);
+  bool in1=min(q.x,q.y)>=0.&&max(q.x,q.y)<uSize,river=!in1&&kind>4.5;
+  vec4 me=in1?cellAt(q):vec4(99.,0.,0.,1.);
+  vec3 c;float rag=(aN(q*3.7,51)-.5)*.3,wet=0.;
+  /* вода, болото, брод: вид берётся из полей клеток, а не с вершин, поэтому берег ровно по пикселям */
+  bool low=in1?me.r<.5:river||P.y<.01;vec4 F=in1||low?fields(q):vec4(0.);
+  if(kind>4.5||me.g>4.5)kind=0.;
+  float W=-1.,B=-1.;
+  if(low&&F.x+F.y>.05){float s=shoreNoise(q);W=F.x-.5+s;B=F.y-.5+s;}
+  if(!in1){B=-1.;if(!river&&W>.27)W=-1.;} /* за краем карты: только русло и его кромка */
+  if(W>0.){
+    /* вода ниже земли на 3 пикселя, брод на 1: луч зрения уходит под берег, за дальней кромкой виден её борт */
+    bool fo=F.z+(aN(q*2.1,109)-.5)*.3>F.x*.5;int sink=fo?1:3;vec2 qw=q-.05*float(sink);
+    float w=fields(qw).x-.5+shoreNoise(qw);
+    if(w>0.){c=fo?ford(p,q,w):water(p+ivec2(0,sink),qw,w);wet=1.;}
+    else c=(w<-.05&&!fo?gDirt:gDirtD)*(aH(ivec2(p.x>>1,p.y),110)<.3?.7:.85);
+    if(in1)tint=1.;
+  }else if(B>0.){c=bog(p,q,B);wet=.5;if(in1)tint=1.;}
+  else if(me.b>.5&&me.g<1.5)c=cragTop(p,q,me.r>3.5);
+  else if(kind<.5)c=grass(p,q);
   else if(kind<1.5){float d=border(q,1.);c=d+rag<.12?grass(p,q):d+rag<.17?gDirtD:slabs(p,q,vec2(.5,.8),1.);}
   else if(kind<2.5){
     vec2 f=fract(q)-.5;float r=length(f),d=border(q,2.);
@@ -125,14 +155,21 @@ vec3 flatGround(vec3 P,float kind,float tint){
     /* площадка внутри каменной кромки: светлый мощёный круг */
     if(r<.33)c=mix(slabs(p,q+.13,vec2(.3,.36),0.),gSite,.45);else if(r<.38)c=gDirtD*.8;
   }else c=aN(q*2.3,53)>.74?grass(p,q):dirt(p,q);
+  if(wet==0.&&W<=0.){
+    /* мокрая кромка: сырой песок, потом потемневший дёрн */
+    float k=W+rag*.25;if(k>-.045)c=gDirtL*.92;else if(k>-.15)c=dirt(p,q)*.8;else if(k>-.21)c*=.84;
+    k=B+rag*.3;if(k>-.05&&aN(q*3.3,56)>.42)c=gMudD;else if(k>-.24)c=mix(c,gMud,aN(q*4.,54)>.45?.75:.35);
+    /* осыпь у подножия утёса */
+    if(me.b<.5&&F.w+rag>.3&&aH(p>>ivec2(1,0),55)<(F.w+rag-.3)*3.4)c=scree(p,q);
+  }
   c*=tint;
   /* подножие холма темнее */
-  float h=min(q.x,q.y)<0.||max(q.x,q.y)>=uSize?99.:cellAt(q).r,ao=0.;vec2 f=fract(q);
+  float h=me.r,ao=0.;vec2 f=fract(q);
   if(cellAt(q+vec2(-1.,0.)).r>h)ao=max(ao,1.-f.x/.42);if(cellAt(q+vec2(0.,-1.)).r>h)ao=max(ao,1.-f.y/.42);
   if(cellAt(q+vec2(1.,0.)).r>h)ao=max(ao,1.-(1.-f.x)/.42);if(cellAt(q+vec2(0.,1.)).r>h)ao=max(ao,1.-(1.-f.y)/.42);
   ao+=(aH(p>>1,52)-.5)*.3;c*=ao>.62?.68:ao>.22?.84:1.;
   /* следы боя */
-  vec3 m=texture2D(tMarks,q/uSize).rgb;
+  vec3 m=texture2D(tMarks,q/uSize).rgb;m.rb*=1.-wet; /* на воде остаётся только лёд */
   if(m.r+m.g+m.b>.04){
     float n=aN(q*2.6,61)*.55+aN(q*7.,62)*.3+aH(p,63)*.15;
     float k=m.b*1.15-n*.5;
@@ -148,7 +185,8 @@ vec3 flatGround(vec3 P,float kind,float tint){
 }
 vec3 ground(vec3 P,vec3 N,float kind,float tint){
   vec3 res=gBase;
-  if(kind>2.5&&kind<3.5||N.y<.5)res=cliff(ivec2(floor(vec2((P.x-P.z)*20.,P.y*${PPU_Y.toFixed(4)}))),P,N);
+  if(kind>4.5&&kind<5.5&&N.y<.5){ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,P.y*${PPU_Y.toFixed(4)})));res=falls(p,fract(P.y/${RISE.toFixed(2)}+.001)*${(RISE * PPU_Y).toFixed(2)})*tint;}
+  else if(kind>2.5&&kind<3.5||N.y<.5)res=cliff(ivec2(floor(vec2((P.x-P.z)*20.,P.y*${PPU_Y.toFixed(4)}))),P,N);
   else res=flatGround(P,kind,tint);
   return res;
 }

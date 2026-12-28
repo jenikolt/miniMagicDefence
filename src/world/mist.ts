@@ -40,8 +40,8 @@ export class Mist {
           float n=vn(vec2(e.x*.11+uT*.05,e.y*.3))*.62+vn(vec2(e.x*.3-uT*.08,e.y*.8+uT*.02))*.38,j=(h2(s)-.5)*.5,a;
           vec3 c;float d=max(db,df*1.35);
           if(vM>1.5){ /* у замка пусто, холмы и утёсы торчат из него сами: слой ниже первой ступени */
-            a=smoothstep(.34,.72,vn(vec2(e.x*.085+uT*.09,e.y*.27))*.7+vn(vec2(e.x*.27-uT*.05,e.y*.7))*.3)*.24*smoothstep(6.5,11.,length(g-uSize*.5))*(1.-smoothstep(1.,3.,d));
-            a=floor(a*16.+.5+j)/16.;if(a<.02)discard;gl_FragColor=vec4(.3,.34,.36,a);return;}
+            a=smoothstep(.5,.8,vn(vec2(e.x*.085+uT*.09,e.y*.27))*.7+vn(vec2(e.x*.27-uT*.05,e.y*.7))*.3)*.18*smoothstep(6.5,11.,length(g-uSize*.5))*(1.-smoothstep(1.,3.,d));
+            a=floor(a*16.+.5+j)/16.;if(a<.02)discard;gl_FragColor=vec4(.15,.19,.23,a);return;}
           if(vM<.5){a=smoothstep(.45,.85,n+min(df,6.)*.05)*smoothstep(.6,2.6,df)*.75;c=mix(uNear,uDeep,smoothstep(3.,12.,d)*.6);}
           else{
             a=max(smoothstep(4.5,14.,db+(n-.5)*6.),smoothstep(4.5,15.,df+(n-.5)*5.));
@@ -111,7 +111,7 @@ export class Mist {
         return geo;
       };
     // туман низин — только спереди: там земля ниже карты
-    const y = -1.05, F = n + 26, B = -20, mods = l.level.mission?.modifiers ?? [], f = 0.6,
+    const y = -1.05, F = n + 26, B = -20, mods = l.level.mission?.modifiers ?? [], f = 0.35,
       veil = mods.includes('fog') ? [-3, f, -3, -3, f, n + 3, n + 3, f, n + 3, -3, f, -3, n + 3, f, n + 3, n + 3, f, -3] : [];
     this.mesh.geometry.dispose();
     this.mesh.geometry = set(new THREE.BufferGeometry(), {

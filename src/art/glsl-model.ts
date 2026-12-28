@@ -41,7 +41,7 @@ vec3 modelTone(vec3 c,vec3 P,vec3 N,float look){
   }
   if(look<5.5){ /* камень: сколы и мох сверху */
     float t=aN(vec2(p)/vec2(8.,5.),87)*.65+aH(p>>1,88)*.35;c*=t<.32?.76:t>.68?1.18:1.;
-    return N.y>.55&&aN(vec2(p)/6.,89)>.56?mix(c,uG[1],.7):c;
+    return N.y>.55&&aN(vec2(p)/6.,89)>(P.y>1.2?.8:.56)?mix(c,uG[1],.7):c; /* на утёсах мха почти нет */
   }
   if(look<6.5){float s=dot(N,normalize(vec3(-.55,.75,.35)));return c*(s>.82?1.65:s>.45?1.08:.82)*(aH(p>>1,90)<.1?.8:1.);}
   if(look>7.5&&look<8.5){float s=sin(float(p.x)*.9+P.y*2.);return c*(s>.45?1.2:s<-.5?.76:1.);}
