@@ -1,0 +1,166 @@
+// Договор между модулями. Правила — src/sim/schema.ts, числа изометрии — src/core/layout.ts.
+import type * as THREE from 'three';
+import type { Cell, Level, Sim, SimEvent, TowerKind } from '../sim/schema';
+import type { Emitter } from './events';
+
+/** level 0–1 — телефон, 2 — компьютер. */
+export interface Quality {
+  mobile: boolean;
+  level: 0 | 1 | 2;
+  shadow: number;
+  /** Предел живых частиц. */
+  particles: number;
+}
+
+/** Материалы моделей и земли. Имя материала Blender = MatName. Цвет — src/art/palette.json. */
+export type MatName =
+  | 'stone' // кладка замка и башен
+  | 'stoneDark'
+  | 'stoneLight'
+  | 'roof' // синяя черепица
+  | 'wood'
+  | 'woodDark'
+  | 'iron'
+  | 'gold'
+  | 'cloth' // знамёна
+  | 'leaf'
+  | 'leafDark'
+  | 'bark'
+  | 'rock'
+  | 'moss'
+  | 'window' // тёплый свет окна, светится
+  | 'mana' // кристаллы маны, светится бирюзой
+  | 'spark' // светится сиреневым
+  | 'flame' // светится оранжевым
+  | 'frost' // светится голубым
+  | 'grey'; // заглушка
+export interface Mats {
+  /** Один общий материал на имя. */
+  get(n: MatName): THREE.Material;
+  /** Свой экземпляр с управляемым свечением: материал с uniform glow (0 — погас, 1 — обычно, 2 — перегружен). */
+  glowing(n: MatName): { material: THREE.Material; glow: { value: number } };
+}
+export interface Assets {
+  has(n: string): boolean;
+  /** Копия модели (группа); нет в наборах — серый кубик и предупреждение. */
+  model(n: string): THREE.Group;
+  texture(n: string): THREE.Texture | null;
+  url(path: string): string;
+}
+
+export interface Events {
+  /** Игрок что-то выбрал или отменил — для звука интерфейса. */
+  ui: 'tap' | 'open' | 'close' | 'deny' | 'pick';
+  /** Партия началась (новая или продолженная), пауза, скорость, конец. */
+  start: { resumed: boolean };
+  pause: boolean;
+  over: null;
+}
+
+/** Сцена, камера, перевод координат. Мир рисуется в низком разрешении и увеличивается в целое число раз. */
+export interface Stage {
+  scene: THREE.Scene;
+  camera: THREE.OrthographicCamera;
+  renderer: THREE.WebGLRenderer;
+  /** Настоящих пикселей в игровом. */
+  readonly pixel: number;
+  /** Размер картинки в игровых пикселях. */
+  readonly gw: number;
+  readonly gh: number;
+  /** Мир → точка экрана в CSS-пикселях. */
+  project(x: number, y: number, z: number): { x: number; y: number };
+  /** Точка экрана → место на земле с учётом высоты холмов; null — мимо карты. */
+  pick(px: number, py: number): { x: number; z: number; cell: Cell } | null;
+  /** Видно ли место (с запасом pad клеток): невидимое не обновляем. */
+  sees(x: number, z: number, pad?: number): boolean;
+  /** Тряска 0..1; учитывает настройку «меньше вспышек и тряски». */
+  shake(k: number): void;
+}
+
+/** Вспышки: запас постоянных точечных источников, занимают их по очереди. Свет получают земля, модели и спрайты. */
+export interface Flashes {
+  /** Вспышка гаснет сама за life секунд. power 1 — выстрел, 3 — взрыв. */
+  pop(x: number, y: number, z: number, color: THREE.ColorRepresentation, power: number, life: number): void;
+}
+/** Следы боя на земле: текстура поверх карты, живёт до конца партии. */
+export interface Marks {
+  /** kind: гарь, иней, трещины; r — радиус в клетках, k — сила 0..1. */
+  add(kind: 'scorch' | 'frost' | 'crack', x: number, z: number, r: number, k: number): void;
+}
+
+/** Часть игры. Любая функция может отсутствовать. */
+export interface Part {
+  /** Новая карта или продолжение: пересобрать всё по ctx.sim. */
+  level?(level: Level): void;
+  /** События правил в порядке возникновения; ctx.sim.state уже после них. stepped — прошёл шаг времени (false — команда на паузе). */
+  on?(events: readonly SimEvent[], stepped: boolean): void;
+  /** Кадр: dt и время сцены идут и на паузе; game — сколько прошло игрового времени (0 на паузе). */
+  update?(dt: number, time: number, game: number): void;
+}
+export interface Art extends Part {
+  mats: Mats;
+  flashes: Flashes;
+  marks: Marks;
+  /** Материал земли: рисунок травы, камня и обрывов, следы боя. Геометрия мира несёт атрибуты normal, color (оттенок клетки) и kind:
+   * 0 трава, 1 мостовая, 2 место для башни, 3 обрыв, 4 тропа. */
+  ground: THREE.Material;
+}
+/** Существа и строения: где что стоит на экране сейчас. */
+export interface Entities extends Part {
+  /** Откуда бьёт башня (верх, с учётом холма); null — такой нет. */
+  muzzle(tower: number): THREE.Vector3 | null;
+  crystal(id: number): THREE.Vector3 | null;
+  /** Место врага, сглаженное между шагами; помнит погибших до следующей волны. h — высота фигуры. */
+  enemy(id: number): { x: number; y: number; z: number; h: number } | null;
+}
+export interface Fx extends Part {
+  /** Призрак луча до постройки или перенаправления; null — убрать. */
+  ghostBeam(from: THREE.Vector3 | null, to?: THREE.Vector3): void;
+}
+export interface Audio extends Part {
+  unlock(): void;
+  volume: { sound: number; music: number };
+}
+export interface UI {
+  /** 0..1 — ход загрузки. */
+  loading(k: number): void;
+  ready(): void;
+  update(dt: number): void;
+}
+export interface Settings {
+  /** Меньше вспышек и тряски. */
+  calm: boolean;
+  sound: number;
+  music: number;
+}
+export interface Ctx {
+  stage: Stage;
+  quality: Quality;
+  assets: Assets;
+  events: Emitter<Events>;
+  /** Текущая партия; на заставке — показательная. */
+  sim: Sim;
+  /** Ход времени: паузу и скорость меняет только игра. */
+  run: { paused: boolean; speed: 1 | 2 };
+  /** 0..1 — доля между двумя последними шагами правил. */
+  alpha: number;
+  art: Art;
+  /** Короткие пути к art. */
+  mats: Mats;
+  flashes: Flashes;
+  marks: Marks;
+  world: Part;
+  entities: Entities;
+  fx: Fx;
+  audio: Audio;
+  ui: UI;
+  settings: Settings;
+  /** Постройки изменились: обновить карту теней. */
+  shadowsDirty(): void;
+  /** Начать на этой партии: пересобрать карту и всё на ней. */
+  use(sim: Sim): void;
+  /** Раздать события команд, пока время стоит. */
+  flush(): void;
+  qa: boolean;
+}
+export type { Cell, Level, Sim, SimEvent, TowerKind };

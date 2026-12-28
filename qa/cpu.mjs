@@ -1,0 +1,55 @@
+// Нагрузка: 250 врагов, 8 башен. CPU на кадр (правила, модули, отрисовка), вызовы, треугольники, программы. node qa/cpu.mjs [--slow=4]
+import { chromium } from 'playwright-core';
+import { bundle } from '../tools/bundle.mjs';
+import { attach, slot } from '../tools/page.mjs';
+const slow = +(process.argv.find(a => a.startsWith('--slow='))?.slice(7) ?? 4),
+  { js, css } = await bundle({ minify: true }),
+  free = await slot();
+let b, bad = 0;
+try {
+  b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+  for (const [name, o, limit] of [
+    ['компьютер', { viewport: { width: 1920, height: 1080 } }, { calls: 200, cpu: 6 }],
+    ['телефон', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }, { calls: 120, cpu: 16 }],
+  ]) {
+    const p = await (await b.newContext(o)).newPage();
+    p.on('pageerror', e => (bad++, console.log('ОШИБКА', e.message)));
+    await attach(p, { js, css });
+    await p.goto('http://qa.local/?qa');
+    await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
+    if (o.isMobile) await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: slow });
+    const r = await p.evaluate(async () => {
+      const P = __mmd, c = P.ctx, s = c.sim, m = s.level.castle;
+      s.state.points += 9000;
+      const q = s.level.hills.flatMap(h => h.slots).sort((a, z) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(z.x - m.x, z.z - m.z)).slice(0, 8);
+      q.forEach((cell, i) => s.act({ do: 'build', kind: ['spark', 'flame', 'frost'][i % 3], cell }));
+      P.crowd(s, 330);
+      s.state.enemies.length = Math.min(250, s.state.enemies.length);
+      for (const e of s.state.enemies) e.hp = e.maxHp = 1e7;
+      s.state.castle.hp = s.state.castle.maxHp = 1e9;
+      c.use(s);
+      c.run.paused = false;
+      P.step(1 / 30, 30);
+      Object.assign(P.perf, { sim: 0, parts: 0, draw: 0, frames: 0 });
+      let info;
+      const T = [];
+      for (let i = 0; i < 150; i++) {
+        const t = performance.now();
+        info = P.step(1 / 30, 1, false);
+        T.push(performance.now() - t);
+        if (i % 10 === 0) await new Promise(r => setTimeout(r));
+      }
+      T.sort((a, z) => a - z);
+      const f = k => +(P.perf[k] / P.perf.frames).toFixed(2);
+      return { врагов: s.state.enemies.length, sim: f('sim'), parts: f('parts'), draw: f('draw'), p95: +T[142].toFixed(1), ...info };
+    });
+    const cpu = r.sim + r.parts + r.draw, ok = cpu <= limit.cpu && r.calls <= limit.calls;
+    if (!ok) bad++;
+    console.log(ok ? '✓' : '✗', name + (o.isMobile ? ` (процессор замедлен ×${slow})` : ''), `CPU ${cpu.toFixed(1)} из ${limit.cpu} мс, вызовов ${r.calls} из ${limit.calls}`, JSON.stringify(r));
+    await p.context().close();
+  }
+} finally {
+  await b?.close();
+  free();
+}
+process.exitCode = bad ? 1 : 0;

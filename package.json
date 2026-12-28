@@ -1,0 +1,28 @@
+{
+  "name": "mini-magic-defence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Магическая оборона: изометрическая стратегия, где замок делит ману между башнями. three.js, PWA",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node tools/build.mjs",
+    "serve": "node tools/serve.mjs",
+    "shot": "node tools/shot.mjs",
+    "test": "node --test qa/*.test.mjs",
+    "qa": "node qa/play.mjs",
+    "cpu": "node qa/cpu.mjs",
+    "deploy": "node tools/deploy.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/pixelify-sans": "^6.0.0",
+    "@fontsource/sofia-sans-semi-condensed": "^6.0.0",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
+  }
+}
