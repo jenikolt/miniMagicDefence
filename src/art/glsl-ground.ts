@@ -74,7 +74,7 @@ vec3 slabs(ivec2 p,vec2 q,vec2 w,float worn){
   if(f.x<.05||f.y<.05)return e>.62?mix(gDark,gBase,.5):gPaveD;       /* шов, местами мох */
   if((f.x<.1||f.y<.1)&&e<.7)return mix(c,gPaveL,.55);                 /* освещённая кромка */
   if(t>.9&&abs(f.x-f.y*.6-.1+(aN(q*9.,25)-.5)*.12)<.035)return gPaveD; /* трещина */
-  if(t<worn*.12&&aN(q*2.7,26)>.35)return dirt(p,q);
+  if(t<worn*.05&&aN(q*2.7,26)>.35)return dirt(p,q);
   return c;
 }
 /* расстояние до ближайшей соседней клетки другого вида; рваная кромка */

@@ -17,7 +17,7 @@ export function createEntities(ctx: Ctx): Entities {
       for (const e of events)
         if (e.e === 'death') foes.die(e.enemy);
         else if (e.e === 'strike') foes.strike(e.enemy);
-        else if (e.e === 'hurt') foes.hurt(e.enemy);
+        else if (e.e === 'hurt') e.by !== 'flame' && foes.hurt(e.enemy);
         else if (e.e === 'built' || e.e === 'gone' || e.e === 'upgraded' || e.e === 'crystal') built = true;
       if (built) builds.sync();
     },
