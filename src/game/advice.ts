@@ -6,7 +6,7 @@ import { FROM, TOWERS } from './content';
 export interface Advice {
   goal: string;
   hint: string;
-  point: 'slot' | 'tower' | 'source' | 'gem' | 'upgrade' | 'wave' | null;
+  point: 'slot' | 'tower' | 'source' | 'gem' | 'upgrade' | 'wave' | 'relay' | null;
   kind?: TowerKind;
   tower?: number;
   /** Готовое место: у осаждённой стены подходит не любое. */
@@ -27,11 +27,19 @@ export function advise(ctx: Ctx): Advice | null {
     if (c?.do === 'aim' && c.tower !== null) return { goal, hint: `До них достаёт ${name(c.tower)}: дайте ей луч`, point: 'tower', tower: c.tower };
     return { goal, hint: 'Все лучи заняты, а на башню не хватает очков', point: null };
   }
+  if (h.why === 'dark')
+    return {
+      goal: h.broken ? 'Призму сломали: луч до башни не доходит' : 'Башня в тени утёса: луч не доходит',
+      hint: c ? 'Поставьте призму на отмеченную клетку' : 'Копите на призму или продайте башню',
+      point: c ? 'relay' : null,
+      cell: c?.do === 'relay' ? c.cell : undefined,
+    };
   if (!c) return { goal: 'Маны не хватает всем', hint: 'После волны усильте источник или купите кристалл', point: null };
+  if (c.do === 'relay') return { goal: 'За утёсом хорошие холмы: их осветит призма', hint: 'Поставьте её на отмеченную клетку', point: 'relay', cell: c.cell };
   if (c.do === 'build')
     return h.why === 'free'
-      ? { goal: 'Кристалл свободен: поставьте ещё башню', hint: '', point: 'slot', kind: c.kind }
-      : { goal: 'Одна сторона прикрыта слабо: нужна ещё башня', hint: 'Лучей на всех не хватит, их можно перебрасывать', point: 'slot', kind: c.kind };
+      ? { goal: 'Кристалл свободен: поставьте ещё башню', hint: '', point: 'slot', kind: c.kind, cell: c.cell }
+      : { goal: 'Одна сторона прикрыта слабо: нужна ещё башня', hint: 'Лучей на всех не хватит, их можно перебрасывать', point: 'slot', kind: c.kind, cell: c.cell };
   if (c.do === 'repair') return { goal: `Почините башню ${name(c.tower)}`, hint: 'Она в поле, и враги до неё достают', point: 'upgrade', tower: c.tower };
   if (c.do === 'upgrade') return { goal: 'Очков хватает на улучшение', hint: `Коснитесь башни ${name(c.tower)}`, point: 'upgrade', tower: c.tower };
   if (c.do === 'source') return { goal: 'Лучи просят больше, чем даёт источник', hint: 'Коснитесь замка и усильте источник', point: 'source' };

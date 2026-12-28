@@ -18,6 +18,8 @@ import {
 } from './schema';
 export { makeLevel } from './level';
 export { liftLevel, liftState } from './migrate';
+export { Sight } from './sight';
+export { roads, walk } from './roads';
 
 const no = (why: string): Result => ({ ok: false, why });
 const YES: Result = { ok: true };
@@ -98,7 +100,8 @@ export function createSim(level: Level, saved?: State): Sim {
     hungriest = () => {
       let best: Tower | null = null;
       for (const t of s.towers)
-        if (!lit(t.id) && b.sight.route(t.cell) && (!best || +t.hungry - t.mana / t.maxMana > +best.hungry - best.mana / best.maxMana)) best = t;
+        if (!lit(t.id) && b.sight.route(t.cell) && (!best || +t.hungry - t.mana / t.maxMana > +best.hungry - best.mana / best.maxMana))
+          best = t;
       return best;
     },
     wave = (out: SimEvent[]) => {
@@ -108,7 +111,7 @@ export function createSim(level: Level, saved?: State): Sim {
       s.calm = null;
       s.points += early;
       s.score += early;
-      s.queue = schedule(s, s.next);
+      s.queue = schedule(s, s.next, level);
       s.stats.reports.push({ n: s.wave, kills: 0, points: early, castleLost: 0, towersLost: 0, early, seconds: 0 });
       out.push({ e: 'wave', n: s.wave });
     };
@@ -224,7 +227,15 @@ export function createSim(level: Level, saved?: State): Sim {
         const id = s.nextId++,
           cell = { x: k.cell.x, z: k.cell.z };
         s.points -= cost;
-        s.relays.push({ id, cell, hill: level.layers.build[cell.z * level.size + cell.x] === 2, hp: N.RELAY.hp, maxHp: N.RELAY.hp, spent: cost, feeds: [] });
+        s.relays.push({
+          id,
+          cell,
+          hill: level.layers.build[cell.z * level.size + cell.x] === 2,
+          hp: N.RELAY.hp,
+          maxHp: N.RELAY.hp,
+          spent: cost,
+          feeds: [],
+        });
         s.stats.relays++;
         pend.push({ e: 'built', tower: id, kind: 'relay' });
         b.rebuild();
@@ -339,7 +350,7 @@ export function createSim(level: Level, saved?: State): Sim {
       pend = [];
       return p;
     },
-    info: (kind, lv = 1, h = 0) => N.info(kind, lv, h, s.towers.length),
+    info: (kind, lv = 1, h = 0) => N.info(level, kind, lv, h, s.towers.length),
     sourceRate: lv => N.sourceRate(lv) * level.mission.source,
     route: cell => b.sight.route(cell),
     shadow: () => b.sight.shadow(),

@@ -2,7 +2,19 @@
 import * as N from './numbers';
 import { Field } from './field';
 import { Sight } from './sight';
-import { CASTLE, STEP, type Enemy, type Fire, type Level, type Relay, type SimEvent, type State, type Tower, type TowerKind } from './schema';
+import { wade } from './roads';
+import {
+  CASTLE,
+  STEP,
+  type Enemy,
+  type Fire,
+  type Level,
+  type Relay,
+  type SimEvent,
+  type State,
+  type Tower,
+  type TowerKind,
+} from './schema';
 
 const WALL = CASTLE / 2;
 /** Сколько врагов сразу бьют одну башню: остальные проходят мимо. */
@@ -18,12 +30,17 @@ export class Battle {
   /** Всё, что можно сломать: башни и ретрансляторы. */
   private posts = new Map<number, Tower | Relay>();
   private feed: number[] = [];
+  private effs: number[] = [];
+  /** Раздача призмы: места башен в State.towers, ближние первыми. */
+  private hand = new Map<number, number[]>();
+  private readonly air: N.Climate;
   constructor(
     readonly level: Level,
     readonly s: State,
   ) {
     this.field = new Field(level);
     this.sight = new Sight(level);
+    this.air = N.climate(level);
     this.head = new Int16Array(level.size * level.size);
     this.rebuild();
   }
@@ -37,7 +54,14 @@ export class Battle {
       this.byId.set(t.id, t);
       this.posts.set(t.id, t);
     }
-    for (const r of relays) this.posts.set(r.id, r);
+    this.hand.clear();
+    for (const r of relays) {
+      this.posts.set(r.id, r);
+      this.hand.set(
+        r.id,
+        this.sight.feeds(r.cell, towers).map(id => towers.findIndex(t => t.id === id)),
+      );
+    }
   }
   tower(id: number) {
     return this.byId.get(id);
@@ -46,12 +70,12 @@ export class Battle {
     return this.level.layers.height[t.cell.z * this.level.size + t.cell.x];
   }
   range(t: Tower) {
-    return N.reach(t.kind, t.level, this.heightAt(t));
+    return N.reach(t.kind, t.level, this.air.high ? this.heightAt(t) : 0);
   }
 
   // ——— мана
   mana() {
-    const { s, feed } = this,
+    const { s, feed, effs } = this,
       { towers, crystals, store } = s;
     // доля маны, дошедшая через ретрансляторы
     const keep = (hops: number) => Math.pow(1 - N.RELAY.loss, hops),
@@ -65,17 +89,17 @@ export class Battle {
       for (const c of crystals)
         if (c.tower === r.id && c.turning <= 0) {
           eff = keep(c.via.length + 1);
-          power += N.BEAM * STEP * eff;
+          power += N.BEAM * N.RELAY.draw * STEP * eff;
           rays++;
         }
-      const ids = rays ? this.sight.feeds(r.cell, towers) : [],
-        idx = ids.map(id => towers.findIndex(t => t.id === id)),
+      const idx = rays ? this.hand.get(r.id)! : [],
         room = idx.map(i => Math.min(power, Math.max(0, towers[i].maxMana - towers[i].mana - extra[i]))),
         all = room.reduce((a, b) => a + b, 0),
         k = all > power ? power / all : 1,
         flow = (s.source.rate * STEP + store.mana > 0 ? 1 : 0) * k;
-      r.feeds = ids.map((tower, j) => {
-        const was = r.feeds.find(f => f.tower === tower)?.flow ?? 0;
+      r.feeds = idx.map((i, j) => {
+        const tower = towers[i].id,
+          was = r.feeds.find(f => f.tower === tower)?.flow ?? 0;
         return { tower, flow: was + ((room[j] * flow) / STEP - was) * 0.2 };
       });
       idx.forEach((i, j) => (extra[i] += room[j] * k));
@@ -85,8 +109,7 @@ export class Battle {
     }
     const passed = want;
     // 1. сколько каждая башня готова принять
-    feed.length = 0;
-    const effs: number[] = [];
+    feed.length = effs.length = 0;
     for (const t of towers) {
       let beams = 0,
         eff = 1;
@@ -195,7 +218,13 @@ export class Battle {
       for (let n = N.chain(t.level); n > 0 && cur; n--) {
         hits.push(cur.id);
         const f = N.FOE[cur.kind].spark;
-        this.hurt(cur, dmg * k * (f + (1 - f) * 0.6 * t.boost), t, 'spark', ev);
+        this.hurt(
+          cur,
+          dmg * k * this.air.spark * (this.wet(cur.x, cur.z) ? N.WET.spark : 1) * (f + (1 - f) * 0.6 * t.boost),
+          t,
+          'spark',
+          ev,
+        );
         k *= N.CHAIN_FADE;
         let best: Enemy | null = null,
           low = N.CHAIN_JUMP * N.CHAIN_JUMP;
@@ -221,7 +250,15 @@ export class Battle {
         }
       }
       shot.r = N.FIRE.r + N.FIRE.rStep * lv;
-      s.fires.push({ id: s.nextId++, x: at.x, z: at.z, r: shot.r, left: N.FIRE.left, dps: dmg, tower: t.id });
+      s.fires.push({
+        id: s.nextId++,
+        x: at.x,
+        z: at.z,
+        r: shot.r,
+        left: N.FIRE.left * this.air.fire * (this.wet(at.x, at.z) ? N.WET.fire : 1),
+        dps: dmg,
+        tower: t.id,
+      });
       for (const e of s.enemies) if (e.hp > 0 && (e.x - at.x) ** 2 + (e.z - at.z) ** 2 < shot.r * shot.r) hits.push(e.id);
     } else {
       shot.r = N.FROST.r + N.FROST.rStep * lv + 0.4 * t.boost;
@@ -229,7 +266,7 @@ export class Battle {
       for (const e of s.enemies) {
         if (e.hp <= 0 || (e.x - at.x) ** 2 + (e.z - at.z) ** 2 > shot.r * shot.r) continue;
         hits.push(e.id);
-        e.chill = Math.max(e.chill, chill);
+        e.chill = Math.max(e.chill, chill * (this.wet(e.x, e.z) ? N.WET.chill : 1));
         this.hurt(e, dmg, t, 'frost', ev);
       }
     }
@@ -281,8 +318,10 @@ export class Battle {
   // ——— враги
   /** Болото и брод замедляют. */
   private wade(e: Enemy) {
-    const g = this.level.layers.ground[this.field.cell(e.x, e.z)];
-    return g === 3 ? N.WADE.swamp : g === 4 ? N.WADE.ford : 1;
+    return wade(this.level.layers.ground[this.field.cell(e.x, e.z)]);
+  }
+  private wet(x: number, z: number) {
+    return this.level.layers.ground[this.field.cell(x, z)] > 2;
   }
   speed(e: Enemy) {
     return N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * this.wade(e) * (0.94 + 0.12 * N.own(e.id * 7));
@@ -352,7 +391,7 @@ export class Battle {
       else if (e.prey === 'castle') e.prey = null;
       if (e.prey === null && c >= 0) {
         const way = field.next[c] >= 0 ? field.tower[field.next[c]] : 0,
-          side = e.kind === 'pack' ? 0 : field.near[c],
+          side = e.kind === 'pack' || !this.air.alert ? 0 : field.near[c],
           id = way || (side && (mob.get(side) ?? 0) < MOB ? side : 0);
         if (id) {
           e.prey = id;

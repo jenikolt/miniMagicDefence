@@ -1,9 +1,10 @@
 // Волны: бюджет, направления, порядок подхода.
 import { FOE, roll } from './numbers';
+import { roads } from './roads';
 import type { EnemyKind, Level, State, WavePlan } from './schema';
 /** Сначала волны растут быстро (игрок застраивается), потом ровно на 15 %. */
 export const GROWTH = 1.15;
-const RUSH = 0.26;
+const RUSH = 0.285;
 export function budget(n: number) {
   let b = 6.8;
   for (let i = 1; i < n; i++) b *= GROWTH + RUSH * Math.pow(0.87, i - 1);
@@ -18,7 +19,12 @@ export function planWave(s: State, level: Level): WavePlan {
     gates = level.gates.length,
     last = s.next?.groups ?? [],
     report = s.stats.reports.at(-1),
-    B = budget(n),
+    B = budget(n) * level.mission.waves,
+    want = level.mission.enemyWeights,
+    // новые враги приходят по одному; в железный поход латники раньше
+    iron = want.armor > 1.5 ? 3 : 5,
+    // перекос состава набирает силу к десятой волне: сначала игрок должен успеть найти ответ
+    lean = (k: EnemyKind) => 1 + (want[k] - 1) * Math.min(1, Math.max(0.25, (n - 2) / 8)),
     pick = (ban: number[]) => {
       // туда, где вчера прорвались, идут охотнее; одно и то же направление дважды подряд не главное
       const w = level.gates.map((g, i) =>
@@ -43,18 +49,23 @@ export function planWave(s: State, level: Level): WavePlan {
     add('infantry', 0.5, pick([main]));
   } else if (n === 3) {
     add('infantry', 0.55, main);
-    add('pack', 0.45, pick([main]));
-  } else if (n === 5) {
+    // первые латники — один-два: дошли до голой стены, но замок устоял
+    if (iron === 3) add('armor', 0.25, pick([main]));
+    else add('pack', want.pack > 1.5 ? 0.6 : 0.45, pick([main]));
+  } else if (n === 4 && iron === 3) {
+    add('infantry', 0.5, main);
+    add('pack', 0.4, pick([main]));
+  } else if (n === 5 && iron === 5) {
     add('infantry', 0.6, main);
-    add('armor', 0.32, pick([main]));
+    add('armor', 0.27, pick([main]));
   } else {
     const parts = Math.min(5, 2 + (n > 5 ? 1 : 0) + (n > 11 ? 1 : 0) + (n > 17 ? 1 : 0) - (roll(s) < 0.25 ? 1 : 0)),
       // у волны есть лицо: орда, свора или железо
       face = roll(s),
       kinds: [EnemyKind, number][] = [
-        ['infantry', face < 0.4 ? 0.6 : 0.3],
-        ['pack', face >= 0.4 && face < 0.7 ? 0.6 : 0.28],
-        ['armor', n < 5 ? 0 : face >= 0.7 ? 0.6 : 0.28],
+        ['infantry', lean('infantry') * (face < 0.4 ? 0.6 : 0.3)],
+        ['pack', lean('pack') * (face >= 0.4 && face < 0.7 ? 0.6 : 0.28)],
+        ['armor', n < iron ? 0 : lean('armor') * (face >= 0.7 ? 0.6 : 0.28)],
       ],
       total = kinds.reduce((a, k) => a + k[1], 0),
       share = Array.from({ length: parts }, () => 0.7 + roll(s) * 0.6),
@@ -69,6 +80,9 @@ export function planWave(s: State, level: Level): WavePlan {
           kind = k;
           break;
         }
+      // до зрелой обороны латники не идут со всех сторон разом: иначе партию решает жребий
+      if (kind === 'armor' && groups.filter(g => g.kind === 'armor').length >= 1 + +(want.armor > 1.5) + (n > 12 ? 2 : 0))
+        kind = 'infantry';
       if (kind === was && parts === 2) kind = kind === 'pack' ? 'infantry' : 'pack';
       const gate = i ? pick([prev]) : main;
       add(kind, share[i] / all, gate);
@@ -81,8 +95,8 @@ export function planWave(s: State, level: Level): WavePlan {
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
 /** Расписание выхода: быстрых выпускают позже, чтобы отряды подошли по порядку. */
-export function schedule(s: State, plan: WavePlan): State['queue'] {
-  const way = 22,
+export function schedule(s: State, plan: WavePlan, level: Level): State['queue'] {
+  const ways = roads(level),
     out: State['queue'] = [];
   let arrive = 0,
     first = Infinity;
@@ -90,7 +104,7 @@ export function schedule(s: State, plan: WavePlan): State['queue'] {
     const f = FOE[g.kind];
     // каждый третий раз отряды сходятся клещами, почти разом
     if (i) arrive += plan.n > 4 && roll(s) < 0.3 ? 2 : 9 + roll(s) * 4;
-    const start = arrive - way / f.speed,
+    const start = arrive - ways[g.gate].time / f.speed,
       gap = Math.min(g.kind === 'pack' ? 0.3 : g.kind === 'armor' ? 1.3 : 0.65, 9 / g.count);
     first = Math.min(first, start);
     for (let k = 0; k < g.count; k++) out.push({ at: start + k * gap, kind: g.kind, gate: g.gate, power: g.power });

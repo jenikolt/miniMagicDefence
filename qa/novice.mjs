@@ -21,7 +21,7 @@ try {
   await p.goto('http://qa.local/?qa');
   await p.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
   // карта известна заранее, чтобы проверка повторялась
-  await p.evaluate(([s, t]) => { Math.random = () => s / 1e6; if (t) localStorage.setItem('mmd:taught', '1'); }, [+(a.seed ?? 11), !!a.taught]);
+  await p.evaluate(([s, t]) => { Math.random = () => (s - 0.5) / 1e6; if (t) localStorage.setItem('mmd:taught', '1'); }, [+(a.seed ?? 11), !!a.taught]);
   const t0 = Date.now(), used = {};
   let last = '', same = 0, wave = 0, idle = 0;
   for (let i = 0; i < 4000 && Date.now() - t0 < 80e3; i++) {
@@ -44,7 +44,7 @@ try {
     });
     if (r.end) { log.push('ИТОГ ' + r.end.replace(/\n+/g, ' | ')); await p.screenshot({ path: `qa/shots/${tag}-end.png` }); wave = await p.evaluate(() => __mmd.ctx.sim.state.wave); break; }
     if (r.wave !== wave) { wave = r.wave; if (wave === 1 || wave % 4 === 0) { await p.evaluate(() => { for (let k = 0; k < 240; k++) __mmd.tick(1 / 30); __mmd.step(); }); await p.screenshot({ path: `qa/shots/${tag}-w${wave}.png` }); } }
-    const n = r.all?.[0];
+    const n = r.all?.find(e => !e.covered) ?? r.all?.[0]; // под окном мерцает и заставка
     if (!n) {
       if (++idle < 150) continue; // пять минут игры без подсказок
       bad++;

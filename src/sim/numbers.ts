@@ -1,6 +1,6 @@
 // Все числа баланса и формулы цен. Проверяются ботами: node qa/bots.mjs, выводы — docs/GAME.md.
 import { TOWERS } from '../game/content';
-import type { EnemyKind, State, Tower, TowerInfo, TowerKind } from './schema';
+import type { EnemyKind, Level, State, Tower, TowerInfo, TowerKind } from './schema';
 
 /** Мана в секунду через один кристалл. */
 export const BEAM = 4;
@@ -51,13 +51,16 @@ export const FROST = { r: 1.5, rStep: 0.3, chill: 1.9, chillStep: 0.45, slow: 0.
 /** Два луча: чаще, сильнее, но мана тратится быстрее, чем растёт урон. */
 export const BOOST = { rate: 0.35, damage: 0.5, shot: 0.9, need: 1.2 };
 
+/** Высота, которая идёт в счёт дальности: в тумане холм не помогает. */
+export const lift = (l: Level, height: number) => (l.mission.modifiers.includes('fog') ? 0 : height);
 export const reach = (kind: TowerKind, level: number, height: number) =>
   KIND[kind].range + height * RANGE_STEP + (Math.min(level, 3) - 1) * RANGE_LEVEL;
 export const shotCost = (t: Tower) => KIND[t.kind].shot * drainK(t.level) * (1 + BOOST.shot * t.boost);
 export const drain = (kind: TowerKind, level: number) => KIND[kind].shot * drainK(level) * KIND[kind].rate;
 export const maxMana = (kind: TowerKind, level: number) => Math.round(drain(kind, level) * 4 + KIND[kind].shot * 0.5);
-/** Ретранслятор: reach — докуда светит, split — на сколько башен делит, loss — доля маны, теряемая на каждом. */
-export const RELAY = { cost: 45, grow: 1.35, reach: 8, split: 3, loss: 0.15, hp: 14 };
+/** Ретранслятор: reach — докуда светит, split — на сколько башен делит, loss — доля маны, теряемая на каждом,
+ * draw — во сколько раз больше обычного берёт у источника луч, наведённый на саму призму: кристаллы бережёт, источник нет. */
+export const RELAY = { cost: 30, grow: 1.4, reach: 8, split: 3, loss: 0.15, draw: 2, hp: 14 };
 export const maxHp = (level: number) => 30 + 14 * (level - 1);
 
 // ——— цены
@@ -93,6 +96,26 @@ export const FOE: Record<EnemyKind, Foe> = {
 
 /** Во сколько раз медленнее идут по болоту и броду. */
 export const WADE = { swamp: 0.55, ford: 0.75 };
+/** Мокрые (в болоте и на броде): Искра бьёт сильнее, земля под Пламенем горит вдвое меньше, холод держится дольше. */
+export const WET = { spark: 1.5, fire: 0.5, chill: 1.4 };
+
+// ——— условия карты: что меняется в бою. Источник, очки и состав врагов — в Mission (level-plan.ts)
+export const STORM = { spark: 1.5, fire: 0.6 };
+export const DROUGHT = { source: 0.8, points: 120 };
+export interface Climate {
+  spark: number;
+  fire: number;
+  /** Прибавляет ли высота холма дальности. */
+  high: boolean;
+  /** Замечают ли враги башни в поле, проходя мимо. */
+  alert: boolean;
+}
+export function climate(l: Level): Climate {
+  const m = l.mission.modifiers,
+    storm = m.includes('storm'),
+    fog = m.includes('fog');
+  return { spark: storm ? STORM.spark : 1, fire: storm ? STORM.fire : 1, high: !fog, alert: !fog };
+}
 
 /** Стены огрызаются: каждый, кто их бьёт, получает разряд — столько урона в секунду. Один заблудший отряд замок не решит. */
 export const WALL_BITE = 4.5;
@@ -100,13 +123,17 @@ export const WALL_BITE = 4.5;
 export const wavePoints = (n: number) => 25 + 6 * n;
 export const earlyPoints = (n: number, calm: number) => Math.round(calm * (1 + n * 0.15));
 
-export function info(kind: TowerKind, level = 1, height = 0, standing = 0): TowerInfo {
+export function info(l: Level, kind: TowerKind, level = 1, height = 0, standing = 0): TowerInfo {
   const k = KIND[kind],
-    d = k.damage * (kind === 'frost' ? frostK(level) : damageK(level)) * (kind === 'flame' ? FIRE.left : 1);
+    c = climate(l),
+    d =
+      k.damage *
+      (kind === 'frost' ? frostK(level) : damageK(level)) *
+      (kind === 'flame' ? FIRE.left * c.fire : kind === 'spark' ? c.spark : 1);
   return {
     ...TOWERS[kind],
     cost: level === 1 ? buildCost(kind, standing) : upgradeCost(kind, level - 1),
-    range: reach(kind, level, height),
+    range: reach(kind, level, lift(l, height)),
     damage: Math.round(d),
     rate: k.rate,
     drain: drain(kind, level),

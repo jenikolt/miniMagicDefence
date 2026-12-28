@@ -12,7 +12,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export async function rules(name = 'gd-rules') {
   mkdirSync(path.join(ROOT, 'qa/tmp'), { recursive: true });
   const outfile = path.join(ROOT, `qa/tmp/${name}.mjs`),
-    contents = ['sim/index', 'sim/level', 'sim/field', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint'].map(f => `export * from './src/${f}.ts';`).join('');
+    contents = ['sim/index', 'sim/level', 'sim/field', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint', 'sim/face', 'sim/masts'].map(f => `export * from './src/${f}.ts';`).join('');
   await esbuild.build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, outfile, bundle: true, format: 'esm', platform: 'node', logLevel: 'error' });
   return outfile;
 }
@@ -20,7 +20,7 @@ export async function rules(name = 'gd-rules') {
 // ——— поведение
 // aim: none — лучи ставятся только сами; calm — игрок расставляет их в затишье; battle — ещё и во время волны
 // react — секунд между решениями в бою, за раз переносится один луч; two — умеет сводить два луча
-const BASE = { aim: 'battle', react: 1.5, two: true, upgrades: true, economy: true, place: 'mix', kinds: { spark: 4, flame: 4, frost: 2 }, blunder: 0 };
+const BASE = { aim: 'battle', react: 1.5, two: true, upgrades: true, economy: true, place: 'mix', kinds: { spark: 4, flame: 4, frost: 2 }, blunder: 0, prisms: 1, split: false };
 export const BOTS = {
   разумный: {},
   медленный: { react: 4 },
@@ -41,6 +41,10 @@ export const BOTS = {
   без_стужи: { kinds: { spark: 1, flame: 1 } },
   только_поле: { place: 'field' },
   только_холмы: { place: 'hill' },
+  без_призм: { prisms: 0 },
+  раздача: { prisms: 2, split: true },
+  без_боя_раздача: { aim: 'calm', prisms: 2, split: true },
+  без_боя_без_призм: { aim: 'calm', prisms: 0 },
 };
 
 export function makeBot(M, sim, opt, seed) {
@@ -72,7 +76,9 @@ export function makeBot(M, sim, opt, seed) {
     hillAt = q => level.layers.height[q.z * S + q.x],
     cover = (cell, range, g) => routes[g].reduce((a, p) => a + (Math.hypot(p.x - cell.x - 0.5, p.z - cell.z - 0.5) <= range ? 1 : 0), 0),
     slots = level.hills.flatMap(h => h.slots),
-    field = [];
+    sight = new M.Sight(level),
+    lift = h => M.lift(level, h),
+    field = [], masts = [];
   // в поле — у дорог, но не на них, в 5–9 клетках от замка
   for (const r of routes)
     for (const p of r) {
@@ -83,8 +89,14 @@ export function makeBot(M, sim, opt, seed) {
         if (level.layers.build[q.z * S + q.x] === 1 && level.layers.moveCost[q.z * S + q.x] !== 2 && !field.some(f => f.x === q.x && f.z === q.z)) field.push(q);
       }
     }
-  const taken = q => s.towers.some(t => t.cell.x === q.x && t.cell.z === q.z),
-    rangeOf = t => M.reach(t.kind, t.level, hillAt(t.cell)),
+  // места призм: на свету, не на дороге, 4–9 клеток от замка
+  if (o.prisms) for (let z = 3; z < S - 3; z++) for (let x = 3; x < S - 3; x++) {
+    const d = Math.hypot(x - c.x, z - c.z);
+    if (d > 4.5 && d < 14 && level.layers.build[z * S + x] && (x + z) % 2 === 0 && sight.clear(c, { x, z }) && !routes.some(r => r.some(p => Math.hypot(p.x - x - 0.5, p.z - z - 0.5) < 2.2))) masts.push({ x, z });
+  }
+  const dark = slots.filter(q => !sight.clear(c, q)), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const taken = q => [...s.towers, ...s.relays].some(t => t.cell.x === q.x && t.cell.z === q.z),
+    rangeOf = t => M.reach(t.kind, t.level, lift(hillAt(t.cell))),
     heatAhead = t => s.next.groups.reduce((a, g) => a + (cover(t.cell, rangeOf(t), g.gate) * g.count * M.FOE[g.kind].hp * g.power) / 100, 0);
 
   function kindNow() {
@@ -97,17 +109,31 @@ export function makeBot(M, sim, opt, seed) {
     return best;
   }
   function placeNow(kind) {
-    const pool = (o.place === 'field' ? field : o.place === 'hill' ? slots : [...slots, ...field]).filter(q => !taken(q));
+    const pool = (o.place === 'field' ? field : o.place === 'hill' ? slots : [...slots, ...field]).filter(q => !taken(q) && sim.route(q));
     if (!pool.length) return null;
     // сторона, которую прикрываем хуже всех, важнее
     const strength = routes.map((_, g) => 1 + s.towers.reduce((a, t) => a + cover(t.cell, rangeOf(t), g) * t.level, 0));
     let best = null, top = -1;
     for (const q of pool) {
-      const h = hillAt(q),
-        v = routes.reduce((a, _, g) => a + cover(q, M.reach(kind, 1, h), g) / strength[g], 0) * (h ? 1 : 0.55) * (o.blunder ? 1 + R() * 2 : 1);
+      const h = hillAt(q), far = dist(q, c),
+        v = routes.reduce((a, _, g) => a + cover(q, M.reach(kind, 1, lift(h)), g) / strength[g], 0) * (h ? 1 : 0.55) * (o.zone === 'near' ? (far < 9.5 ? 3 : 1) : o.zone === 'far' ? (far > 11 ? 3 : 1) : 1) * (o.blunder ? 1 + R() * 2 : 1);
       if (v > top) { top = v; best = q; }
     }
     return top > 0 ? best : null;
+  }
+  /** Лучшее место призмы: осветить закрытые места или кормить трёх соседей. */
+  function mastNow() {
+    let best = null, top = 0;
+    const lonely = dark.filter(q => !taken(q) && !sim.route(q)),
+      fed = new Set(s.relays.flatMap(r => sight.feeds(r.cell, s.towers)));
+    for (const q of masts) {
+      if (taken(q)) continue;
+      const lights = lonely.filter(d => dist(d, q) <= sim.relay.reach && sight.clear(q, d)).length,
+        feeds = sight.feeds(q, s.towers).filter(id => !fed.has(id)).length,
+        v = lights * 1.2 + (feeds >= 3 ? 1.5 : 0);
+      if (v > top) { top = v; best = q; }
+    }
+    return top > 1 ? { cell: best, v: top } : null;
   }
   function shop() {
     for (let guard = 0; guard < 40; guard++) {
@@ -117,6 +143,10 @@ export function makeBot(M, sim, opt, seed) {
       if (n < 4) { if (build) wants.push([0, build]); }
       else {
         if (build) wants.push([sim.price(build) * (n < beams * 1.6 ? 0.6 : n < beams * 2.4 ? 1.1 : 2.2), build]);
+        if (s.relays.length < o.prisms && n >= (o.mastAt ?? 0)) {
+          const m = mastNow();
+          if (m) wants.push([sim.price({ do: 'relay' }) * (3.2 / m.v), { do: 'relay', cell: m.cell }]);
+        }
         if (o.economy) {
           const need = beams * sim.beam;
           wants.push([sim.price({ do: 'source' }) * (s.source.rate < need * 0.85 ? 0.45 : s.source.rate < need * 1.05 ? 1 : 3), { do: 'source' }]);
@@ -146,6 +176,30 @@ export function makeBot(M, sim, opt, seed) {
     }
     return { want, order };
   }
+  /** С призмами: каждый следующий луч туда, где от него больше пользы. */
+  function share(heat) {
+    const want = new Map(), hot = s.towers.map(t => ({ id: t.id, h: heat(t) ** 0.5, got: 0, need: M.drain(t.kind, t.level) })).filter(q => q.h > 0),
+      hubs = s.relays.map(r => ({ id: r.id, to: sight.feeds(r.cell, s.towers).map(id => hot.find(q => q.id === id)).filter(Boolean) })).filter(q => q.to.length);
+    // источник не бездонный: луч на призму берёт вдвое больше
+    let left = s.source.rate + s.store.mana / 10;
+    for (let k = s.crystals.length; k > 0; k--) {
+      let best = null, top = 0;
+      const gain = (q, m) => q.h * Math.min(1, Math.max(0, q.need - q.got) / q.need, m / q.need);
+      const one = Math.max(0.4, Math.min(sim.beam, left)), two = Math.max(0.4, Math.min(sim.beam * sim.relay.draw, left));
+      for (const q of hot) {
+        const v = gain(q, one) + (o.two && q.got >= q.need * 0.9 ? q.h * 0.15 : 0);
+        if (v > top) { top = v; best = { id: q.id, on: () => { q.got += sim.beam; left -= one; } }; }
+      }
+      for (const r of hubs) {
+        const m = (two * (1 - sim.relay.loss)) / r.to.length, v = r.to.reduce((a, q) => a + gain(q, m), 0);
+        if (v > top) { top = v; best = { id: r.id, on: () => { r.to.forEach(q => (q.got += m)); left -= two; } }; }
+      }
+      if (!best) break;
+      best.on();
+      want.set(best.id, (want.get(best.id) ?? 0) + 1);
+    }
+    return { want };
+  }
   function redirect(heat, moves) {
     if (o.blunder && R() < o.blunder) return;
     if (o.random) {
@@ -153,11 +207,11 @@ export function makeBot(M, sim, opt, seed) {
       if (k && t) sim.act({ do: 'aim', crystal: k.id, tower: t.id });
       return;
     }
-    const { want } = wish(heat);
+    const { want } = s.relays.length && o.split !== false ? share(heat) : wish(heat);
     for (; moves > 0; moves--) {
       const has = id => s.crystals.filter(k => k.tower === id).length;
       let need = null;
-      for (const [id, n] of want) if (has(id) < n) { need = id; break; }
+      for (const [id, n] of want) if (has(id) < n && sim.can({ do: 'aim', crystal: 0, tower: id }).why !== CLOSED) { need = id; break; }
       if (need === null) return;
       const spare = s.crystals.find(k => k.tower === null) ?? s.crystals.find(k => has(k.tower) > (want.get(k.tower) ?? 0));
       if (!spare) return;
@@ -206,16 +260,19 @@ export function rnd(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+const CLOSED = 'Луч закрыт утёсом. Поставьте призму, она обведёт луч';
 /** Одна партия до падения замка или до волны cap. */
-export function play(M, name, seed, cap = 60) {
-  const sim = M.createSim(M.makeLevel(seed)), s = sim.state, think = makeBot(M, sim, BOTS[name], seed), log = [];
+export function play(M, name, seed, { cap = 60, rep = 0, opt = BOTS[name], level = M.makeLevel(seed) } = {}) {
+  const sim = M.createSim(level), s = sim.state;
+  s.rng = (s.rng + rep * 7919) >>> 0; // другой ход той же карты
+  const think = makeBot(M, sim, opt, seed + rep * 1009), log = [];
   let hungry = 0, fight = 0, boosted = 0;
   while (s.phase !== 'over' && s.wave <= cap && s.time < 7200) {
     think();
     for (const e of sim.step()) if (e.e === 'calm') log.push([s.wave, Math.round(s.castle.hp), s.towers.length, s.crystals.length, s.source.level, +(s.towers.reduce((a, t) => a + t.level, 0) / (s.towers.length || 1)).toFixed(1), s.points, Math.round(e.report.seconds)]);
     if (s.phase === 'wave' && s.tick % 15 === 0) for (const t of s.towers) if (t.hungry || t.reload > 0) { fight++; hungry += +t.hungry; boosted += +(t.boost > 0.4); }
   }
-  return { name, seed, wave: s.wave, time: s.time, aims: s.stats.aims, score: s.score, built: s.stats.built, lost: s.stats.lost, hungry: hungry / (fight || 1), boosted: boosted / (fight || 1), over: s.phase === 'over', log, end: M.epilogue(s) };
+  return { name, seed, rep, wave: s.wave, prisms: s.stats.relays, time: s.time, aims: s.stats.aims, score: s.score, built: s.stats.built, lost: s.stats.lost, hungry: hungry / (fight || 1), boosted: boosted / (fight || 1), over: s.phase === 'over', log, end: M.epilogue(s, level) };
 }
 /** Волна-спор: разумный бот играет до волны n, дальше она разыгрывается дважды — с переброской лучей и без неё. */
 export function probe(M, seed, cap = 40) {
@@ -245,9 +302,9 @@ export function probe(M, seed, cap = 40) {
 
 if (!isMainThread && workerData?.bots) {
   const M = await import(workerData.file);
-  parentPort.on('message', j => parentPort.postMessage(j.probe ? probe(M, j.seed) : play(M, j.name, j.seed)));
+  parentPort.on('message', j => parentPort.postMessage(j.probe ? probe(M, j.seed) : play(M, j.name, j.seed, j)));
 }
-export async function pool(jobs, threads = Math.max(1, Math.min(9, os.cpus().length - 6))) {
+export async function pool(jobs, threads = Math.max(1, Math.min(12, os.cpus().length - 4))) {
   const file = pathToFileURL(await rules(`gd-rules-${process.pid}`)).href, out = [];
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(threads, jobs.length) }, () => new Promise((ok, bad) => {
@@ -283,7 +340,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
     for (const name of names) {
       const g = r.filter(q => q.name === name), w = g.map(q => q.wave), avg = f => g.reduce((s, q) => s + f(q), 0) / g.length;
       med[name] = mid(w);
-      console.log(name.padEnd(18), String(mid(w)).padStart(4), `(${mid(w, 0.1)}–${mid(w, 0.9)})`.padEnd(12), 'ср.', avg(q => q.wave).toFixed(1).padStart(5), avg(q => q.time / 60).toFixed(1).padStart(8), avg(q => q.aims / q.wave).toFixed(1).padStart(8), (100 * avg(q => q.hungry)).toFixed(0).padStart(9) + '%', (100 * avg(q => q.boosted)).toFixed(0).padStart(7) + '%', avg(q => q.built).toFixed(1).padStart(8), avg(q => q.lost).toFixed(1).padStart(8), g.some(q => !q.over) ? 'НЕ ПАЛ' : '');
+      console.log(name.padEnd(18), String(mid(w)).padStart(4), `(${mid(w, 0.1)}–${mid(w, 0.9)})`.padEnd(12), 'ср.', avg(q => q.wave).toFixed(1).padStart(5), 'худшая', String(Math.min(...w)).padStart(2), avg(q => q.time / 60).toFixed(1).padStart(8), avg(q => q.aims / q.wave).toFixed(1).padStart(8), (100 * avg(q => q.hungry)).toFixed(0).padStart(9) + '%', (100 * avg(q => q.boosted)).toFixed(0).padStart(7) + '%', avg(q => q.built).toFixed(1).padStart(8), avg(q => q.lost).toFixed(1).padStart(8), g.some(q => !q.over) ? 'НЕ ПАЛ' : '');
       if (a.waves) for (const l of g[0].log) console.log('   волна, замок, башен, кристаллов, источник, ср. уровень, очки, секунд', JSON.stringify(l));
     }
     console.log(`${r.length} партий, ${((performance.now() - t0) / 1000).toFixed(0)} с`);

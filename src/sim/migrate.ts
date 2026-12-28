@@ -18,5 +18,11 @@ export function liftLevel(l: Level): Level | null {
 /** null — партия устарела: карту можно сыграть заново. */
 export function liftState(s: State): State | null {
   if (!s?.towers || !(s.v <= STATE_V)) return null;
-  return { ...s, v: STATE_V, relays: s.relays ?? [], stats: { ...s.stats, relays: s.stats.relays ?? 0 }, crystals: s.crystals.map(c => ({ ...c, via: c.via ?? [] })) };
+  return {
+    ...s,
+    v: STATE_V,
+    relays: s.relays ?? [],
+    stats: { ...s.stats, relays: s.stats.relays ?? 0 },
+    crystals: s.crystals.map(c => ({ ...c, via: c.via ?? [] })),
+  };
 }

@@ -281,7 +281,7 @@ export interface Sim {
   shadow(): Uint8Array;
   /** Каким башням раздал бы ману ретранслятор на этой клетке (id, не больше RELAY.split) и какие клетки он осветит в тени. */
   relayAt(cell: Cell): { feeds: number[]; lights: number };
-  readonly relay: { reach: number; split: number; loss: number };
+  readonly relay: { reach: number; split: number; loss: number; draw: number };
   /** Источник: сейчас и после улучшения, мана в секунду. */
   sourceRate(level: number): number;
   /** Предельная мощность луча одного кристалла, мана в секунду. */

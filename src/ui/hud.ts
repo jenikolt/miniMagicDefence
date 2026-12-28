@@ -10,6 +10,8 @@ import { icon } from './icons';
 import { thumb } from './thumb';
 import { advise, type Advice } from '../game/advice';
 import { bestKind } from '../sim/hint';
+import { bestMast } from '../sim/masts';
+import { prismKnown } from '../game/vault';
 const KINDS: TowerKind[] = ['spark', 'flame', 'frost'];
 export const NEXT_WAVE = 'Начать волну';
 /** Менять DOM только при новом значении. */
@@ -384,29 +386,34 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     advLeft = 0,
     advKey = '';
   const skip = btn('Пропустить обучение', () => {
-    for (const l of LESSONS) done.add(l.id);
+    for (const l of LESSONS) if (l.id !== 'prism') done.add(l.id);
     act.taught();
   }, '');
   skip.id = 'skip';
   goal.append(skip);
   function coach(dt: number) {
     const s = play.s;
-    skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => done.has(l.id));
+    skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => l.id === 'prism' || done.has(l.id));
     if (ctx.sim.level.mission.lesson && s.wave > 2) act.taught();
     quiet = play.acted !== lastActed ? 0 : quiet + dt;
     lastActed = play.acted;
-    for (const l of LESSONS) if (l.ready(s) && l.done(s)) done.add(l.id);
-    lesson = LESSONS.find(l => !done.has(l.id) && l.ready(s)) ?? null;
+    const level = ctx.sim.level;
+    for (const l of LESSONS)
+      if (!done.has(l.id) && l.ready(s, level) && l.done(s, level)) {
+        done.add(l.id);
+        if (l.id === 'prism') prismKnown.set();
+      }
+    lesson = LESSONS.find(l => !done.has(l.id) && l.ready(s, level)) ?? null;
     let a = '',
       b = '';
     const kind = meet();
-    const key = [play.acted, ctx.sim.level.seed, s.phase, s.wave, s.towers.length, play.tool].join();
+    const key = [play.acted, lesson?.id, ctx.sim.level.seed, s.phase, s.wave, s.towers.length, play.tool].join();
     if ((advLeft -= dt) <= 0 || key !== advKey) {
       advKey = key;
       advLeft = 0.8;
-      adv = advise(ctx);
+      adv = lesson?.point === 'relay' ? null : advise(ctx);
       kindNow = bestKind(ctx.sim);
-      slotNow = adv?.cell ?? play.freeSlot();
+      slotNow = adv?.cell ?? (lesson?.point === 'relay' ? (bestMast(ctx.sim)?.cell ?? null) : play.freeSlot());
     }
     tip = lesson ? null : adv;
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
@@ -441,7 +448,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       own = play.gem?.tower ?? -1,
       // башня, которой советуют луч
       aimed = play.tower(adv?.point === 'tower' ? adv.tower! : null) ?? [...s.towers].filter(t => t.id !== own).sort((x, y) => play.need(y) - play.need(x))[0];
-    if (p === 'slot' && play.tool && !play.cell) {
+    if (((p === 'slot' && play.tool !== 'relay') || (p === 'relay' && play.tool === 'relay')) && play.tool && !play.cell) {
       const c = slotNow;
       if (c) to = { x: c.x + 0.5, y: groundY(ctx.sim.level, c.x + 0.5, c.z + 0.5), z: c.z + 0.5 };
     } else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
@@ -453,7 +460,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
       // за краем экрана вместо рамки — стрелка со значком цели
-      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(p === 'upgrade' ? tip!.tower! : (aimed?.id ?? null)) ?? { kind: 'mana' }).kind as string),
+      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'relay' ? 'relay' : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(p === 'upgrade' ? tip!.tower! : (aimed?.id ?? null)) ?? { kind: 'mana' }).kind as string),
         id = 'point-' + ico;
       for (const o of [...list.keys()]) if (o.startsWith('point-') && o !== id) unmark(o);
       const k = mark(id, 'point', () => [html('span', '', icon(ico))], to.x, to.y, to.z);
@@ -464,6 +471,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     } else unmark('point');
     // мерцают и кнопки, до которых дошла очередь
     for (const c of tray.querySelectorAll<HTMLElement>('.card[data-kind]')) next(c, p === 'slot' && !play.tool && !c.classList.contains('poor') && c.dataset.kind === (tip?.kind ?? kindNow));
+    const mastCard = tray.querySelector<HTMLElement>('.t-relay');
+    if (mastCard) next(mastCard, p === 'relay' && !play.tool && !mastCard.classList.contains('poor'));
     const place = root.querySelector<HTMLElement>('#place');
     if (place) next(place, !(place as HTMLButtonElement).disabled && !place.hidden);
     const src = root.querySelector<HTMLElement>('#c-source');
@@ -472,10 +481,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (gem) next(gem, p === 'gem' && !gem.classList.contains('poor'));
     for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && play.picked?.id === tip?.tower && !b.hidden && !b.classList.contains('poor'));
     const x = root.querySelector<HTMLElement>('#tray .x');
-    if (x) next(x, p === 'slot');
+    if (x) next(x, p === 'slot' || p === 'relay');
     // башня в руке, а совет уже о другом: сначала отпустить её
     const no = root.querySelector<HTMLElement>('#tray .no');
-    if (no) next(no, !!p && p !== 'slot' && !play.cell);
+    if (no) next(no, !!p && !play.cell && (p === 'slot' ? play.tool === 'relay' : p !== 'relay' || play.tool !== 'relay'));
     const giveB = root.querySelector<HTMLElement>('.give');
     if (giveB) next(giveB, p === 'tower' && !!aimed && play.picked?.id === aimed.id);
     next(go, p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool));
@@ -499,7 +508,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       sig = '';
       met.clear();
       for (const [k, n] of Object.entries(play.s.stats.kills)) if (n) met.add(k as EnemyKind);
-      done = new Set(play.s.wave > 3 ? LESSONS.map(l => l.id) : []);
+      done = new Set(LESSONS.map(l => l.id).filter(id => (id === 'prism' ? prismKnown.get() : play.s.wave > 3)));
       quiet = reportLeft = 0;
     },
     on(events: readonly SimEvent[]) {

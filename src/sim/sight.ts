@@ -61,7 +61,8 @@ export class Sight {
     if (this.shade) return this.shade;
     const { size: S, layers } = this.level,
       out = new Uint8Array(S * S);
-    for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) if (layers.height[z * S + x] < CRAG && !this.route({ x, z })) out[z * S + x] = 1;
+    for (let z = 0; z < S; z++)
+      for (let x = 0; x < S; x++) if (layers.height[z * S + x] < CRAG && !this.route({ x, z })) out[z * S + x] = 1;
     return (this.shade = out);
   }
   /** Башни, которым раздаёт ретранслятор на этой клетке: ближайшие видимые. */

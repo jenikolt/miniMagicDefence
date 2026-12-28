@@ -168,7 +168,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   }
   function ending() {
     const s = ctx.sim.state,
-      e = epilogue(s),
+      e = epilogue(s, ctx.sim.level),
       level = ctx.sim.level,
       mine: Best = { wave: s.wave, score: s.score, time: s.time },
       won = vault.record(level, mine),

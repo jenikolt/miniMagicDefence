@@ -1,0 +1,34 @@
+// Дороги врагов на пустой карте: клетки от каждого входа до стены и сколько секунд по ним идти.
+import { Field } from './field';
+import { FOE, WADE } from './numbers';
+import type { Level } from './schema';
+export interface Road {
+  /** Середины клеток от входа к замку. */
+  way: { x: number; z: number }[];
+  /** Секунд пешком для того, чья скорость 1: делить на скорость врага. */
+  time: number;
+}
+const known = new WeakMap<Level, Road[]>();
+export function roads(l: Level): Road[] {
+  let r = known.get(l);
+  if (!r) {
+    const f = new Field(l),
+      S = l.size;
+    f.build([]);
+    r = l.gates.map(g => {
+      const way: Road['way'] = [];
+      let time = 0,
+        was = -1;
+      for (let k = g.cell.z * S + g.cell.x; k >= 0; was = k, k = f.next[k]) {
+        way.push({ x: (k % S) + 0.5, z: ((k / S) | 0) + 0.5 });
+        if (was >= 0) time += (was % S !== k % S && ((was / S) | 0) !== ((k / S) | 0) ? 1.414 : 1) / wade(l.layers.ground[k]);
+      }
+      return { way, time };
+    });
+    known.set(l, r);
+  }
+  return r;
+}
+export const wade = (ground: number) => (ground === 3 ? WADE.swamp : ground === 4 ? WADE.ford : 1);
+/** Секунд пути пехоты от каждого входа. */
+export const walk = (l: Level) => roads(l).map(r => r.time / FOE.infantry.speed);
