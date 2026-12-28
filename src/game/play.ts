@@ -61,11 +61,16 @@ export class Play implements Hands {
   do(c: Command): Result {
     const r = this.ctx.sim.act(c);
     if (!r.ok) {
-      this.say(r.why, true);
-      this.ctx.events.emit('ui', 'deny');
+      this.refuse(c, r.why);
     } else this.acted++;
     if (this.ctx.run.paused) this.ctx.flush();
     return r;
+  }
+  /** Отказ: слова и звук; у закрытого луча звук свой. */
+  private refuse(c: Command, why: string) {
+    const to = c.do === 'relay' ? c.cell : c.do === 'aim' && c.tower !== null ? (this.tower(c.tower) ?? this.relay(c.tower))?.cell : null;
+    this.say(why, true);
+    this.ctx.events.emit('ui', to && !this.taken(to) === (c.do === 'relay') && !this.ctx.sim.route(to) ? 'blocked' : 'deny');
   }
   /** Команда постройки того, что в руке. */
   plan(kind: Tool, cell: Cell): Command {
@@ -263,10 +268,8 @@ export class Play implements Hands {
       const same = this.cell && c.x === this.cell.x && c.z === this.cell.z;
       this.cell = c;
       const r = this.ctx.sim.can(this.plan(this.tool, c));
-      if (!r.ok) {
-        this.say(r.why, true);
-        this.ctx.events.emit('ui', 'deny');
-      } else if (!touch || same) this.confirm();
+      if (!r.ok) this.refuse(this.plan(this.tool, c), r.why);
+      else if (!touch || same) this.confirm();
       else this.ctx.events.emit('ui', 'tap');
       return;
     }

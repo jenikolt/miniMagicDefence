@@ -48,12 +48,24 @@
 | `hum` | гул источника, петля | [Wine Glass Sustained Note Bb3](https://freesound.org/people/spectral9/sounds/256222/), [glass4_D5_Fast_1_Main](https://github.com/sgossner/VCSL/blob/master/Idiophones/Friction%20Idiophones/Wine%20Glasses/Sustains/Fast/glass4_D5_Fast_1_Main.wav) |
 | `horde` | топот толпы, петля | [Horse Galloping.wav](https://freesound.org/people/Max_Headroom/sounds/175356/), [footstep_grass_001](https://kenney.nl/assets/impact-sounds), [footstep_grass_003](https://kenney.nl/assets/impact-sounds), [footstep_grass_000](https://kenney.nl/assets/impact-sounds), [footstep06](https://kenney.nl/assets/rpg-audio), [footstep09](https://kenney.nl/assets/rpg-audio), [footstep00](https://kenney.nl/assets/rpg-audio), [footstep08](https://kenney.nl/assets/rpg-audio), [footstep_grass_002](https://kenney.nl/assets/impact-sounds), [footstep02](https://kenney.nl/assets/rpg-audio), [footstep05](https://kenney.nl/assets/rpg-audio), [footstep01](https://kenney.nl/assets/rpg-audio), [footstep03](https://kenney.nl/assets/rpg-audio), [footstep_grass_004](https://kenney.nl/assets/impact-sounds), [footstep07](https://kenney.nl/assets/rpg-audio), [footstep04](https://kenney.nl/assets/rpg-audio), [clothBelt2](https://kenney.nl/assets/rpg-audio), [clothBelt](https://kenney.nl/assets/rpg-audio) |
 | `burn` | горящая земля, петля | [Fireplace.wav](https://freesound.org/people/jovanovich/sounds/394754/), [Fire.000924_0418.wav](https://freesound.org/people/AlexanderChe/sounds/410404/), [oheň_v_lese_v_noci-flame_in_night_in_woods2.wav](https://freesound.org/people/speedyrce/sounds/400409/) |
+| `relay_up` | призма поставлена | [impactMetal_medium_000](https://kenney.nl/assets/impact-sounds), [impactWood_medium_001](https://kenney.nl/assets/impact-sounds), [impactMetal_light_001](https://kenney.nl/assets/impact-sounds), [impactMetal_light_003](https://kenney.nl/assets/impact-sounds), [Glas H1.wav](https://freesound.org/people/prodepha/sounds/339645/), [Wine Glass Hit D6](https://freesound.org/people/spectral9/sounds/255648/), [Glas H2.wav](https://freesound.org/people/prodepha/sounds/339649/), [impactMetal_medium_001](https://kenney.nl/assets/impact-sounds), [impactWood_medium_002](https://kenney.nl/assets/impact-sounds), [impactMetal_light_002](https://kenney.nl/assets/impact-sounds), [impactMetal_light_004](https://kenney.nl/assets/impact-sounds), [Glas H3.wav](https://freesound.org/people/prodepha/sounds/339647/) |
+| `relay_down` | призма разбита | [impactGlass_heavy_001](https://kenney.nl/assets/impact-sounds), [shatter.wav](https://freesound.org/people/letssfx/sounds/147867/), [impactMetal_heavy_000](https://kenney.nl/assets/impact-sounds), [impactMetal_medium_002](https://kenney.nl/assets/impact-sounds), [impactMetal_light_000](https://kenney.nl/assets/impact-sounds), [Rocks in a bucket.wav](https://freesound.org/people/Hortilux/sounds/204110/), [impactGlass_heavy_002](https://kenney.nl/assets/impact-sounds), [impactMetal_heavy_001](https://kenney.nl/assets/impact-sounds), [impactMetal_medium_003](https://kenney.nl/assets/impact-sounds), [impactMetal_light_001](https://kenney.nl/assets/impact-sounds) |
+| `relay_off` | призма снята | [Glas H2.wav](https://freesound.org/people/prodepha/sounds/339649/), [Glas H3.wav](https://freesound.org/people/prodepha/sounds/339647/), [impactMetal_light_002](https://kenney.nl/assets/impact-sounds), [impactMetal_medium_001](https://kenney.nl/assets/impact-sounds) |
+| `ring` | луч впервые прошёл через призму | [Wine Glass Hit D6](https://freesound.org/people/spectral9/sounds/255648/), [Glas H1.wav](https://freesound.org/people/prodepha/sounds/339645/), [windchimes_asc1](https://github.com/sgossner/VCSL/blob/master/Idiophones/Struck%20Idiophones/Mark%20Trees/Legacy/windchimes_asc1.wav), [Glas H2.wav](https://freesound.org/people/prodepha/sounds/339649/) |
+| `cut` | луч рвётся | [Stove electric ignition](https://freesound.org/people/leosalom/sounds/234882/), [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/), [Glas H1.wav](https://freesound.org/people/prodepha/sounds/339645/), [Glas H2.wav](https://freesound.org/people/prodepha/sounds/339649/), [Wine Glass Sustained Note Bb3](https://freesound.org/people/spectral9/sounds/256222/), [Glas H3.wav](https://freesound.org/people/prodepha/sounds/339647/), [Glas H4.wav](https://freesound.org/people/prodepha/sounds/339651/) |
+| `blocked` | луч закрыт утёсом | [Glas H2.wav](https://freesound.org/people/prodepha/sounds/339649/), [impactMining_001](https://kenney.nl/assets/impact-sounds) |
+| `water` | вода, петля | [RIVER (ENGLAND)](https://freesound.org/people/SamuelGremaud/sounds/411843/), [creek.MP3](https://freesound.org/people/imagiatv/sounds/412748/) |
+| `reeds` | тростник и сухая трава, петля | [WIND CROSSING REEDS - 2](https://freesound.org/people/SamuelGremaud/sounds/411846/), [Autumn leaves falling on forest floor, moderate wind (loopable)](https://freesound.org/people/Mjeno/sounds/405140/) |
+| `rain` | дождь, петля | [rain - garage - back door.wav](https://freesound.org/people/Anthousai/sounds/398739/), [rain - outside window.wav](https://freesound.org/people/Anthousai/sounds/398741/) |
+| `frog` | лягушка | [Frog croaking sound effect](https://freesound.org/people/betterchinese/sounds/354132/), [frog.mp3](https://freesound.org/people/BinaryMonkFlint/sounds/251938/), [Frogs](https://freesound.org/people/lepolainyann/sounds/149092/) |
+| `bubble` | пузырь в болоте | [Water Bubbles and Gurgles](https://freesound.org/people/Jamsponge/sounds/411761/) |
+| `thunder` | далёкий гром | [2 distant thunder claps.wav](https://freesound.org/people/mattoad/sounds/434352/), [Thunder_in_the_distance.wav](https://freesound.org/people/ivolipa/sounds/360297/), [thunder - thunder roll 02.wav](https://freesound.org/people/Anthousai/sounds/399326/), [Thunder.  Medium thunder recorded from the 11th floor-.wav](https://freesound.org/people/crazyadamos/sounds/427551/) |
 
 ## Записи
 
 | Запись | Автор |
 |---|---|
-| Impact Sounds и RPG Audio: 62 файлов, перечислены выше | Kenney |
+| Impact Sounds и RPG Audio: 75 файлов, перечислены выше | Kenney |
 | [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/) | weaveofkev |
 | [Fire.000924_0418.wav](https://freesound.org/people/AlexanderChe/sounds/410404/) | AlexanderChe |
 | [Turdus_merula_21.wav](https://freesound.org/people/tinga/sounds/189536/) | tinga |
@@ -65,21 +77,27 @@
 | [Cricket 2.wav](https://freesound.org/people/Adam_N/sounds/164485/) | Adam_N |
 | [Tiny Hammer on Stone.wav](https://freesound.org/people/meggiepie/sounds/389692/) | meggiepie |
 | [mourezebellsHPF1.wav](https://freesound.org/people/AGC66/sounds/394657/) | AGC66 |
+| [2 distant thunder claps.wav](https://freesound.org/people/mattoad/sounds/434352/) | mattoad |
 | [Combust.wav](https://freesound.org/people/GrimGrum/sounds/412558/) | GrimGrum |
+| [creek.MP3](https://freesound.org/people/imagiatv/sounds/412748/) | imagiatv |
 | [Glas H1.wav](https://freesound.org/people/prodepha/sounds/339645/) | prodepha |
 | [Glas H2.wav](https://freesound.org/people/prodepha/sounds/339649/) | prodepha |
 | [Glas H3.wav](https://freesound.org/people/prodepha/sounds/339647/) | prodepha |
 | [Glas H4.wav](https://freesound.org/people/prodepha/sounds/339651/) | prodepha |
+| [Thunder_in_the_distance.wav](https://freesound.org/people/ivolipa/sounds/360297/) | ivolipa |
 | [BDrumNew_hit_v7_rr1_Sum](https://github.com/sgossner/VCSL/blob/master/Membranophones/Struck%20Membranophones/Bass%20Drum%201/BDrumNew_hit_v7_rr1_Sum.wav) | Versilian Studios, VCSL |
 | [BDrumNew_hit_v7_rr2_Sum](https://github.com/sgossner/VCSL/blob/master/Membranophones/Struck%20Membranophones/Bass%20Drum%201/BDrumNew_hit_v7_rr2_Sum.wav) | Versilian Studios, VCSL |
 | [oheň_v_lese_v_noci-flame_in_night_in_woods2.wav](https://freesound.org/people/speedyrce/sounds/400409/) | speedyrce |
 | [Crickets.wav](https://freesound.org/people/michaeljblake/sounds/220281/) | michaeljblake |
 | [Short-Fireball-Woosh.flac](https://freesound.org/people/wjl/sounds/267887/) | wjl |
 | [23 FIACCOLA PASS.aiff](https://freesound.org/people/lollosound/sounds/124372/) | lollosound |
+| [Thunder.  Medium thunder recorded from the 11th floor-.wav](https://freesound.org/people/crazyadamos/sounds/427551/) | crazyadamos |
 | [Anvil - Lokomo 125 kg - Hammer on 3mm steel 1 time short](https://freesound.org/people/ldezem/sounds/386113/) | ldezem |
 | [Horse Galloping.wav](https://freesound.org/people/Max_Headroom/sounds/175356/) | Max_Headroom |
 | [Whoosh.wav](https://freesound.org/people/kingsrow/sounds/181577/) | kingsrow |
 | [Wine Glass Hit D6](https://freesound.org/people/spectral9/sounds/255648/) | spectral9 |
+| [rain - garage - back door.wav](https://freesound.org/people/Anthousai/sounds/398739/) | Anthousai |
+| [Water Bubbles and Gurgles](https://freesound.org/people/Jamsponge/sounds/411761/) | Jamsponge |
 | [Fireplace.wav](https://freesound.org/people/jovanovich/sounds/394754/) | jovanovich |
 | [MOHorn_sus_A2_v3_1](https://github.com/sgossner/VSCO-2-CE/blob/master/Brass/F%20Horn/sus/MOHorn_sus_A2_v3_1.wav) | Versilian Studios, VSCO-2-CE |
 | [MOHorn_sus_D2_v4_1](https://github.com/sgossner/VSCO-2-CE/blob/master/Brass/F%20Horn/sus/MOHorn_sus_D2_v4_1.wav) | Versilian Studios, VSCO-2-CE |
@@ -91,10 +109,17 @@
 | [CricketFallEveningNov2011.wav](https://freesound.org/people/kvgarlic/sounds/134772/) | kvgarlic |
 | [windchimes_asc1](https://github.com/sgossner/VCSL/blob/master/Idiophones/Struck%20Idiophones/Mark%20Trees/Legacy/windchimes_asc1.wav) | Versilian Studios, VCSL |
 | [owl.wav](https://freesound.org/people/Anthousai/sounds/398734/) | Anthousai |
+| [frog.mp3](https://freesound.org/people/BinaryMonkFlint/sounds/251938/) | BinaryMonkFlint |
+| [WIND CROSSING REEDS - 2](https://freesound.org/people/SamuelGremaud/sounds/411846/) | SamuelGremaud |
+| [RIVER (ENGLAND)](https://freesound.org/people/SamuelGremaud/sounds/411843/) | SamuelGremaud |
 | [Rocks in a bucket.wav](https://freesound.org/people/Hortilux/sounds/204110/) | Hortilux |
+| [thunder - thunder roll 02.wav](https://freesound.org/people/Anthousai/sounds/399326/) | Anthousai |
 | [Wine Glass Sustained Note Bb3](https://freesound.org/people/spectral9/sounds/256222/) | spectral9 |
 | [glass4_D5_Fast_1_Main](https://github.com/sgossner/VCSL/blob/master/Idiophones/Friction%20Idiophones/Wine%20Glasses/Sustains/Fast/glass4_D5_Fast_1_Main.wav) | Versilian Studios, VCSL |
 | [VSH-02-fist-slam-concrete wall-long.wav](https://freesound.org/people/newagesoup/sounds/369075/) | newagesoup |
 | [Distant Thunder isolated.wav](https://freesound.org/people/dr19/sounds/414064/) | dr19 |
 | [shatter.wav](https://freesound.org/people/letssfx/sounds/147867/) | letssfx |
+| [Frog croaking sound effect](https://freesound.org/people/betterchinese/sounds/354132/) | betterchinese |
 | [tenortbn_sus_D2_v3_1](https://github.com/sgossner/VSCO-2-CE/blob/master/Brass/Tenor%20Trombone/sus/tenortbn_sus_D2_v3_1.wav) | Versilian Studios, VSCO-2-CE |
+| [rain - outside window.wav](https://freesound.org/people/Anthousai/sounds/398741/) | Anthousai |
+| [Frogs](https://freesound.org/people/lepolainyann/sounds/149092/) | lepolainyann |

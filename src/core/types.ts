@@ -51,7 +51,7 @@ export interface Assets {
 
 export interface Events {
   /** Игрок что-то выбрал или отменил — для звука интерфейса. */
-  ui: 'tap' | 'open' | 'close' | 'deny' | 'pick';
+  ui: 'tap' | 'open' | 'close' | 'deny' | 'pick' | 'blocked'; // blocked — луч закрыт утёсом
   /** Партия началась (новая или продолженная), пауза, скорость, конец. */
   start: { resumed: boolean };
   pause: boolean;

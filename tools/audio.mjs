@@ -23,6 +23,9 @@ const PACKS = {
     kbps: 96,
   },
   beds: { list: ['hum', 'horde', 'burn'], sr: 32000, kbps: 64 },
+  prism: { list: ['relay_up', 'relay_down', 'relay_off', 'ring', 'cut', 'blocked'], sr: 44100, kbps: 64 },
+  wild: { list: ['water', 'reeds', 'rain', 'frog', 'bubble'], sr: 24000, kbps: 40 },
+  sky: { list: ['thunder'], sr: 24000, kbps: 24 },
 };
 /** Щелчок-метка в начале набора: по нему игра узнаёт, сколько тишины добавил кодек. */
 const MARK = 0.05,

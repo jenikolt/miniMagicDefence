@@ -66,6 +66,9 @@ export class Engine {
   private duckMob: Glide;
   private duckMusic: Glide;
   private duckAmb: Glide;
+  private haze: Glide;
+  private echoMob: Glide;
+  private echoMain: Glide;
   private calmAt = 0;
   constructor(
     readonly ac: BaseAudioContext,
@@ -103,10 +106,20 @@ export class Engine {
     rev.normalize = false;
     rev.buffer = valley(ac, phone ? 0.7 : 1.5);
     rev.connect(sound);
-    const gate = G(1, sound, G(0.16, rev)),
+    const echo = [G(0.16, rev), G(0.24, rev)],
+      gate = G(1, sound, echo[0]),
       mob = G(1, gate),
-      amb = G(1, sound);
-    this.bus = { mob: G(1.2, mob), hurt: G(1, gate), main: G(1, sound, G(0.24, rev)), ui: G(1, sound), amb: G(1.7, amb) };
+      amb = G(1, sound),
+      // без тумана срез стоит на половине частоты дискретизации и ничего не меняет
+      haze = ac.createBiquadFilter();
+    haze.type = 'lowpass';
+    haze.Q.value = 0;
+    haze.frequency.value = ac.sampleRate / 2;
+    haze.connect(amb);
+    this.bus = { mob: G(1.2, mob), hurt: G(1, gate), main: G(1, sound, echo[1]), ui: G(1, sound), amb: G(1.7, haze) };
+    this.haze = new Glide(haze.frequency);
+    this.echoMob = new Glide(echo[0].gain);
+    this.echoMain = new Glide(echo[1].gain);
     const quiet = G(1, score);
     this.music = G(0.55, quiet);
     this.volSound = new Glide(sound.gain);
@@ -122,6 +135,13 @@ export class Engine {
     const now = this.ac.currentTime;
     this.volSound.to(clamp(sound, 0, 1) ** 1.6, now, 0.03);
     this.volMusic.to(clamp(music, 0, 1) ** 1.6, now, 0.05);
+  }
+  /** Туман: долина звучит глухо, холмы не откликаются. */
+  fog(on: boolean) {
+    const now = this.ac.currentTime;
+    this.haze.to(on ? 1100 : this.ac.sampleRate / 2, now, 0.3);
+    this.echoMob.to(on ? 0.05 : 0.16, now, 0.3);
+    this.echoMain.to(on ? 0.1 : 0.24, now, 0.3);
   }
   /** Бой глохнет на паузе: шина закрывается, начатые звуки не доигрывают. */
   fight(on: boolean) {

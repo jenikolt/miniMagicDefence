@@ -6,7 +6,7 @@ export const root = fileURLToPath(new URL('..', import.meta.url));
 export async function code(format = 'esm', globalName) {
   const r = await build({
     stdin: {
-      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export { Emitter } from './core/events';`,
+      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export * from './audio/weather';export { Emitter } from './core/events';`,
       resolveDir: root + 'src',
     },
     bundle: true,
@@ -132,13 +132,20 @@ export function fakeCtx(Emitter) {
       castle: { hp: 100, maxHp: 100 },
       source: { level: 1, rate: 10 },
       store: { mana: 20, max: 40 },
-      crystals: [0, 1, 2].map(id => ({ id, tower: null, turning: 0, flow: 0 })),
+      crystals: [0, 1, 2].map(id => ({ id, tower: null, via: [], turning: 0, flow: 0 })),
       towers: [],
+      relays: [],
       enemies: [],
       fires: [],
       queue: [],
     };
-  const level = { size, castle: cell(24, 24), layers: { height: new Uint8Array(size * size) }, gates: [{ cell: cell(47, 24), side: 'e' }] };
+  const level = {
+    size,
+    castle: cell(24, 24),
+    layers: { height: new Uint8Array(size * size), ground: new Uint8Array(size * size) },
+    gates: [{ cell: cell(47, 24), side: 'e' }],
+    mission: { modifiers: [] },
+  };
   return {
     qa: false,
     quality: { mobile: false, level: 2 },
@@ -151,5 +158,6 @@ export function fakeCtx(Emitter) {
   };
 }
 export const tower = (id, kind, x, z) => ({ id, kind, cell: { x, z }, level: 1, hungry: false, boost: 0 });
+export const prism = (id, x, z) => ({ id, cell: { x, z }, hp: 30, maxHp: 30, feeds: [] });
 export const foe = (id, x, z, kind = 'infantry') => ({ id, kind, x, z, power: 1 });
 export const shot = (tower, kind) => ({ e: 'shot', tower, kind, level: 1, boost: 0, hits: [], at: { x: 24, z: 24 }, r: 1 });

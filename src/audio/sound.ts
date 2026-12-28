@@ -1,11 +1,12 @@
 // Режиссёр звука: события правил и состояние боя → голоса, петли, музыка.
 import type { Audio, Ctx, Events, Level, SimEvent } from '../core/types';
-import type { State, Tower } from '../sim/schema';
+import type { Crystal, State, Tower } from '../sim/schema';
 import { groundY } from '../core/layout';
 import { Bank } from './bank';
 import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
 import { Music } from './music';
 import type { RecordName } from './records';
+import { Weather } from './weather';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Разброс высоты: звонкие звуки ходят ступенями лада, шумные — плавно. */
 const STEPS = [1, 1, 0.8909, 1.1225];
@@ -26,6 +27,7 @@ export class Sound implements Audio {
   readonly volume: Audio['volume'];
   engine: Engine | null = null;
   music: Music | null = null;
+  weather: Weather | null = null;
   threat = 0;
   private live: AudioContext | null = null;
   private loops: Record<'wind' | 'crickets' | 'hum' | 'horde' | 'burn', Loop> | null = null;
@@ -42,6 +44,8 @@ export class Sound implements Audio {
   private asked = new Map<number, number>();
   private complain = 0;
   private turning = new Float32Array(16);
+  /** Призмы, через которые луч уже проходил: звон у каждой один раз. */
+  private rung = new Set<number>();
   /** Какой набат уже звучал: 0 — нет, 1 — половина, 2 — четверть. */
   private alarm = 0;
   private nature = 9;
@@ -113,6 +117,14 @@ export class Sound implements Audio {
       horde: loop('horde', 'mob'),
       burn: loop('burn', 'mob'),
     };
+    this.weather = new Weather(
+      e,
+      this.bank,
+      this.ctx.stage,
+      (x, z) => this.at(x, z, 0),
+      (n, gain, rate, at) => this.play(n, 'amb', gain, rate, at),
+    );
+    this.weather.level(this.ctx.sim.level);
     e.volume(this.ctx.settings.sound, this.ctx.settings.music);
   }
   private get muted() {
@@ -152,11 +164,18 @@ export class Sound implements Audio {
     o.pan = clamp(nx * 0.65, -0.8, 0.8);
     o.gain = Math.max(floor, 1 / (1 + 1.8 * off));
     o.lp = off > 0.05 ? Math.max(1100, 7000 / (1 + 2.2 * off)) : 20000;
+    // в тумане бой вдали от середины кадра глохнет; важное (floor) остаётся ясным
+    if (!floor && this.weather?.has('fog')) {
+      const r = Math.max(Math.abs(nx), Math.abs(ny)) - 0.35;
+      if (r > 0) o.lp = Math.min(o.lp, Math.max(1100, 9000 / (1 + 5 * r)));
+    }
     return o;
   }
+  /** Башня или призма: номера у них общие. */
   private atTower(id: number, floor = 0) {
-    for (const t of this.ctx.sim.state.towers) if (t.id === id) return this.at(t.cell.x + 0.5, t.cell.z + 0.5, 1.5, floor);
-    return CENTER;
+    const { towers, relays } = this.ctx.sim.state,
+      t = towers.find(q => q.id === id) ?? relays.find(q => q.id === id);
+    return t ? this.at(t.cell.x + 0.5, t.cell.z + 0.5, 1.5, floor) : CENTER;
   }
   private play(n: RecordName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0) {
     const wide = bus === 'ui' ? 0 : 1.2;
@@ -175,7 +194,15 @@ export class Sound implements Audio {
     this.hunger.clear();
     this.asked.clear();
     this.turning.fill(0);
-    for (const c of this.ctx.sim.state.crystals) this.turning[c.id & 15] = c.turning;
+    this.rung.clear();
+    for (const c of this.ctx.sim.state.crystals) {
+      this.turning[c.id & 15] = c.turning;
+      // продолженная партия: эти призмы уже отзвенели
+      if (c.turning > 0) continue;
+      for (const id of c.via) this.rung.add(id);
+      if (c.tower !== null) this.rung.add(c.tower);
+    }
+    this.weather?.level(this.ctx.sim.level);
     const { hp, maxHp } = this.ctx.sim.state.castle;
     this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
     this.threat = this.goal = this.heat = this.look = 0;
@@ -184,8 +211,11 @@ export class Sound implements Audio {
   }
   on(events: readonly SimEvent[]) {
     if (!events.length || !this.playing || !this.awake) return;
+    this.torn = false;
     for (const e of events) this.hear(e);
   }
+  /** В этой же пачке событий луч порвался. */
+  private torn = false;
   private hear(e: SimEvent) {
     const s = this.ctx.sim.state,
       { level } = this.ctx.sim;
@@ -214,10 +244,14 @@ export class Sound implements Audio {
         break;
       case 'strike':
         if (e.prey === 'castle') this.struck(s);
-        else this.play('hit', 'mob', 1.1, span(0.94, 1.06), this.atTower(e.prey, 0.5), 0.16);
+        else {
+          // призма тоньше башни: удар по ней выше и суше
+          const thin = s.relays.some(q => q.id === e.prey);
+          this.play('hit', 'mob', thin ? 0.9 : 1.1, span(0.94, 1.06) * (thin ? 1.35 : 1), this.atTower(e.prey, 0.5), 0.16);
+        }
         break;
       case 'built':
-        this.play('built', 'main', 1, span(0.98, 1.02), this.atTower(e.tower));
+        this.play(e.kind === 'relay' ? 'relay_up' : 'built', 'main', 1, span(0.98, 1.02), this.atTower(e.tower));
         break;
       case 'upgraded':
         this.play('upgraded', 'main', 1, 1, this.atTower(e.tower));
@@ -235,11 +269,30 @@ export class Sound implements Audio {
         this.hunger.delete(e.tower);
         this.asked.delete(e.tower);
         if (e.why === 'broken') this.engine!.duck(0.4, 0.6);
-        this.play(e.why, 'main', 1, span(0.96, 1.04), this.at(e.cell.x + 0.5, e.cell.z + 0.5, 0.5, 0.6), 0.1);
+        this.rung.delete(e.tower);
+        this.play(
+          e.kind !== 'relay' ? e.why : e.why === 'broken' ? 'relay_down' : 'relay_off',
+          'main',
+          1,
+          span(0.96, 1.04),
+          this.at(e.cell.x + 0.5, e.cell.z + 0.5, 0.5, 0.6),
+          0.1,
+        );
         break;
+      case 'cut': {
+        // слышно всегда и ясно, сколько бы лучей ни погасло разом; бой на миг уступает
+        const at = this.atTower(e.tower, 0.8);
+        if (at !== CENTER) at.lp = 20000;
+        this.torn = true;
+        this.engine!.duck(0.55, 0.4);
+        this.play('cut', 'main', 1, span(0.97, 1.03), at, 0.3);
+        break;
+      }
       case 'aimed':
         // включение луча услышит update, когда поворот кончится
         this.turning[e.crystal & 15] = e.tower === null ? 0 : 1e-3;
+        // порванный луч никуда не ушёл: об этом уже сказал cut
+        if (this.torn && e.tower === null) break;
         this.play(
           'turn',
           'main',
@@ -354,12 +407,23 @@ export class Sound implements Audio {
         was = this.turning[i];
       if (was > 0 && c.turning <= 0) {
         this.turning[i] = 0;
-        if (c.tower === null) continue;
+        if (c.tower === null || !this.playing || this.chime(c)) continue;
         let n = 0;
         for (const q of s.crystals) if (q.tower === c.tower) n++;
         this.play('lock', 'main', 1, n > 1 ? 1.3348 : 1, this.atTower(c.tower, 0.5), 0.04);
       } else if (c.turning > 0) this.turning[i] = c.tower === null ? 0 : c.turning;
+      else if (c.via.length && this.playing) this.chime(c);
     }
+  }
+  /** Луч впервые прошёл через призму — россыпь стекла у неё. true — луч кончается на самой призме, обычный звон не нужен. */
+  private chime(c: Crystal) {
+    let end = false;
+    for (const r of this.ctx.sim.state.relays) {
+      if (this.rung.has(r.id) || (c.tower !== r.id && !c.via.includes(r.id))) continue;
+      this.rung.add(r.id);
+      if (this.play('ring', 'main', 1, span(0.99, 1.01), this.atTower(r.id, 0.5), 0.1) && c.tower === r.id) end = true;
+    }
+    return end;
   }
   /** Голодные башни жалуются по очереди, тихо и редко. */
   private hungry(towers: Tower[], dt: number) {
@@ -387,18 +451,20 @@ export class Sound implements Audio {
   /** Фон: ветер сильнее у края карты, сверчки смолкают от угрозы, источник гудит из замка. */
   private valley(s: State, run: boolean, dt: number) {
     const L = this.loops!,
+      W = this.weather!,
       { level } = this.ctx.sim,
       over = s.phase === 'over',
       c = level.castle,
       p = this.at(c.x + 0.5, c.z + 0.5, 3),
       near = p.gain,
       pan = p.pan;
-    L.wind.set(0.7 + 0.5 * (1 - near) + 0.35 * this.threat, 0, 1.5);
-    L.crickets.set(1 - Math.min(0.92, this.threat * 1.9), 0.25, this.threat > 0.1 ? 0.6 : 3);
+    L.wind.set((0.7 + 0.5 * (1 - near) + 0.35 * this.threat) * W.air.wind, 0, 1.5);
+    L.crickets.set((1 - Math.min(0.92, this.threat * 1.9)) * W.air.crickets, 0.25, this.threat > 0.1 ? 0.6 : 3);
     L.hum.set(over ? 0 : near * (0.6 + 0.4 * (s.store.mana / Math.max(1, s.store.max))), pan, over ? 1 : 0.4);
     L.horde.set(run ? this.hordeK : 0, this.hordePan, 0.35);
     L.burn.set(run ? this.burnK * 0.9 : 0, this.burnPan, 0.25);
-    if (this.threat > 0.1 || over || (this.nature -= dt) > 0) return;
+    W.update(dt, this.threat, over);
+    if (this.threat > 0.1 || over || !W.air.birds || (this.nature -= dt) > 0) return;
     this.nature = span(14, 34);
     this.spot.pan = span(-0.8, 0.8);
     this.spot.gain = span(0.5, 1);

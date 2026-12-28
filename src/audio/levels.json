@@ -7,5 +7,7 @@
   "wave": -15, "calm": -19, "fall": -12,
   "tap": -28, "open": -27, "close": -28, "deny": -23, "pick": -26,
   "owl": -36, "bird": -39,
-  "wind": -42, "crickets": -47, "hum": -40, "horde": -34, "burn": -36
+  "wind": -42, "crickets": -47, "hum": -40, "horde": -34, "burn": -36,
+  "relay_up": -20, "relay_down": -17, "relay_off": -23, "ring": -24, "cut": -18, "blocked": -23,
+  "water": -43, "reeds": -42, "rain": -38, "frog": -41, "bubble": -42, "thunder": -32
 }
