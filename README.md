@@ -36,6 +36,7 @@ pnpm run check                 # типы
 pnpm test                      # правила и звук
 pnpm run qa                    # полная партия мышью и касаниями
 node qa/novice.mjs             # новичок: нажимает только подсвеченное
+node qa/smooth.mjs             # плавность врагов по готовой картинке
 pnpm run cpu                   # нагрузка при 250 врагах
 pnpm run build && node qa/offline.mjs
 pnpm run shot --name=x --set=1 --crowd=120

@@ -4,14 +4,16 @@ import type { Ctx } from '../core/types';
 import type { Foes } from './foes';
 import { TOWER_TOP } from '../core/layout';
 const MAX = 160;
-const V = `attribute vec3 iPos;attribute vec4 iBar;uniform vec2 res;varying vec2 p;varying vec4 b;
+const V = `attribute vec3 iPos;attribute vec4 iBar;uniform vec2 res;varying vec2 p,o;varying vec4 b;
 void main(){vec4 c=projectionMatrix*viewMatrix*vec4(iPos,1.);vec2 s=vec2(iBar.x+2.,iBar.z>1.5?5.:4.);b=iBar;
-  vec2 o=floor((c.xy*.5+.5)*res+.5)+vec2(-floor(s.x*.5),0.);p=position.xy*s;gl_Position=vec4((o+p)/res*2.-1.,-1.,1.);}`;
+  vec2 e=(c.xy*.5+.5)*res,g=floor(e+.5);o=e-g;p=position.xy*s;gl_Position=vec4((g+vec2(-floor(s.x*.5),0.)+p)/res*2.-1.,-1.,1.);}`;
 const F = `varying vec2 p;varying vec4 b;
 void main(){vec2 q=floor(p);float h=b.z>1.5?4.:3.;vec3 c=vec3(.05,.05,.09);
   if(q.x>=1.&&q.x<=b.x&&q.y>=1.&&q.y<h){bool on=q.x-1.<floor(b.y*b.x+.5);
     c=b.z<.5?(on?mix(vec3(1.,.25,.2),vec3(.55,.9,.3),b.y):vec3(.2,.1,.12)):b.z<1.5?(on?vec3(1.,.75,.3):vec3(.25,.12,.1)):(on?vec3(.3,1.,.92)*(b.w>.5?.45:1.):vec3(.08,.18,.22));}
   gl_FragColor=vec4(c,1.);}`;
+/** Полоска едет вместе с врагом: пишет свой сдвиг поверх всех. */
+const MOVE = `varying vec2 o;void main(){gl_FragColor=vec4(o,0.,1.);}`;
 export class Bars {
   private geo = new THREE.InstancedBufferGeometry();
   private pos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
@@ -22,10 +24,15 @@ export class Bars {
     this.geo.setIndex([0, 1, 2, 0, 2, 3]);
     this.geo.setAttribute('iPos', this.pos.setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('iBar', this.bar.setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: F, uniforms: { res: this.res }, depthTest: false, depthWrite: false, transparent: true, toneMapped: false }));
-    m.frustumCulled = false;
-    m.renderOrder = 20;
-    ctx.stage.scene.add(m);
+    for (const [fragmentShader, to] of [
+      [F, ctx.stage.scene],
+      [MOVE, ctx.stage.movers],
+    ] as const) {
+      const m = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ vertexShader: V, fragmentShader, uniforms: { res: this.res }, depthTest: false, depthWrite: false, transparent: to === ctx.stage.scene, toneMapped: false }));
+      m.frustumCulled = false;
+      m.renderOrder = 20;
+      to.add(m);
+    }
   }
   update(foes: Foes, time: number) {
     const { stage, sim, entities } = this.ctx;

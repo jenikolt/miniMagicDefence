@@ -68,6 +68,12 @@ export interface Stage {
   /** Размер картинки в игровых пикселях. */
   readonly gw: number;
   readonly gh: number;
+  /** Сцена сдвигов: движущееся рисует сюда, на какую долю игрового пикселя оно отстало от сетки (docs/ART.md). */
+  readonly movers: THREE.Scene;
+  /** Глубина готового кадра для материалов movers. */
+  readonly depth: { value: THREE.Texture | null };
+  /** Есть ли что сдвигать; ставит слой врагов каждый кадр. */
+  moving: boolean;
   /** Мир → точка экрана в CSS-пикселях. */
   project(x: number, y: number, z: number): { x: number; y: number };
   /** Точка экрана → место на земле с учётом высоты холмов; null — мимо карты. */

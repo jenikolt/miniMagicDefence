@@ -133,14 +133,14 @@ export async function boot(canvas: HTMLCanvasElement) {
     perf.draw += performance.now() - t;
     perf.frames++;
   };
-  // цикл: 60 к/с в игре, 30 на спокойной паузе, стоп в фоне
+  // цикл: в игре — каждый кадр экрана до 110 Гц, выше — через один (120 → 60, 144 → 72); 30 на спокойной паузе, стоп в фоне
   let raf = 0,
     prev = 0;
   function loop(now: number) {
     raf = requestAnimationFrame(loop);
     const gap = now - prev,
-      want = !ctx.run.paused || active() || game.busy() ? 15 : 32;
-    if (gap < want - 1.5) return;
+      want = !ctx.run.paused || active() || game.busy() ? 9 : 30.5;
+    if (gap < want) return;
     prev = now;
     step(Math.min(0.1, gap / 1000));
     draw();

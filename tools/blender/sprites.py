@@ -1,4 +1,4 @@
-# sprites.py — съёмка врагов: 8 направлений × 16 кадров каждого вида → атлас assets/sprites/enemies.png и enemies.json.
+# sprites.py — съёмка врагов: 8 направлений × 33 кадра каждого вида → атлас assets/sprites/enemies.png и enemies.json.
 #   sh tools/blender/run.sh sprites                          записать атлас
 #   sh tools/blender/run.sh sprites --only=pack --zoom=4     лист qa/tmp/model/sprite-pack.png для осмотра (атлас не пишется)
 # Вид врага — функция в e_*.py: @enemy('pack') def pack(p, anim, t). p — Part из common.py, лицом к +Z, ступни на y=0, единица — клетка.
@@ -7,7 +7,8 @@
 import os, time, zlib, hashlib
 SIZE, PPU, SS = 64, 40 / math.sqrt(2), 4        # кадр, игровых пикселей на клетку (src/core/layout.ts), запас чёткости
 FOOT = (32, 14)                                  # точка ступней в кадре: слева, снизу
-ANIMS = [('walk', 6), ('hit', 5), ('die', 5)]    # всего 16
+ANIMS = [('walk', 16), ('hit', 9), ('die', 8)]   # всего 33: направление — строка атласа
+PER = sum(n for _, n in ANIMS)
 ENEMY, ENEMY_FILE = {}, {}
 C30, S30 = math.cos(math.pi / 6), .5
 LIGHT = unit(np.array([-.55, .75, .45]))         # в осях экрана: слева, сверху, к зрителю
@@ -19,6 +20,12 @@ def enemy(name):
     def deco(f): ENEMY[name] = f; ENEMY_FILE[name] = f"{HERE}/{f.__code__.co_filename}"; return f
     return deco
 
+def pose(t, keys):
+    """Поза между ключами {фаза: число или вложенные наборы}: плавный переход от одного к другому."""
+    ks = sorted(keys); b = next((k for k in ks if k >= t), ks[-1]); a = max((k for k in ks if k <= t), default=ks[0])
+    q = 0 if a == b else (t - a) / (b - a); q = q * q * (3 - 2 * q)
+    mix = lambda x, y: tuple(mix(i, j) for i, j in zip(x, y)) if isinstance(x, tuple) else x + (y - x) * q
+    return mix(keys[a], keys[b])
 def limb(p, mat, a, b, r, r2=None): p.rod(mat, a, b, r, r2, seg=6)
 def gait(ph, step, lift):
     """Шаг одной ноги: половину круга стопа стоит и уезжает назад, половину летит вперёд. → (z, высота)."""
@@ -112,15 +119,15 @@ def make_sprites(opt):
             img = np.concatenate([np.concatenate(r, 1) for r in F], 0); a = img[..., 3:] / 255
             img = np.concatenate([(img[..., :3] * a + np.array(HEX['grass']) * (1 - a)).astype(np.uint8), np.full_like(img[..., 3:], 255)], 2)
             os.makedirs(ROOT + '/qa/tmp/model', exist_ok=True)
-            png(f'{ROOT}/qa/tmp/model/sprite-{n}.png', img.repeat(z, 0).repeat(z, 1)); print('лист', f'qa/tmp/model/sprite-{n}.png: строки — направления, столбцы — шаг 6, удар 5, гибель 5')
+            png(f'{ROOT}/qa/tmp/model/sprite-{n}.png', img.repeat(z, 0).repeat(z, 1)); print('лист', f'qa/tmp/model/sprite-{n}.png: строки — направления, столбцы —', ', '.join(f'{a} {n}' for a, n in ANIMS), '')
         return
-    # атлас: 32 кадра в строке — два направления по 16; вид занимает 4 строки
-    atlas = np.zeros((4 * len(names) * SIZE, 32 * SIZE, 4), np.uint8); J = dict(size=SIZE, foot=FOOT, cols=32, kinds={})
+    # атлас: строка — одно направление, вид занимает 8 строк
+    atlas = np.zeros((8 * len(names) * SIZE, PER * SIZE, 4), np.uint8); J = dict(size=SIZE, foot=FOOT, cols=PER, **dict(ANIMS), kinds={})
     for k, n in enumerate(names):
-        F, h = frames(n); J['kinds'][n] = dict(base=k * 128, h=round(h, 2))
+        F, h = frames(n); J['kinds'][n] = dict(base=k * 8 * PER, h=round(h, 2))
         for d in range(8):
-            for f in range(16):
-                i = k * 128 + d * 16 + f; y, x = i // 32 * SIZE, i % 32 * SIZE; atlas[y:y + SIZE, x:x + SIZE] = F[d][f]
+            for f in range(PER):
+                y, x = (k * 8 + d) * SIZE, f * SIZE; atlas[y:y + SIZE, x:x + SIZE] = F[d][f]
     os.makedirs(ROOT + '/assets/sprites', exist_ok=True)
     png(ROOT + '/assets/sprites/enemies.png', atlas); json.dump(J, open(ROOT + '/assets/sprites/enemies.json', 'w'))
     print('атлас', atlas.shape, os.path.getsize(ROOT + '/assets/sprites/enemies.png') // 1024, 'КБ')

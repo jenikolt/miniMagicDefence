@@ -5,7 +5,7 @@ def pack(p, anim, t):
     # галоп: тело качается, лапы собираются под брюхом и вытягиваются
     w = 2 * PI * t if walk else 0
     pitch = 9 * math.sin(w) if walk else 0; hop = .06 * (1 + math.cos(w * 1)) if walk else 0
-    dz, dy, lean, jaw = {0: (0, 0, 0, 4), .25: (-.2, -.1, -6, 14), .5: (.27, .12, -12, 38), .75: (.2, 0, 10, 0), 1: (0, 0, 0, 4)}[t] if anim == 'hit' else (0, 0, 0, 10)
+    dz, dy, lean, jaw = pose(t, {0: (0, 0, 0, 4), .25: (-.2, -.1, -6, 14), .5: (.27, .12, -12, 38), .75: (.2, 0, 10, 0), 1: (0, 0, 0, 4)}) if anim == 'hit' else (0, 0, 0, 10)
     roll = min(1, f * 1.3) * 86
     with p.at(-.3 * f, .1 * f + .22 * math.sin(f * PI), 0, rz=-roll, ry=25 * f, k=.93):
         with p.at(0, hop + dy, dz, rx=pitch + lean):
@@ -24,7 +24,7 @@ def pack(p, anim, t):
             for z0, ph, y0 in ((.22, .5, .4), (-.32, 0, .4)):
                 if walk:
                     z, y = gait(t + ph + q * .07, .27, .15); y += hop * .6
-                elif anim == 'hit': z, y = {0: (0, 0), .25: (.12, 0), .5: (.26, .24) if z0 > 0 else (-.26, 0), .75: (.12, .02), 1: (0, 0)}[t]; z -= dz * (z0 < 0) * .5
+                elif anim == 'hit': z, y = pose(t, {0: (0, 0), .25: (.12, 0), .5: (.26, .24) if z0 > 0 else (-.26, 0), .75: (.12, .02), 1: (0, 0)}); z -= dz * (z0 < 0) * .5
                 else: z, y = f * (.12 if z0 > 0 else -.12), 0
                 top = (q * .13, y0 + hop + dy, z0 + dz); foot = (q * .16, .05 + y, z0 + dz + z)
                 knee = (q * .17, (top[1] + foot[1]) / 2 + .02, (top[2] + foot[2]) / 2 + (.07 if z0 > 0 else -.1))

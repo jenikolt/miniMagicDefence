@@ -7,13 +7,16 @@ const FINAL = `
 uniform sampler2D map,dep,glow;uniform vec2 res;uniform float bloom;varying vec2 v;
 vec4 tap(ivec2 p){return texelFetch(map,clamp(p,ivec2(0),ivec2(res)-1),0);}
 float z(ivec2 p){return texelFetch(dep,clamp(p,ivec2(0),ivec2(res)-1),0).r*159.;}
+/* у спрайтов контур свой; земля рядом с ними не темнеет, иначе тёмная кайма отстаёт от врага */
+float own(ivec2 p,float z){return tap(p).a>.97?1e3:z;}
 float bayer(ivec2 p){int x=p.x&3,y=p.y&3;int a=x^y;return (float(((a&1)<<3)|((y&1)<<2)|((a&2))|((y&2)>>1))+.5)/16.;}
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy);
   vec4 s=tap(p);vec3 c=s.rgb;
   float d=z(p),l=z(p-ivec2(1,0)),r=z(p+ivec2(1,0)),u=z(p+ivec2(0,1)),b=z(p-ivec2(0,1));
   /* контур: пиксель за чужим краем темнеет в свой цвет, не в чёрный */
-  float o=smoothstep(.35,.9,d-min(min(l,r),min(u,b)));
+  float n=min(min(own(p-ivec2(1,0),l),own(p+ivec2(1,0),r)),min(own(p+ivec2(0,1),u),own(p-ivec2(0,1),b)));
+  float o=smoothstep(.35,.9,d-n);
   float seen=s.a<.5?s.a*s.a*4.:clamp((1.-s.a)*2.2,0.,1.);
   c*=mix(vec3(1.),vec3(.34,.33,.42),o*seen);
   /* изломы граней: выпуклое ребро ловит свет, вогнутый угол в тени. Метка .5 в альфе — поверхность мира; туман края карты ведёт её к 0, спрайты и эффекты к 1, и рисунок граней под ними гаснет */
@@ -59,6 +62,7 @@ export class Post {
     this.final = m(FINAL, { map: this.rt.texture, dep: this.rt.depthTexture, glow: this.a.texture, res: new THREE.Vector2(), bloom: 0.8 });
     this.blur = m(BLUR, { map: null, dir: new THREE.Vector2(), cut: 0 });
     this.quad.frustumCulled = false;
+    stage.depth.value = this.rt.depthTexture;
     this.resize(stage.gw, stage.gh);
   }
   /** Цель, в которую рисуется сцена: по ней прогреваются шейдеры. */
@@ -82,6 +86,11 @@ export class Post {
     r.setRenderTarget(this.rt);
     r.clear();
     r.render(scene, camera);
+    if (this.stage.moving) {
+      r.setRenderTarget(this.stage.shift);
+      r.clear();
+      r.render(this.stage.movers, camera);
+    }
     u.map.value = this.rt.texture;
     u.dir.value.set(2 / gw, 0);
     u.cut.value = 0.85;

@@ -20,7 +20,7 @@
 
 ## Враги
 
-`e_infantry.py`, `e_pack.py`, `e_armor.py` → `assets/sprites/enemies.png` (2048×768) и `enemies.json`. Правила съёмки — в начале `sprites.py`.
+`e_infantry.py`, `e_pack.py`, `e_armor.py` → `assets/sprites/enemies.png` (2112×1536, строка — одно направление) и `enemies.json`. Правила съёмки — в начале `sprites.py`.
 
 | Вид | Рост | Приметы |
 |---|---|---|

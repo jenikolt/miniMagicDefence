@@ -3,7 +3,7 @@
 def infantry(p, anim, t):
     walk = anim == 'walk'
     hop = .05 * abs(math.cos(t * 2 * PI)) if walk else 0
-    jab = {0: 0, .25: -.22, .5: .17, .75: .16, 1: 0}[t] if anim == 'hit' else 0
+    jab = pose(t, {0: 0, .25: -.22, .5: .17, .75: .16, 1: 0}) if anim == 'hit' else 0
     f = t if anim == 'die' else 0
     # падает на спину и съезжает вперёд, чтобы лежать серединой в кадре
     with p.at(0, .07 * f + .3 * math.sin(f * PI), .48 * f, rx=-86 * min(1, f * 1.2)):

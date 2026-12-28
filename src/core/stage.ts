@@ -12,8 +12,22 @@ export function pickQuality(): Quality {
 }
 const VERT = `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 /** Последний шаг: целое увеличение без сглаживания. Сдвиг на доли игрового пикселя делает прокрутку плавной, а сетку — неподвижной. */
-const BLIT = `uniform sampler2D map;uniform vec2 off;uniform float px;
-void main(){vec2 p=floor((gl_FragCoord.xy+off)/px);gl_FragColor=vec4(texelFetch(map,ivec2(p),0).rgb,1.);}`;
+const BLIT = `uniform sampler2D map,shift;uniform vec2 off;uniform float px,movers;
+/* Враги нарисованы по сетке, а в shift лежит, на какую долю игрового пикселя каждый отстал от своего места. Здесь их пиксели ставятся точно: движение идёт по экранным пикселям, рисунок остаётся крупным. */
+vec4 best;ivec2 from;vec2 at;
+void look(ivec2 n){vec4 s=texelFetch(shift,n,0);if(s.a>.5&&s.z<best.z&&floor((at-floor(s.xy*px+.5))/px)==vec2(n)){best=s;from=n;}}
+bool still(ivec2 n){return texelFetch(shift,n,0).a<.5;}
+void main(){
+  at=floor(gl_FragCoord.xy+off);ivec2 p=ivec2(floor(at/px));from=p;
+  if(movers>.5){
+    best=vec4(0.,0.,9.,0.);
+    vec2 k=(at+.5)/px-vec2(p);ivec2 s=ivec2(k.x<.5?-1:1,k.y<.5?-1:1),h=ivec2(s.x,0),v=ivec2(0,s.y);
+    look(p);look(p+h);look(p+v);look(p+s);
+    /* враг отсюда сдвинулся: открылась полоска того, что рядом */
+    if(best.a<.5&&!still(p))from=still(p+h)?p+h:still(p+v)?p+v:still(p+s)?p+s:p;
+  }
+  gl_FragColor=vec4(texelFetch(map,from,0).rgb,1.);
+}`;
 
 /** Рендерер, камера, прокрутка, масштаб ступенями, перевод координат. Свет и обработка кадра — в src/art. */
 export class Stage implements IStage {
@@ -22,6 +36,13 @@ export class Stage implements IStage {
   renderer: THREE.WebGLRenderer;
   /** Готовая картинка в игровых пикселях (цвет уже для экрана). */
   out = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  /** Сдвиг движущихся: xy — доля игрового пикселя, z — глубина, a — есть ли. Заполняет Post из сцены movers. */
+  shift = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  movers = new THREE.Scene();
+  /** Глубина готового кадра: по ней movers отбрасывают закрытое. */
+  depth: { value: THREE.Texture | null } = { value: null };
+  /** Есть ли в кадре движущиеся. */
+  moving = false;
   onResize: ((gw: number, gh: number) => void) | null = null;
   pixel = 2;
   gw = 4;
@@ -60,7 +81,7 @@ export class Stage implements IStage {
       new THREE.ShaderMaterial({
         vertexShader: VERT,
         fragmentShader: BLIT,
-        uniforms: { map: { value: this.out.texture }, off: { value: new THREE.Vector2() }, px: { value: 2 } },
+        uniforms: { map: { value: this.out.texture }, shift: { value: this.shift.texture }, movers: { value: 0 }, off: { value: new THREE.Vector2() }, px: { value: 2 } },
         depthTest: false,
         depthWrite: false,
         toneMapped: false,
@@ -90,6 +111,7 @@ export class Stage implements IStage {
     this.gw = even(this.W);
     this.gh = even(this.H);
     this.out.setSize(this.gw, this.gh);
+    this.shift.setSize(this.gw, this.gh);
     this.onResize?.(this.gw, this.gh);
     this.move(0, 0);
     this.place();
@@ -156,6 +178,7 @@ export class Stage implements IStage {
   }
   /** Вывести готовую картинку на экран. */
   blit() {
+    this.quad.material.uniforms.movers.value = this.moving ? 1 : 0;
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quad, this.flat);
   }

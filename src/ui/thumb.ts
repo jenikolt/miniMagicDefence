@@ -6,7 +6,7 @@ export function thumb(ctx: Ctx, kind: EnemyKind) {
   const c = document.createElement('canvas'),
     S = meta.size,
     k = (meta.kinds as Record<string, { base: number }>)[kind] ?? { base: 0 },
-    i = k.base + 16,
+    i = k.base + meta.cols,
     im = ctx.assets.texture('enemies')?.image as CanvasImageSource | undefined;
   c.width = 44;
   c.height = 40;
