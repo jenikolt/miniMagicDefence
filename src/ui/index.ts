@@ -6,7 +6,7 @@ export interface Shell extends UI {
   root: HTMLElement;
   /** Обновление панели боя: ставит игра. */
   hud: ((dt: number) => void) | null;
-  title(o: { resume: { wave: number } | null; best: { wave: number; score: number }; on: (what: 'resume' | 'new') => void }): void;
+  title(o: { resume: { wave: number; name: string } | null; best: { wave: number; score: number }; shelf: boolean; on: (what: 'resume' | 'new' | 'shelf') => void }): void;
   hideTitle(): void;
   modal(cls: string, ...kids: (Node | string | null)[]): { box: HTMLElement; close(): void };
   readonly open: boolean;
@@ -54,11 +54,13 @@ export function createUI(ctx: Ctx): Shell {
       const fresh = btn('Новая оборона', () => o.on('new'), o.resume ? '' : 'main');
       if (o.resume) {
         const r = btn('Продолжить', () => o.on('resume'), 'main');
-        r.append(el('small', '', o.resume.wave ? `волна ${o.resume.wave}` : 'перед первой волной'));
+        r.append(el('small', '', `${o.resume.name}, ${o.resume.wave ? `волна ${o.resume.wave}` : 'перед первой волной'}`));
         r.dataset.next = '';
         s.append(r);
       } else fresh.dataset.next = '';
-      s.append(fresh, btn('Как играть', () => ui.help(), 'link'));
+      s.append(fresh);
+      if (o.shelf) s.append(btn('Карты', () => o.on('shelf'), ''));
+      s.append(btn('Как играть', () => ui.help(), 'link'));
       if (o.best.score) s.append(el('p', 'best', `Лучшая оборона: волна ${o.best.wave}, ${o.best.score.toLocaleString('ru-RU')} очков`));
       intro.hidden = false;
       document.body.classList.remove('started');
@@ -94,7 +96,7 @@ export function createUI(ctx: Ctx): Shell {
       const rows: [string, string, string][] = [
         ['Двигать карту', 'один палец', 'перетаскивание, WASD'],
         ['Масштаб', 'два пальца', 'колесо'],
-        ['Построить', 'выбрать башню, коснуться места, «Поставить»', '1–3, щелчок'],
+        ['Построить', 'выбрать карточку, коснуться места, «Поставить»', '1–4, щелчок'],
         ['Перенаправить луч', 'протянуть от кристалла или башни к другой башне', 'так же'],
         ['Дать башне луч', 'коснуться башни, «Дать луч»', 'щелчок, F'],
         ['Пауза, строить можно', 'кнопка вверху', 'пробел'],
@@ -108,6 +110,7 @@ export function createUI(ctx: Ctx): Shell {
           `<h2>Как играть</h2><ul>
           <li>${icon('mana')}<span>Замок тянет к башням <b>лучи маны</b>. Один кристалл держит один луч. Башня без луча стреляет несколько секунд и гаснет.</span></li>
           <li>${icon('beam')}<span>Главный приём: во время волны <b>перебросьте луч</b> туда, где горячо. Два луча на одной башне бьют сильнее обычного.</span></li>
+          <li>${icon('relay')}<span><b>Серый утёс</b> не пропускает луч, за ним остаётся тень. <b>Призма</b> обведёт луч или разделит его между башнями рядом.</span></li>
           <li>${icon('up')}<span>На холме башня недосягаема и стреляет дальше. В поле её могут сломать.</span></li>
           <li>${icon('coin')}<span>Траты уменьшают кошелёк, но не рекорд.</span></li></ul>
           <table><tr><th></th><th>Телефон</th><th>Компьютер</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`,

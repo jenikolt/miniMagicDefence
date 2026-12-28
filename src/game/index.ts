@@ -1,5 +1,5 @@
 // Ход игры: заставка с показательным боем, партия, пауза, сохранение, падение замка.
-import type { Ctx, Part, Sim } from '../core/types';
+import type { Ctx, Level, Part, Sim } from '../core/types';
 import type { Stage } from '../core/stage';
 import type { Shell } from '../ui';
 import { bindInput } from '../core/input';
@@ -7,9 +7,10 @@ import { createSim, makeLevel } from '../sim';
 import { createHud } from '../ui/hud';
 import { btn, el, fmt } from '../ui/dom';
 import { Play } from './play';
-import { best, load, record, save, wipe, type Saved } from './save';
-import { epilogue } from './content';
-export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number): void; play: Play } {
+import { Vault, mapId, taught, type Best, type Game } from './vault';
+import { chooser, clock, confirm, library } from '../ui/maps';
+import { epilogue, mapName } from './content';
+export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number, lesson?: boolean): void; play: Play } {
   const stage = ctx.stage as Stage,
     ui = ctx.ui as Shell,
     play = new Play(ctx),
@@ -20,7 +21,9 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     since = 0,
     fallen = -1,
     drift = 0,
-    saved: Saved | null = null;
+    /** Уже сказали, что браузер не сохраняет. */
+    warned = false;
+  const vault = new Vault();
   const hud = createHud(ctx, ui, play, {
     wave: () => {
       if (play.do({ do: 'wave' }).ok) held = false;
@@ -32,9 +35,13 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     },
     menu: () => {
       ctx.events.emit('ui', 'open');
-      ui.settings([keep(btn('Как играть', () => ui.help(), '')), btn('Закончить и выйти', () => leave(), 'quiet')]);
+      const l = ctx.sim.level,
+        star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
+      star.disabled = vault.has(mapId(l));
+      ui.settings([keep(star), keep(btn('Как играть', () => ui.help(), '')), btn('Выйти, партия сохранится', () => leave(), 'quiet')]);
     },
     zoom: d => input.zoom(d),
+    taught: () => taught.set(),
   });
   const keep = (b: HTMLButtonElement) => ((b.dataset.keep = ''), b);
   ui.hud = dt => {
@@ -55,7 +62,14 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   };
   const keepSafe = (now = false) => {
     since = 0;
-    if (started && fallen < 0 && ctx.sim.state.phase !== 'over') void save(ctx.sim.level, ctx.sim.snapshot(), now);
+    const s = ctx.sim.state;
+    // нетронутую карту в список не кладём
+    if (!started || fallen >= 0 || s.phase === 'over' || !(s.wave || s.stats.built || s.stats.relays)) return;
+    void vault.save(ctx.sim.level, ctx.sim.snapshot(), now).then(ok => {
+      if (ok || warned || now) return;
+      warned = true;
+      play.say('Браузер не даёт сохранять: партия живёт, пока открыта страница', true);
+    });
   };
   function run(sim: Sim, resumed: boolean) {
     started = true;
@@ -76,13 +90,43 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     void navigator.storage?.persist?.().catch(() => false);
     keepSafe();
   }
-  const begin = (seed = Math.floor(Math.random() * 1e6) + 1) => run(createSim(makeLevel(seed)), false);
+  async function keepMap(l: Level, b: HTMLButtonElement, best: Best | null = null) {
+    b.disabled = true;
+    b.textContent = (await vault.keep(l, best)) ? 'Карта сохранена' : 'Браузер не сохранил';
+    ctx.events.emit('ui', 'pick');
+  }
+  const roll = () => Math.floor(Math.random() * 1e6) + 1,
+    fresh = (l: Level) => run(createSim(l), false),
+    /** Сразу партия на карте с этим зерном: снимки и проверки. */
+    begin = (seed = roll(), lesson = false) => fresh(makeLevel(seed, lesson));
+  /** Начатую на этой карте партию молча не стираем. */
+  function start(l: Level, cancel: () => void) {
+    const old = vault.games.find(g => g.id === mapId(l) && g.state);
+    if (!old) return fresh(l);
+    cancel();
+    confirm(ui, 'Начать заново?', `На этой карте уже есть партия${old.state!.wave ? `, волна ${old.state!.wave}` : ''}. Новая займёт её место.`, 'Начать заново', () => fresh(l));
+  }
+  const pick = (cancel: () => void) => chooser(ui, { level: makeLevel(roll()), best: null, next: () => makeLevel(roll()), play: l => start(l, cancel), cancel }),
+    replay = (l: Level, best: Best | null, cancel: () => void) => chooser(ui, { level: l, best, next: null, play: q => start(q, cancel), cancel }),
+    resume = (g: Game) => run(createSim(g.level, g.state!), true),
+    /** Первая партия — на учебной карте. */
+    newGame = (cancel: () => void) => (taught.get() || vault.games.length || vault.maps.length ? pick(cancel) : begin(undefined, true)),
+    shelf = (cancel: () => void) =>
+      library(ui, () => ({
+        games: vault.games,
+        maps: vault.maps,
+        resume,
+        replay: (l, best) => replay(l, best, cancel),
+        dropGame: g => vault.dropGame(g.id),
+        dropMap: q => vault.dropMap(q.id),
+        lesson: () => begin(undefined, true),
+        cancel,
+      }));
   function leave() {
     keepSafe(true);
     started = false;
     play.enabled = false;
     play.reset();
-    saved = ctx.sim.state.phase === 'over' ? null : { level: ctx.sim.level, state: ctx.sim.snapshot() };
     demo();
   }
   /** За заставкой идёт бой на готовой карте. */
@@ -106,37 +150,51 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     for (let k = 0; k < 500; k++) sim.step();
     ctx.use(sim);
     document.body.classList.remove('fallen');
+    title();
+  }
+  function title() {
+    const g = vault.games.find(g => g.state);
     ui.title({
-      resume: saved && { wave: saved.state.wave },
-      best: best(),
+      resume: g ? { wave: g.state!.wave, name: mapName(g.level) } : null,
+      best: vault.best(),
+      shelf: vault.games.length + vault.maps.length > 0,
       on: w => {
         ctx.audio.unlock();
-        if (w === 'resume' && saved) run(createSim(saved.level, saved.state), true);
-        else begin();
+        if (w === 'resume' && g) resume(g);
+        else if (w === 'shelf') shelf(title);
+        else newGame(title);
       },
     });
   }
   function ending() {
     const s = ctx.sim.state,
       e = epilogue(s),
-      won = record({ wave: s.wave, score: s.score }),
-      time = `${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}`,
-      seed = ctx.sim.level.seed,
+      level = ctx.sim.level,
+      mine: Best = { wave: s.wave, score: s.score, time: s.time },
+      won = vault.record(level, mine),
+      // после окна итога под ним снова заставка
+      home = () => demo(),
       cell = (v: string, n: string) => el('div', '', el('b', '', v), el('small', '', n)),
+      star = btn(vault.has(mapId(level)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(level, star, mine), ''),
       m = ui.modal(
         'end',
+        el('p', 'place', mapName(level)),
         el('h2', '', e.title),
         el('p', 'why', e.why),
-        el('div', 'sums', cell(String(s.wave), 'волна'), cell(time, 'продержались'), cell(fmt(s.score), won ? 'очков, рекорд' : 'очков')),
+        el('div', 'sums', cell(String(s.wave), 'волна'), cell(clock(s.time), 'продержались'), cell(fmt(s.score), won.all ? 'очков, рекорд' : won.map ? 'очков, рекорд карты' : 'очков')),
         e.lines.length ? el('ul', '', ...e.lines.map(l => el('li', '', l))) : null,
+        won.was ? el('p', 'was', `Прежний рекорд этой карты: волна ${won.was.wave}, ${fmt(won.was.score)} очков`) : null,
         e.advice ? el('p', 'advice', e.advice) : null,
         el(
           'div',
           'acts',
-          btn('Новая карта', () => (m.close(), begin())),
-          btn('Та же карта', () => (m.close(), begin(seed)), ''),
+          btn('Новая карта', () => (m.close(), home(), pick(() => {}))),
+          btn('Та же карта', () => (m.close(), fresh(level)), ''),
+          star,
+          btn('В начало', () => (m.close(), home()), 'quiet'),
         ),
       );
+    star.disabled = vault.has(mapId(level));
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
@@ -146,8 +204,9 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   addEventListener('pagehide', () => keepSafe(true));
   document.addEventListener('pointerdown', () => ctx.audio.unlock(), { capture: true });
   document.addEventListener('keydown', () => ctx.audio.unlock(), { capture: true });
-  void load()
-    .then(s => (saved = s))
+  void vault
+    .load()
+    .catch(() => {})
     .finally(() => started || demo());
   return {
     play,
@@ -164,7 +223,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
           play.enabled = false;
           document.body.classList.add('fallen');
           ctx.events.emit('over', null);
-          void wipe();
+          void vault.dropGame(mapId(ctx.sim.level));
         }
     },
     update(dt) {
@@ -181,7 +240,6 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       if (fallen >= 0 && (fallen += dt) > 5.5) {
         fallen = -1;
         started = false;
-        saved = null;
         ending();
       }
       if (started || !document.body.classList.contains('bare')) ctx.run.paused = started ? (held || ui.open) && fallen < 0 : ui.open;

@@ -25,7 +25,7 @@ const text = (e: Element, s: string) => {
       else delete e.dataset.next;
     }
   };
-export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; pause(): void; speed(): void; menu(): void; zoom(d: number): void }) {
+export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; pause(): void; speed(): void; menu(): void; zoom(d: number): void; taught(): void }) {
   const root = html(
     'div',
     'hud',
@@ -383,8 +383,16 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     slotNow: ReturnType<typeof play.freeSlot> = null,
     advLeft = 0,
     advKey = '';
+  const skip = btn('Пропустить обучение', () => {
+    for (const l of LESSONS) done.add(l.id);
+    act.taught();
+  }, '');
+  skip.id = 'skip';
+  goal.append(skip);
   function coach(dt: number) {
     const s = play.s;
+    skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => done.has(l.id));
+    if (ctx.sim.level.mission.lesson && s.wave > 2) act.taught();
     quiet = play.acted !== lastActed ? 0 : quiet + dt;
     lastActed = play.acted;
     for (const l of LESSONS) if (l.ready(s) && l.done(s)) done.add(l.id);
@@ -511,6 +519,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
             if (p) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y, p.z, 1.6);
           }
         } else if (e.e === 'gone') unmark('hungry' + e.tower);
+        else if (e.e === 'cut' && !play.relay(e.tower)) say(play.tower(e.tower) ? 'Призма сломана: луч погас' : 'Луч погас', true);
       }
     },
     update(dt: number) {

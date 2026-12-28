@@ -1,5 +1,5 @@
 // Значки 16×16, рисованные клетками: каждая буква строки — цвет, точка — пусто.
-const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f' };
+const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a' };
 const A: Record<string, string> = {
   spark: '.....vvv/....vvv./...vvv../..vvv.../.vvwvvv./....vvv./...vvv../..vvv.../..vv..../.vv...../.v......',
   flame: '....o..../...oo..../...ooo.o./..ooooo../.ooyyooo./.oyyyyoo./ooywwyoo./ooywwyoo./.oyyyyo../..oooo...',
@@ -18,6 +18,16 @@ const A: Record<string, string> = {
   beam: '......ttt/......twt/.....tttt/....tt.../...tt..../..tt...../.tt....../tt......./t........',
   sword: '.......ww/......www/.....www./.g..www../.ggwww.../..ggw..../.dggg..../dd..gg.../d........',
   skull: '..wwwww../.wwwwwww./wwwwwwwww/w..www..w/w..www..w/wwww.wwww/.wwwwwww./..w.w.w../..w.w.w..',
+  trash: '...sss.../.sssssss./........./..sssss../..sSsSs../..sSsSs../..sSsSs../..sSsSs../..sssss..',
+  crag: '....s..../...ss..../...ssS.s./..sssSss./..ssSSssS/.sssSsssS/.ssSSssSS/sssSsssSS',
+  water: '.bb...bb./b..b.b..b/....b..../.BB...BB./B..B.B..B/....B..../.bb...bb./b..b.b..b',
+  swamp: '..g...g../..g.g.g../..d.g.d../..l.d.l../..l.l.l../.TTTTTTT./TTtTTTtTT/.TTTTTTT.',
+  gates: '..rr...../..rrrr.../..rrrrrr./..rrrr.../..rr...../..w....../..w....../..w......',
+  drought: '....y..../.y..y..y./..yyyyy../..ygggy../yyygggyyy/..ygggy../..yyyyy../.y..y..y./....y....',
+  storm: '..sssss../.sssssss./sssssssss/...yy..../..yyy..../...yyy.../....y..../...y.....',
+  fog: '.sssssss./........./ssssss.ss/........./.ss.sssss/........./ssssssss.',
+  swarm: '..d....../.dddd.d../dwdddddd./...ddddd./...d...d./......d../....dddwd/.....d..d',
+  iron: '..sssss../.sSSSSSs./.sSwSwSs./.sSSSSSs./.sssSsss./..ssSss../..ssSss../...s.s...',
   x: 'w.....w/.w...w./..w.w../...w.../..w.w../.w...w./w.....w',
 };
 const cache = new Map<string, string>();

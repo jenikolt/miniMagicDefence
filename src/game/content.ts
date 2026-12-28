@@ -1,6 +1,6 @@
 // Тексты игры: башни, враги, обучение, итог обороны. Правила — src/sim, здесь только слова и выбор слов по состоянию.
 import { sourceCost } from '../sim/numbers';
-import type { EnemyKind, Side, State, TowerKind } from '../sim/schema';
+import type { EnemyKind, ModifierId, Side, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
   spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая', bad: 'латники' },
   flame: { name: 'Пламя', about: 'Поджигает землю под ногами', good: 'пехота и латники', bad: 'быстрые: проскочат' },
@@ -167,3 +167,6 @@ export function epilogue(s: State): { title: string; why: string; lines: string[
     advice,
   };
 }
+// черновик ведущего, чтобы сборка шла: переписывает геймдизайнер
+export const mapName = (l: { seed: number }) => `Долина ${l.seed}`;
+export const mapNotes = (_: unknown): { icon: 'crag' | 'water' | 'swamp' | 'gates' | ModifierId; text: string }[] => [{ icon: 'gates', text: 'Враги придут отовсюду' }];
