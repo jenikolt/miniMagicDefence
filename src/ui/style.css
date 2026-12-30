@@ -101,8 +101,9 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
 .mark > span { flex: none; display: flex; align-items: center; background: #141828e6; padding: 2px 8px 2px 2px; font-size: 21px; clip-path: var(--px); }
 .mark.gate { flex-direction: column; gap: 2px; width: max-content; margin: -20px 0 0 0; translate: -50% 0; }
-.mark.alarm > span, .mark.hungry > span { padding: 6px; background: #7d2430; animation: blink 0.5s steps(2) infinite; }
-.mark.hungry > span { background: #14494c; padding: 4px; }
+.mark.alarm > span, .mark.hungry > span { padding: 2px; font-size: 18px; line-height: 1; background: #7d2430; animation: blink 0.5s steps(2) infinite; }
+.mark.hungry > span { background: #14494c; }
+.mark.alarm.off > span { padding: 5px; }
 .mark .arrow { display: none; position: absolute; width: 0; height: 0; }
 .mark.off .arrow { display: block; }
 .mark .arrow::after { content: ''; position: absolute; left: 30px; top: -8px; border: 8px solid transparent; border-left: 12px solid var(--bad); }

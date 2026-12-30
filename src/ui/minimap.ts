@@ -55,6 +55,8 @@ export function minimap(l: Level) {
     g.fillRect(px + 2 - Math.floor(w / 2), py + 1 - up - hgt, w, hgt);
   };
   for (const h of l.hills) for (const s of h.slots) box(s.x, s.z, height[s.z * S + s.x] * 2, 3, 2, '#f0c468');
+  // темя утёса: место для призмы, которая светит сама
+  for (const h of l.hills) if (h.crest) box(h.crest.x, h.crest.z, 9, 3, 2, pal.mana);
   const m = l.castle,
     r = CASTLE >> 1;
   for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) box(m.x + x, m.z + z, 0, 4, 4, x === r || z === r ? '#8d8a94' : '#b9b3ab');

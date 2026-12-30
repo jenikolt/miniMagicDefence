@@ -219,6 +219,16 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const seen = new Set(Object.entries(s.stats.kills).flatMap(([k, n]) => (n ? [k] : [])));
     return s.next.groups.map(g => g.kind).find(k => !seen.has(k) && !(s.next.n > 1 && met.has(k))) ?? null;
   }
+  /** Меток «башню ломают» не больше трёх: остаются самые побитые. */
+  function worst(id: number) {
+    const hp = (n: number) => play.tower(n)?.hp ?? play.relay(n)?.hp ?? 1e9,
+      on = [...list.keys()].filter(k => /^hit\d/.test(k)).map(k => +k.slice(3)).filter(n => n !== id);
+    if (on.length < 3) return true;
+    const top = on.sort((a, b) => hp(b) - hp(a))[0];
+    if (hp(top) <= hp(id)) return false;
+    unmark('hit' + top);
+    return true;
+  }
   // ——— подсказки
   let quiet = 0,
     lastActed = 0,
@@ -402,7 +412,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
           if (e.prey === 'castle') mark('hit-castle', 'alarm', () => [html('span', '', icon('heart'))], m.x + 0.5, 1.6, m.z + 0.5, 1.6);
           else {
             const p = ctx.entities.muzzle(e.prey);
-            if (p) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y, p.z, 1.6);
+            if (p && worst(e.prey)) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y + 1, p.z, 1.6);
           }
         } else if (e.e === 'gone') unmark('hungry' + e.tower);
         else if (e.e === 'drink') {
@@ -443,7 +453,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         gates();
         coach(0.1);
         for (const t of s.towers) {
-          const p = t.hungry ? ctx.entities.muzzle(t.id) : null;
+          const p = t.hungry && !list.has('hit' + t.id) ? ctx.entities.muzzle(t.id) : null;
           if (p) mark('hungry' + t.id, 'hungry', () => [html('span', '', icon('mana'))], p.x, p.y + 0.9, p.z, 0.7);
         }
       }
