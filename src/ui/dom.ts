@@ -1,3 +1,4 @@
+import { icon } from './icons';
 /** Элемент: класс и содержимое (узлы или текст). */
 export function el(tag: string, cls = '', ...kids: (Node | string | null | false | undefined)[]) {
   const e = document.createElement(tag);
@@ -38,3 +39,12 @@ export const text = (e: Element, s: string) => {
   flag = (e: Element, c: string, on: boolean) => {
     if (e.classList.contains(c) !== on) e.classList.toggle(c, on);
   };
+/** Безопасный ответ окна: его нажимает Esc. */
+export const esc = <T extends HTMLElement>(b: T) => ((b.dataset.esc = ''), b);
+/** Шапка длинного окна: заголовок и крестик стоят, остальное листается. */
+export const head = (title: string, shut: () => void) => {
+  const x = esc(btn('', shut, 'x'));
+  x.innerHTML = icon('x');
+  x.title = x.ariaLabel = 'Закрыть';
+  return el('div', 'head', el('h2', '', title), x);
+};

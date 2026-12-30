@@ -230,6 +230,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (!seen(g)) mark('exit' + k, 'alarm', () => [html('span', '', icon('digger'))], g.x + 0.5, 0.4, g.z + 0.5, 0.5);
   }
   /** Новый враг: показать и сказать, чем бить. */
+  let metWave = 0,
+    metLeft = 0;
   function meet() {
     const s = play.s;
     if (s.phase !== 'calm') return null;
@@ -259,6 +261,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     kindNow: TowerKind = 'spark',
     slotNow: ReturnType<typeof play.freeSlot> = null,
     advLeft = 0,
+    advAge = 0,
+    lessonAge = 0,
+    tipFor = -1,
+    tipCalm = true,
     advKey = '',
     toolSeen: typeof play.tool = null,
     aimLeft = 0;
@@ -268,6 +274,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   }, '');
   skip.id = 'skip';
   goal.append(skip);
+  /** Секунд: сколько представляем нового врага и сколько не меньше висит совет. */
+  const MEET = 8,
+    READ = 4;
   function coach(dt: number) {
     const s = play.s;
     skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => l.id === 'prism' || done.has(l.id));
@@ -282,28 +291,53 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         done.add(l.id);
         if (l.id === 'prism') prismKnown.set();
       }
-    lesson = LESSONS.find(l => !done.has(l.id) && l.ready(s, level)) ?? null;
+    const kind = meet(),
+      due = LESSONS.find(l => !done.has(l.id) && l.ready(s, level)) ?? null;
+    // нового врага представляем сразу после отчёта о волне: невыполненный урок подождёт
+    if (kind && s.next.n > 1 && metWave !== s.next.n) {
+      metWave = s.next.n;
+      metLeft = MEET;
+    }
+    const fresh = !!kind && s.next.n > 1 && metLeft > 0;
+    if (fresh && reportLeft <= 0) metLeft -= dt;
+    const calmNow = s.phase === 'calm',
+      same = tipFor === play.acted && tipCalm === calmNow;
+    // урок и совет держатся, пока их можно прочесть, если игрок ничего не сделал и дело ещё не сделано
+    if (fresh) lesson = null;
+    // урок не перебивает и совет, который только что появился
+    else if (lesson !== due && !(lesson ? same && lessonAge < READ && !lesson.done(s, level) : tip && same && advAge < READ)) {
+      lesson = due;
+      lessonAge = 0;
+    }
+    lessonAge += dt;
     let a = '',
       b = '';
-    const kind = meet();
     const key = [play.spell, play.book, play.acted, lesson?.id, ctx.sim.level.seed, s.phase, s.wave, s.towers.length, play.tool].join();
     if ((advLeft -= dt) <= 0 || key !== advKey) {
       advKey = key;
       advLeft = 0.8;
-      adv = lesson?.point === 'relay' ? null : advise(ctx);
+      const now = lesson?.point === 'relay' ? null : advise(ctx),
+        holds = adv && same && advAge < READ && !(now?.urgent && !adv.urgent && advAge > 2) && (!adv.command || ctx.sim.can(adv.command).ok);
+      if (!holds || now?.goal === adv!.goal) {
+        if (now?.goal !== adv?.goal) advAge = 0;
+        adv = now;
+        tipFor = play.acted;
+        tipCalm = calmNow;
+      }
       kindNow = adv?.kind ?? bestKind(ctx.sim);
       play.advised = adv?.spell ? 'spell' : kindNow;
       slotNow = adv?.cell ?? (lesson?.point === 'relay' ? (bestMast(ctx.sim)?.cell ?? null) : play.freeSlot());
       if (slotNow && !s.towers.length && !seen(slotNow)) slotNow = nearSeen() ?? slotNow;
     }
+    advAge += dt;
     tip = lesson ? null : adv;
+    reportLeft -= dt;
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
-      reportLeft -= dt;
       a = report;
     } else if (lesson) {
       a = lesson.goal;
       if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = lesson.hint;
-    } else if (kind && s.next.n > 1 && !tip?.next) {
+    } else if (kind && s.next.n > 1 && (fresh || !tip?.next)) {
       a = `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
       b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer}.`;
     } else if (s.phase === 'calm') {
@@ -324,7 +358,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     goal.hidden = !a;
     // куда показать
     let to: { x: number; y: number; z: number } | null = null;
-    const p = lesson?.point ?? tip?.point,
+    // с заклинанием в руке касание колдует: на башню тогда не зовём, мерцает «Отмена»
+    const busy = !!play.spell,
+      p = lesson?.point ?? tip?.point,
       m = ctx.sim.level.castle,
       own = play.gem?.tower ?? -1,
       // башня, которой советуют луч
@@ -334,7 +370,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (c) to = { x: c.x + 0.5, y: groundY(ctx.sim.level, c.x + 0.5, c.z + 0.5), z: c.z + 0.5 };
     } else if (p === 'spell') {
       if (play.spell && play.spell === adv?.spell && adv.spot) to = { x: adv.spot.x, y: groundY(ctx.sim.level, adv.spot.x, adv.spot.z), z: adv.spot.z };
-    } else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
+    } else if (busy) to = null;
+    else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
     else if (p === 'tower' || p === 'crystal') {
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
     } else if (p === 'upgrade' && play.picked?.id !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
@@ -412,11 +449,14 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       met.clear();
       for (const [k, n] of Object.entries(play.s.stats.kills)) if (n) met.add(k as EnemyKind);
       done = new Set(LESSONS.map(l => l.id).filter(id => (id === 'prism' ? prismKnown.get() : play.s.wave > 3)));
-      quiet = reportLeft = 0;
+      quiet = reportLeft = metWave = metLeft = 0;
+      adv = lesson = null;
     },
     on(events: readonly SimEvent[]) {
       for (const e of events) {
         if (e.e === 'wave' && play.sel === 'castle') play.sel = null;
+        // отчёт о прошлой волне в новой уже не нужен
+        if (e.e === 'wave') reportLeft = 0;
         if (e.e === 'calm') {
           play.sel = play.spell = null;
           play.book = false;

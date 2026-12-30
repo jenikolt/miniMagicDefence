@@ -400,6 +400,11 @@ export class Play implements Hands {
     const { sim } = this.ctx,
       t = this.picked;
     if (this.sel && this.sel !== 'castle' && 'tower' in this.sel && !t && !this.mast) this.sel = null;
+    // запас ушёл на лучи, пока игрок целился: иначе каждое касание отвечало бы отказом
+    if (this.spell && this.s.store.mana < sim.spell(this.spell).cost - 1) {
+      this.spell = this.spot = null;
+      this.say('Запас ушёл на лучи: на заклинание не хватает', true);
+    }
     const slots: Cell[] = [];
     if (this.tool)
       for (const h of sim.level.hills)

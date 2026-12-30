@@ -139,6 +139,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 #starts { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
 #starts button { font-size: 27px; padding: 12px 22px; }
 #starts button small { display: block; font: 500 14px/1 'Sofia Sans Semi Condensed', sans-serif; }
+#starts .links { display: flex; gap: 10px; margin-left: -8px; }
 #starts button.link { font-size: 23px; padding: 12px 8px; }
 .best { width: 100%; margin: 4px 0 0; color: var(--gold); }
 .veil { position: fixed; inset: 0; background: #0b0d16a6; display: grid; place-items: center; padding: calc(10px + var(--st)) calc(10px + var(--sr)) calc(10px + var(--sb)) calc(10px + var(--sl)); z-index: 5; }
@@ -243,10 +244,13 @@ details.about summary { cursor: pointer; color: var(--mana); font: 700 21px/1.2 
 details.about .notes { margin: 8px 0 0; }
 #skip { justify-self: center; pointer-events: auto; font-size: 17px; min-height: 36px; padding: 6px 12px; background: none; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; }
 /* справочник: шапка и вкладки стоят, карточки едут */
-.box.guide { max-width: 860px; display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px; }
-.guide .head { display: flex; align-items: center; justify-content: space-between; }
-.guide .head h2 { margin: 0; }
-.guide .x { background: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.box.guide, .box.help { display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px; }
+.box.guide { max-width: 860px; }
+.help .scroll { overflow: auto; touch-action: pan-y; min-height: 0; margin: 10px 0; }
+.help > button { flex: none; align-self: start; }
+.head { flex: none; display: flex; align-items: center; justify-content: space-between; }
+.head h2 { margin: 0; }
+.head .x { background: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
 .tabs { display: flex; gap: 6px; margin: 8px 0 10px; }
 .tabs button { flex: 1; min-height: 44px; padding: 6px 8px; background: var(--bg2); color: var(--dim); }
 .tabs button[aria-selected='true'] { background: #3a4263; color: var(--ink); }

@@ -1,6 +1,6 @@
 // Оболочка: загрузка, заставка, окна. Панель боя — hud.ts, её собирает игра.
 import type { Ctx, UI } from '../core/types';
-import { $, btn, el, html } from './dom';
+import { $, btn, el, esc, head, html } from './dom';
 import { icon } from './icons';
 import { guide } from './guide';
 import type { EnemyKind } from '../sim/schema';
@@ -30,6 +30,16 @@ export function createUI(ctx: Ctx): Shell {
   );
   const intro = root.children[0] as HTMLElement,
     modals = root.children[1] as HTMLElement;
+  // под окном клавиши боя молчат, Esc нажимает в верхнем окне безопасный ответ
+  document.addEventListener('keydown', e => {
+    const top = modals.lastElementChild;
+    if (!top) return;
+    e.stopPropagation();
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      top.querySelector<HTMLElement>('[data-esc]')?.click();
+    }
+  });
   intro.id = 'intro';
   modals.id = 'modals';
   // пока грузится, вместо пустого неба — обложка
@@ -64,7 +74,7 @@ export function createUI(ctx: Ctx): Shell {
       } else fresh.dataset.next = '';
       s.append(fresh);
       if (o.shelf) s.append(btn('Карты', () => o.on('shelf'), ''));
-      s.append(btn('Как играть', () => ui.help(), 'link'), btn('Справочник', () => ui.guide(), 'link'));
+      s.append(el('div', 'links', btn('Как играть', () => ui.help(), 'link'), btn('Справочник', () => ui.guide(), 'link')));
       if (o.best.score) s.append(el('p', 'best', `Лучшая оборона: волна ${o.best.wave}, ${o.best.score.toLocaleString('ru-RU')} очков`));
       intro.hidden = false;
       document.body.classList.remove('started');
@@ -114,10 +124,11 @@ export function createUI(ctx: Ctx): Shell {
       ];
       const m = ui.modal(
         'help',
+        head('Как играть', () => m.close()),
         html(
           'div',
-          '',
-          `<h2>Как играть</h2><ul>
+          'scroll',
+          `<ul>
           <li>${icon('mana')}<span>Замок тянет к башням <b>лучи маны</b>. Один кристалл держит один луч. Башня без луча стреляет несколько секунд и гаснет.</span></li>
           <li>${icon('beam')}<span>Главный приём: во время волны <b>перебросьте луч</b> туда, где горячо. Два луча на одной башне бьют сильнее обычного.</span></li>
           <li>${icon('relay')}<span><b>Серый утёс</b> не пропускает луч, за ним остаётся тень. <b>Призма</b> обведёт луч или разделит его между башнями рядом.</span></li>
@@ -145,7 +156,7 @@ export function createUI(ctx: Ctx): Shell {
       c.type = 'checkbox';
       c.checked = s.calm;
       c.onchange = () => (s.calm = c.checked);
-      const m = ui.modal('menu', el('h2', '', 'Передышка'), btn('Вернуться в долину', () => m.close()), range('Звуки', 'sound'), range('Музыка', 'music'), el('label', '', 'Меньше вспышек и тряски', c), ...extra);
+      const m = ui.modal('menu', el('h2', '', 'Передышка'), esc(btn('Вернуться в долину', () => m.close())), range('Звуки', 'sound'), range('Музыка', 'music'), el('label', '', 'Меньше вспышек и тряски', c), ...extra);
       extra.forEach(b => b.addEventListener('click', () => b.dataset.keep === undefined && m.close()));
     },
   };

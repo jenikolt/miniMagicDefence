@@ -3,7 +3,7 @@ import type { Level } from '../sim/schema';
 import { mapName, mapNotes } from '../game/content';
 import type { Best, Game, SavedMap } from '../game/vault';
 import type { Shell } from './index';
-import { btn, el, fmt, html } from './dom';
+import { btn, el, esc, fmt, html } from './dom';
 import { icon } from './icons';
 import { minimap } from './minimap';
 export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -21,7 +21,7 @@ export function confirm(ui: Shell, title: string, body: string, yes: string, on:
     'ask',
     el('h2', '', title),
     el('p', 'why', body),
-    el('div', 'acts', btn('Оставить', () => m.close()), btn(yes, () => (m.close(), on()), 'danger')),
+    el('div', 'acts', esc(btn('Оставить', () => m.close())), btn(yes, () => (m.close(), on()), 'danger')),
   );
 }
 /** Карта перед партией. next — предложить другую (нет — карта уже выбрана). */
@@ -36,7 +36,7 @@ export function chooser(ui: Shell, o: { level: Level; best: Best | null; next: (
       level = o.next!();
       show();
     }, ''),
-    back = btn('Назад', () => (m.close(), o.cancel?.()), 'quiet');
+    back = esc(btn('Назад', () => (m.close(), o.cancel?.()), 'quiet'));
   go.dataset.next = '';
   const show = () => {
     pic.replaceChildren(minimap(level));
@@ -99,6 +99,6 @@ export function library(ui: Shell, get: () => Shelf) {
       maps.length ? el('ul', 'rows maps', ...maps) : el('p', 'none', 'Понравилась карта — сохраните её: в меню во время партии или после падения замка.'),
     );
   };
-  const m = ui.modal('library', el('h2', '', 'Карты и партии'), list, el('div', 'acts', btn('Закрыть', () => (m.close(), get().cancel?.())), btn('Учебная карта', () => (m.close(), get().lesson()), 'quiet')));
+  const m = ui.modal('library', el('h2', '', 'Карты и партии'), list, el('div', 'acts', esc(btn('Закрыть', () => (m.close(), get().cancel?.()))), btn('Учебная карта', () => (m.close(), get().lesson()), 'quiet')));
   show();
 }

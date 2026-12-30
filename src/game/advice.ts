@@ -1,6 +1,6 @@
 // Советник: одна подсказка «что сейчас полезнее всего», когда обучение позади. Решает src/sim/hint.ts, здесь слова и место на экране.
 import type { Ctx } from '../core/types';
-import type { Cell, Side, SpellKind, Tower, TowerKind } from '../sim/schema';
+import type { Cell, Command, Side, SpellKind, Tower, TowerKind } from '../sim/schema';
 import { bestKind, hint } from '../sim/hint';
 import { litSlot } from '../sim/masts';
 import { FROM, SPELLS, TOWERS } from './content';
@@ -17,13 +17,21 @@ export interface Advice {
   spot?: { x: number; z: number };
   /** Продолжение начатого шага: важнее знакомства с новым врагом. */
   next?: boolean;
+  /** Прорыв у стены: перебивает совет, который ещё не прочли. */
+  urgent?: boolean;
+  /** Что сделает игрок: пока это можно, совет остаётся в силе. */
+  command?: Command | null;
 }
 export function advise(ctx: Ctx): Advice | null {
+  const h = hint(ctx.sim),
+    a = word(ctx, h);
+  return a && { ...a, urgent: h?.why === 'wall', command: a.next ? { do: 'build', kind: a.kind!, cell: a.cell! } : h?.command };
+}
+function word(ctx: Ctx, h: ReturnType<typeof hint>): Advice | null {
   const { sim } = ctx,
     lit = sim.state.phase === 'calm' ? litSlot(sim) : null,
     kind = bestKind(sim);
   if (lit && sim.can({ do: 'build', kind, cell: lit }).ok) return { goal: 'Призма осветила холм за утёсом', hint: 'Поставьте туда башню: луч дойдёт', point: 'slot', kind, cell: lit, next: true };
-  const h = hint(sim);
   if (!h) return null;
   const c = h.command,
     name = (id: number) => `«${TOWERS[(ctx.sim.state.towers.find(t => t.id === id) as Tower).kind].name}»`;

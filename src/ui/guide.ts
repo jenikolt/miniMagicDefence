@@ -4,7 +4,7 @@ import { ENEMY_KINDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type SpellKind, 
 import { FOE, KIND, RELAY as MAST, SINCE, SPELL } from '../sim/numbers';
 import { ENEMIES, RELAY, SPELLS, TOWERS } from '../game/content';
 import type { Shell } from './index';
-import { btn, el, flag, html, plural } from './dom';
+import { btn, el, flag, head, html, plural } from './dom';
 import { icon } from './icons';
 import { thumb } from './thumb';
 export type Page = 'foes' | 'towers' | 'spells';
@@ -73,23 +73,20 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
         return b;
       }),
     ),
-    x = btn('', () => close(), 'x'),
     close = () => {
       removeEventListener('keydown', key, true);
       m.close();
     },
     key = (e: KeyboardEvent) => {
       if (!m.box.isConnected) return removeEventListener('keydown', key, true);
-      // пока окно открыто, клавиши боя молчат
-      e.stopImmediatePropagation();
-      if (e.code !== 'Escape' && e.code !== 'KeyH') return;
+      // чем открыли, тем и закрыли; Esc и тишину в бою даёт само окно
+      if (e.code !== 'KeyH') return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       close();
     };
   tabs.setAttribute('role', 'tablist');
-  x.innerHTML = icon('x');
-  x.title = x.ariaLabel = 'Закрыть';
-  const m = ui.modal('guide', el('div', 'head', el('h2', '', 'Справочник'), x), tabs, list);
+  const m = ui.modal('guide', head('Справочник', () => close()), tabs, list);
   addEventListener('keydown', key, true);
   // открыли касанием карты: щелчок от того же касания пришёлся бы на вкладку, которая выросла под пальцем
   if (near.length) {

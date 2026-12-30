@@ -25,7 +25,7 @@ export const RELAY = {
   how: 'Лучшее место — плита на утёсе. Внизу нужна клетка, куда доходит луч замка',
 };
 export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: string; answer: string }> = {
-  infantry: { name: 'Пехотинец', many: 'Пехота', about: 'Идёт к замку. Башню в поле по дороге не пропустит', answer: 'любая башня' },
+  infantry: { name: 'Пехотинец', many: 'Пехота', about: 'Идёт к замку. Башню в поле по дороге не пропустит', answer: 'Пламя, Искра или Стужа' },
   pack: { name: 'Зверь', many: 'Стая', about: 'Бежит вдвое быстрее пехоты, на башни не отвлекается', answer: 'Искра и Стужа' },
   armor: {
     name: 'Панцирник',
@@ -36,7 +36,7 @@ export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: str
   flyer: {
     name: 'Летун',
     many: 'Летуны',
-    about: 'Летит прямо к замку. Холмы ему не помеха, огонь на земле не достаёт',
+    about: 'Летит напрямик к замку, по пути клюёт башни даже на холмах. Огонь на земле его не достаёт',
     answer: 'Вихрь или Искра',
   },
   digger: {
