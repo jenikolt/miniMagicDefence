@@ -9,6 +9,7 @@ import type { Relay, Tower } from '../sim/schema';
 import type { Roofs } from './roofs';
 /** На сколько падает молот Глубины. */
 const DROP = 0.7;
+const V = new THREE.Vector3();
 const turn = (d: number) => d - Math.round(d / (Math.PI * 2)) * Math.PI * 2;
 interface Shown {
   g: THREE.Group;
@@ -33,8 +34,9 @@ export class Builds {
   private crystals = new Map<number, Shown>();
   /** Неподвижные части замка и башен, склеенные по материалам. */
   private solid = new THREE.Group();
-  /** Корпуса подвижных частей: прожекторы, рамы парусов, молоты. Один вызов на вид, сколько бы башен ни стояло. */
-  private rigs: { mesh: THREE.InstancedMesh; parts: THREE.Object3D[] }[] = [];
+  /** Корпуса подвижных частей: прожекторы, рамы парусов, молоты. Одна сетка на материал, вершины едут за узлами здесь, а не в шейдере:
+   * повторам (InstancedMesh) нужен второй тяжёлый шейдер, и его сборка останавливала бой на 8 секунд. Проверка — qa/freeze.mjs. */
+  private rigs: { geo: THREE.BufferGeometry; parts: { o: THREE.Object3D; geo: THREE.BufferGeometry; from: number; was: THREE.Matrix4 }[] }[] = [];
   /** Секунд с падения замка; −1 — стоит. */
   private fallen = -1;
   private lamp = 0;
@@ -86,10 +88,8 @@ export class Builds {
     this.ctx.shadowsDirty();
   }
   private dropSolid() {
-    // геометрия корпусов общая с моделью, её не трогаем
-    for (const m of this.solid.children) if (!(m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.Mesh).geometry.dispose();
+    for (const m of this.solid.children) (m as THREE.Mesh).geometry.dispose();
     this.solid.clear();
-    for (const r of this.rigs) r.mesh.dispose();
     this.rigs = [];
   }
   /** Собрать неподвижное заново: десятки башен — один вызов на материал. */
@@ -121,35 +121,58 @@ export class Builds {
       m.castShadow = m.receiveShadow = true;
       this.solid.add(m);
     }
-    const same = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
+    const same = new Map<THREE.Material, THREE.Mesh[]>();
     for (const s of this.towers.values())
       if (!s.busy && s.gem)
         s.gem.traverse(o => {
           const m = o as THREE.Mesh;
           if (!m.isMesh || m.material === s.material) return;
           m.layers.disable(0);
-          const l = same.get(m.geometry);
+          const mat = m.material as THREE.Material,
+            l = same.get(mat);
           if (l) l.push(m);
-          else same.set(m.geometry, [m]);
+          else same.set(mat, [m]);
         });
-    for (const [geo, parts] of same) {
-      const mesh = new THREE.InstancedMesh(geo, parts[0].material, parts.length);
+    for (const [mat, list] of same) {
+      const geo = mergeGeometries(list.map(m => m.geometry));
+      if (!geo) continue;
+      (geo.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+      (geo.attributes.normal as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       mesh.castShadow = mesh.receiveShadow = true;
       this.solid.add(mesh);
-      this.rigs.push({ mesh, parts });
+      let from = 0;
+      const parts = list.map(o => {
+        const p = { o, geo: o.geometry, from, was: new THREE.Matrix4().makeScale(0, 0, 0) };
+        from += o.geometry.attributes.position.count;
+        return p;
+      });
+      this.rigs.push({ geo, parts });
     }
     this.ride();
     this.ctx.shadowsDirty();
   }
   /** Корпуса едут за своими узлами. */
   private ride() {
-    for (const { mesh, parts } of this.rigs) {
-      parts.forEach((p, i) => {
-        p.updateWorldMatrix(true, false);
-        mesh.setMatrixAt(i, p.matrixWorld);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
+    for (const { geo, parts } of this.rigs) {
+      const pos = geo.attributes.position as THREE.BufferAttribute,
+        nor = geo.attributes.normal as THREE.BufferAttribute;
+      for (const p of parts) {
+        p.o.updateWorldMatrix(true, false);
+        const m = p.o.matrixWorld;
+        // стоит на месте — вершины уже там
+        if (p.was.equals(m)) continue;
+        p.was.copy(m);
+        const { position, normal } = p.geo.attributes;
+        for (let i = 0; i < position.count; i++) {
+          V.fromBufferAttribute(position, i).applyMatrix4(m);
+          pos.setXYZ(p.from + i, V.x, V.y, V.z);
+          V.fromBufferAttribute(normal, i).transformDirection(m);
+          nor.setXYZ(p.from + i, V.x, V.y, V.z);
+        }
+        pos.needsUpdate = nor.needsUpdate = true;
+      }
     }
   }
   /** Вернуть башне собственные сетки: перед падением. */
