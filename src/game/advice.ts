@@ -46,6 +46,7 @@ export function advise(ctx: Ctx): Advice | null {
       cell: c?.do === 'relay' ? c.cell : undefined,
     };
   if (!c) return { goal: 'Маны не хватает всем', hint: 'После волны усильте источник или купите кристалл', point: null };
+  if (c.do === 'relay' && sim.relayAt(c.cell).crest) return { goal: 'На утёсе есть плита: призма там светит сама', hint: 'Поставьте её на отмеченную клетку, она накормит до четырёх башен', point: 'relay', cell: c.cell };
   if (c.do === 'relay') return { goal: 'За утёсом холм у дороги: его осветит призма', hint: 'Поставьте её на отмеченную клетку', point: 'relay', cell: c.cell };
   if (c.do === 'build')
     return h.why === 'free'
