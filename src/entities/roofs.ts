@@ -1,0 +1,64 @@
+// Что под летуном: земля, крыши замка и башни. Сбитый падает на крышу, а не внутрь стен; летящий проходит над ними.
+import * as THREE from 'three';
+import type { Ctx } from '../core/types';
+import { groundY } from '../core/layout';
+const N = 12, // мерок на сторону замка
+  SIDE = 5,
+  /** Просвет под брюхом над крышей и над башней. */
+  GAP = 0.8,
+  TOWER = 1.7;
+export class Roofs {
+  /** Высоты замка от его основания; модель одна, меряем один раз. */
+  private castle: Float32Array | null = null;
+  private posts = new Uint8Array(0);
+  constructor(private ctx: Ctx) {}
+  measure(castle: THREE.Object3D, source: THREE.Object3D | null) {
+    if (this.castle) return;
+    castle.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(),
+      from = new THREE.Vector3(),
+      down = new THREE.Vector3(0, -1, 0),
+      { x, y, z } = castle.position,
+      list: THREE.Object3D[] = [];
+    castle.traverse(o => {
+      let p: THREE.Object3D | null = o;
+      while (p && p !== source) p = p.parent;
+      if (!p && (o as THREE.Mesh).isMesh) list.push(o);
+    });
+    const map = (this.castle = new Float32Array(N * N));
+    for (let i = 0; i < N * N; i++) {
+      from.set(x + (((i % N) + 0.5) / N - 0.5) * SIDE, y + 10, z + ((((i / N) | 0) + 0.5) / N - 0.5) * SIDE);
+      ray.set(from, down);
+      const hit = ray.intersectObjects(list, false)[0];
+      map[i] = hit ? Math.max(0, 10 - hit.distance) : 0;
+    }
+  }
+  /** Постройки изменились. */
+  sync() {
+    const { level, state } = this.ctx.sim,
+      n = level.size * level.size;
+    if (this.posts.length !== n) this.posts = new Uint8Array(n);
+    else this.posts.fill(0);
+    for (const l of [state.towers, state.relays]) for (const p of l) this.posts[p.cell.z * level.size + p.cell.x] = 1;
+  }
+  ground(x: number, z: number) {
+    return groundY(this.ctx.sim.level, x, z);
+  }
+  private roof(x: number, z: number) {
+    const c = this.ctx.sim.level.castle,
+      i = Math.floor(((x - c.x - 0.5) / SIDE + 0.5) * N),
+      j = Math.floor(((z - c.z - 0.5) / SIDE + 0.5) * N);
+    return this.castle && i >= 0 && j >= 0 && i < N && j < N ? this.castle[j * N + i] : 0;
+  }
+  floor(x: number, z: number) {
+    return this.ground(x, z) + this.roof(x, z);
+  }
+  /** Высота полёта над этим местом: fly над землёй, но не ниже просвета над крышей. */
+  sky(x: number, z: number, fly: number) {
+    const g = this.ground(x, z),
+      s = this.ctx.sim.level.size,
+      r = this.roof(x, z),
+      post = x >= 0 && z >= 0 && x < s && z < s && this.posts[(z | 0) * s + (x | 0)] ? TOWER : 0;
+    return g + Math.max(fly, r || post ? Math.max(r, post) + GAP : 0);
+  }
+}

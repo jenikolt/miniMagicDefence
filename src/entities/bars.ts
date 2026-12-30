@@ -56,9 +56,11 @@ export class Bars {
     }
     for (const e of sim.state.enemies) {
       // лёгкие раны не показываем: в толпе полоски закрывают врагов
-      if (e.hp >= e.maxHp * (e.kind === 'armor' ? 0.95 : 0.6) || n >= MAX) continue;
+      const big = e.kind === 'armor' || e.kind === 'siege';
+      if (e.hp >= e.maxHp * (big ? 0.95 : 0.6) || n >= MAX) continue;
       const f = foes.get(e.id);
-      if (f && stage.sees(f.x, f.z, 1)) put(f.x, f.y + f.h + 0.12, f.z, e.kind === 'armor' ? 14 : 9, e.hp / e.maxHp, 1, 0);
+      // у землекопа под землёй — над самым бугром
+      if (f && stage.sees(f.x, f.z, 1)) put(f.x, f.y + (e.layer === 'under' ? 0.5 : f.h + 0.12), f.z, big ? 14 : 9, e.hp / e.maxHp, 1, 0);
     }
     this.geo.instanceCount = n;
     this.pos.needsUpdate = this.bar.needsUpdate = true;

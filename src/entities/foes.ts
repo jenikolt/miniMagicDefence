@@ -3,15 +3,16 @@ import * as THREE from 'three';
 import meta from '../../assets/sprites/enemies.json';
 import type { Ctx } from '../core/types';
 import type { Enemy, EnemyKind } from '../sim/schema';
-import { FLY_Y, PPU, PPU_Y, groundY } from '../core/layout';
-import { clamp, damp } from '../core/anim';
+import { PPU, PPU_Y } from '../core/layout';
+import { clamp, damp, ease } from '../core/anim';
+import { HABIT, Moves } from './moves';
+import type { Roofs } from './roofs';
 const MAX = 420, // 250 живых и лежащие
   LIE = 1.6, // секунд лежит и рассыпается
-  /** Клеток за полный круг шага: столько проходит стоящая ступня, иначе ноги скользят. */
-  STRIDE: Record<EnemyKind, number> = { infantry: 1.16, pack: 1.05, armor: 0.8, flyer: 1.4, digger: 1.1, siege: 0.9, leech: 1, shaman: 1.1 },
   /** Плавность на глаз: правила расталкивают толпу рывками, картинка догоняет их с этой скоростью, 1/с. */
   FOLLOW = 11,
-  { walk: WALK, hit: HIT, die: DIE } = meta;
+  /** Радиус тени пехотинца, клетки. */
+  SHADE = 0.36;
 const kinds = meta.kinds as Record<string, { base: number; h: number }>;
 /** Вид спрайта: пока нет своего — пехотинец. */
 const kindOf = (k: EnemyKind) => kinds[k] ?? kinds.infantry;
@@ -33,7 +34,8 @@ interface Foe {
   /** Направление спрайта 0..7; меняется с запасом, чтобы не мигать на границе. */
   face: number;
   walk: number;
-  hit: number;
+  /** Высота, удар, падение — всё, чего нет в правилах. */
+  m: Moves;
   flash: number;
   chill: number;
   burn: number;
@@ -42,31 +44,35 @@ interface Foe {
   dead: number;
   seen: boolean;
   act: Enemy['act'];
-  layer: Enemy['layer'];
   h: number;
 }
 const VERT = `
-attribute vec3 iPos;attribute float iFrame;attribute vec4 iTint;
+attribute vec3 iPos;attribute float iFrame;attribute vec4 iTint;attribute vec2 iMore;
 uniform vec2 res,sheet;uniform float size,grow;uniform vec2 foot;uniform vec3 lp[6],lc[6];
-varying vec2 vUv;varying vec4 vTint;varying vec3 vLit;varying float vFade;varying vec2 vPx,vShift;
+varying vec2 vUv;varying vec4 vTint;varying vec3 vLit;varying float vFade;varying vec2 vPx,vShift;varying float vGlow;
 void main(){
+  // уходящий в землю опускается, а всё ниже её линии срезано
+  float sunk=iMore.x;vec2 at=vec2(position.x,max(position.y,(foot.y*min(1.,sunk*.3)+sunk)/size*step(.5,sunk)));
   vec4 c=projectionMatrix*viewMatrix*vec4(iPos,1.);
-  vec2 e=(c.xy*.5+.5)*res,o=floor(e+.5),px=o+position.xy*size-foot;vShift=e-o;
+  vec2 e=(c.xy*.5+.5)*res,o=floor(e+.5),px=o+at*size-foot-vec2(0.,sunk);vShift=e-o;
   // выше ступней спрайт стоит, ниже — лежит на земле в сторону зрителя: ступни не проваливаются
-  float dy=position.y*size-foot.y,up=max(dy,0.)/${PPU_Y.toFixed(5)},fw=max(-dy,0.)/${(PPU * 0.5).toFixed(5)}+.08;
+  float dy=at.y*size-foot.y-sunk,up=max(dy,0.)/${PPU_Y.toFixed(5)},fw=max(-dy,0.)/${(PPU * 0.5).toFixed(5)}+.08;
   vec4 q=projectionMatrix*viewMatrix*vec4(iPos+vec3(fw*.70711,up+.03,fw*.70711),1.);
   gl_Position=vec4(px/res*2.-1.,q.z,1.);
   float f=floor(iFrame),col=mod(f,${meta.cols}.),row=floor(f/${meta.cols}.);
-  vUv=vec2((col+position.x)*size/sheet.x,1.-(row+1.-position.y)*size/sheet.y);
-  vPx=position.xy*size;vTint=iTint;vFade=fract(iFrame)*1.02;
+  vUv=vec2((col+position.x)*size/sheet.x,1.-(row+1.-at.y)*size/sheet.y);
+  vPx=at*size;vGlow=iMore.y;vTint=iTint;vFade=fract(iFrame)*1.02;
   vLit=vec3(0.);
   for(int i=0;i<6;i++){float d=distance(lp[i],iPos+vec3(0.,.5,0.));vLit+=lc[i]/(1.+d*d*.9)*step(d,7.);}
 }`;
 const BODY = `
-uniform sampler2D map;uniform vec3 day;varying vec2 vUv;varying vec4 vTint;varying vec3 vLit;varying float vFade;varying vec2 vPx;
+uniform sampler2D map;uniform vec3 day;varying vec2 vUv;varying vec4 vTint;varying vec3 vLit;varying float vFade,vGlow;varying vec2 vPx;
 float h(vec2 p){return fract(sin(dot(floor(p),vec2(12.9,78.2)))*43758.5);}
 void main(){vec4 t=texture2D(map,vUv);if(t.a<.5||h(vPx)<vFade)discard;
-  vec3 c=t.rgb*(day+vLit*.35)*vTint.rgb;if(vFade>0.&&h(vPx)<vFade+.12)c=vec3(2.2,1.6,.8);
+  vec3 c=t.rgb*(day+vLit*.35)*vTint.rgb;
+  // магия на спрайте: разгораются только яркие насыщенные пиксели
+  float hi=max(t.r,max(t.g,t.b)),lo=min(t.r,min(t.g,t.b));c+=t.rgb*vGlow*1.6*smoothstep(.3,.6,hi-lo);
+  if(vFade>0.&&h(vPx)<vFade+.12)c=vec3(2.2,1.6,.8);
   gl_FragColor=vec4(mix(c,vec3(1.6),vTint.a),1.);}`;
 /** Тот же силуэт в карту сдвигов; закрытое другими отбрасывается по глубине кадра. */
 const MOVE = `
@@ -76,9 +82,9 @@ void main(){if(texture2D(map,vUv).a<.5||h(vPx)<vFade||abs(texelFetch(dep,ivec2(g
   gl_FragColor=vec4(vShift,gl_FragCoord.z,1.);}`;
 const GHOST = `uniform sampler2D map;uniform vec3 ghost;varying vec2 vUv;varying float vFade;varying vec4 vTint;varying vec3 vLit;varying vec2 vPx;
 void main(){/* через клетку: видно и врага, и то, за чем он */if(texture2D(map,vUv).a<.5||vFade>0.||mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5)discard;gl_FragColor=vec4(ghost,1.);}`;
-const SHADOW_V = `attribute vec3 iPos;attribute float iFrame;varying vec2 v;varying float f;
-void main(){v=position.xy;f=fract(iFrame);gl_Position=projectionMatrix*viewMatrix*vec4(iPos+vec3(position.x*.36,.03,position.y*.36),1.);}`;
-const SHADOW_F = `varying vec2 v;varying float f;void main(){if(dot(v,v)>1.||f>.4)discard;gl_FragColor=vec4(.02,.02,.06,.42);}`;
+const SHADOW_V = `attribute vec4 iShade;varying vec2 v;varying float k;
+void main(){v=position.xy;float r=floor(iShade.w)/100.;k=fract(iShade.w);gl_Position=projectionMatrix*viewMatrix*vec4(iShade.xyz+vec3(position.x*r,.03,position.y*r),1.);}`;
+const SHADOW_F = `varying vec2 v;varying float k;void main(){if(dot(v,v)>1.||k<.02)discard;gl_FragColor=vec4(vec3(.02,.02,.06)*step(k,.43),k);}`;
 export class Foes {
   private map = new Map<number, Foe>();
   private list: Foe[] = [];
@@ -87,9 +93,17 @@ export class Foes {
   private pos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
   private frame = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
   private tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
+  /** Сколько пикселей фигуры под землёй; накал магии. */
+  private more = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2);
+  /** Тень: место на земле; сотые доли радиуса + густота. */
+  private shade = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
+  private all = [this.pos, this.frame, this.tint, this.more, this.shade];
   private u;
   private lights: THREE.PointLight[] = [];
-  constructor(private ctx: Ctx) {
+  constructor(
+    private ctx: Ctx,
+    private roofs: Roofs,
+  ) {
     const map = ctx.assets.texture('enemies'),
       im = map?.image as { width: number; height: number } | undefined,
       v3 = () => Array.from({ length: 6 }, () => new THREE.Vector3());
@@ -106,18 +120,18 @@ export class Foes {
       ghost: { value: new THREE.Color(0.3, 0.07, 0.11) },
     };
     const foot = meta.foot[1] / meta.size;
-    for (const a of [this.pos, this.frame, this.tint]) a.setUsage(THREE.DynamicDrawUsage);
+    for (const a of this.all) a.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute([0, foot, 1].flatMap(y => [0, y, 0, 1, y, 0]), 3));
     this.geo.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]);
     const ring: number[] = [];
     for (let i = 0; i < 10; i++) for (const a of [null, i + 1, i]) ring.push(...(a === null ? [0, 0, 0] : [Math.cos((a * Math.PI) / 5) * 1.1, Math.sin((a * Math.PI) / 5) * 1.1, 0]));
     this.disc.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
-    for (const g of [this.geo, this.disc]) {
-      g.setAttribute('iPos', this.pos);
-      g.setAttribute('iFrame', this.frame);
-      g.setAttribute('iTint', this.tint);
-      g.instanceCount = 0;
-    }
+    this.geo.setAttribute('iPos', this.pos);
+    this.geo.setAttribute('iFrame', this.frame);
+    this.geo.setAttribute('iTint', this.tint);
+    this.geo.setAttribute('iMore', this.more);
+    this.disc.setAttribute('iShade', this.shade);
+    this.geo.instanceCount = this.disc.instanceCount = 0;
     const add = (g: THREE.BufferGeometry, v: string, f: string, order: number, o: THREE.ShaderMaterialParameters, to = ctx.stage.scene) => {
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: this.u, toneMapped: false, ...o }));
       m.frustumCulled = false;
@@ -141,7 +155,10 @@ export class Foes {
   }
   private add(e: Enemy) {
     const h = kindOf(e.kind).h,
-      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, hit: -1, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, layer: e.layer, h };
+      m = new Moves(e.kind, e.id, e.layer, this.roofs),
+      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h };
+    m.settle(e);
+    f.y = m.y;
     this.map.set(e.id, f);
     this.list.push(f);
     return f;
@@ -155,7 +172,7 @@ export class Foes {
       f.nx = e.x;
       f.nz = e.z;
       f.act = e.act;
-      f.layer = e.layer;
+      f.m.take(e);
       f.chill = e.chill;
       f.burn = e.burn;
       f.hp = e.hp / e.maxHp;
@@ -164,7 +181,10 @@ export class Foes {
   }
   strike(id: number) {
     const f = this.map.get(id);
-    if (f) f.hit = 0;
+    f?.m.strike();
+  }
+  shield(id: number) {
+    this.map.get(id)?.m.shield();
   }
   hurt(id: number) {
     const f = this.map.get(id);
@@ -172,7 +192,9 @@ export class Foes {
   }
   die(id: number) {
     const f = this.map.get(id);
-    if (f) f.dead = 0;
+    if (!f) return;
+    f.dead = 0;
+    f.m.die();
   }
   update(dt: number, game: number) {
     const { stage, sim, alpha } = this.ctx,
@@ -189,22 +211,30 @@ export class Foes {
       } else {
         const x = damp(f.x, f.px + (f.nx - f.px) * alpha, FOLLOW, game),
           z = damp(f.z, f.pz + (f.nz - f.pz) * alpha, FOLLOW, game);
-        // ноги идут ровно столько, сколько прошло тело
-        if (f.act === 'walk') f.walk = (f.walk + Math.hypot(x - f.x, z - f.z) / STRIDE[f.kind]) % 1;
+        // ноги идут ровно столько, сколько прошло тело; крылья машут и на месте
+        if (f.kind === 'flyer') f.walk = (f.walk + game * f.m.flaps()) % 1;
+        else if (f.act === 'walk' && f.m.down <= 0) f.walk = (f.walk + Math.hypot(x - f.x, z - f.z) / HABIT[f.kind].stride) % 1;
         f.x = x;
         f.z = z;
-        f.y = damp(f.y, groundY(sim.level, x, z) + (f.layer === 'air' ? FLY_Y : 0), f.layer === 'air' ? 3 : 14, dt);
         if (Math.abs(turn(f.dir - Math.PI / 4 - (f.face * Math.PI) / 4)) > Math.PI / 8 + 0.14) f.face = sector(f.dir);
       }
       f.flash = Math.max(0, f.flash - dt * 6);
-      if (f.hit >= 0 && (f.hit += game * 1.9) >= 1) f.hit = -1;
+      const m = f.m;
+      m.update(game, f.x, f.z, f.dir, f.act === 'walk', f.dead >= 0);
+      f.y = m.y + m.bob(f.walk);
       // под землёй спрайта нет: бугор рисуют эффекты
-      if (n >= MAX || (f.layer === 'under' && f.dead < 0) || !stage.sees(f.x, f.z, 1.5)) continue;
-      const k = f.dead >= 0 ? WALK + HIT + Math.min(DIE - 1, Math.floor(f.dead * 18)) : f.hit >= 0 ? WALK + Math.min(HIT - 1, Math.floor(f.hit * HIT)) : Math.floor(f.walk * WALK) % WALK,
+      if (n >= MAX || m.sink >= 1 || !stage.sees(f.x, f.z, 1.5)) continue;
+      const k = m.pose(f.walk, f.dead),
         fade = f.dead > 0.7 ? clamp((f.dead - 0.7) / (LIE - 0.7), 0.02, 0.97) : 0,
         cold = Math.min(1, f.chill * 2),
         hot = Math.min(1, f.burn * 2);
-      this.pos.setXYZ(n, f.x, f.y, f.z);
+      const up = Math.max(0, f.y - m.ground),
+        // тень летуна гуще прочих: по ней видно, что он в воздухе и над каким местом
+        wide = f.kind === 'flyer' ? 1 - 0.1 * Math.cos(f.walk * Math.PI * 2) : 1,
+        dark = fade > 0.4 ? 0 : (f.kind === 'flyer' ? Math.max(0.45, 0.95 / (1 + up * 0.18)) : 0.42 / (1 + up)) * (1 - m.sink) * (m.ground > this.roofs.ground(m.shx, m.shz) + 0.1 ? 0.55 : 1); // на крыше замка бледнее: край круга висит над стеной
+      this.pos.setXYZ(n, f.x + Math.sin(f.dir) * m.push, f.y, f.z + Math.cos(f.dir) * m.push);
+      this.more.setXY(n, m.sink > 0 ? Math.round(ease.in(m.sink) * f.h * PPU_Y) : 0, m.glow);
+      this.shade.setXYZW(n, m.shx, m.ground, m.shz, Math.round(SHADE * HABIT[f.kind].shade * wide * 100) + dark);
       this.frame.setX(n, kindOf(f.kind).base + f.face * meta.cols + k + fade);
       this.tint.setXYZW(n, (1 - cold * 0.45) * (1 + hot * 0.5), 1 - cold * 0.1 - hot * 0.12, (1 + cold * 0.45) * (1 - hot * 0.35), f.flash * (calm ? 0.3 : 0.8));
       n++;
@@ -216,7 +246,7 @@ export class Foes {
         return false;
       });
     this.geo.instanceCount = this.disc.instanceCount = n;
-    for (const a of [this.pos, this.frame, this.tint]) {
+    for (const a of this.all) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, n * a.itemSize);
       a.needsUpdate = true;

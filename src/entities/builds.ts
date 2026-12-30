@@ -3,9 +3,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ctx } from '../core/types';
 import { RELAY_TOP, TOWER_TOP, crystalSpot, groundY } from '../core/layout';
-import { damp, ease, tween } from '../core/anim';
+import { clamp, damp, ease, tween } from '../core/anim';
 import type { MatName } from '../core/types';
 import type { Relay, Tower } from '../sim/schema';
+import type { Roofs } from './roofs';
+/** На сколько падает молот Глубины. */
+const DROP = 0.7;
+const turn = (d: number) => d - Math.round(d / (Math.PI * 2)) * Math.PI * 2;
 interface Shown {
   g: THREE.Group;
   gem: THREE.Object3D | null;
@@ -15,6 +19,11 @@ interface Shown {
   /** Растёт: пока не в общей сетке. */
   busy: boolean;
   top: THREE.Vector3;
+  /** Высота подвижной части в покое; её поворот, наклон, скорость или ход. */
+  rest: number;
+  yaw: number;
+  tilt: number;
+  spin: number;
 }
 export class Builds {
   private root = new THREE.Group();
@@ -24,14 +33,24 @@ export class Builds {
   private crystals = new Map<number, Shown>();
   /** Неподвижные части замка и башен, склеенные по материалам. */
   private solid = new THREE.Group();
+  /** Корпуса подвижных частей: прожекторы, рамы парусов, молоты. Один вызов на вид, сколько бы башен ни стояло. */
+  private rigs: { mesh: THREE.InstancedMesh; parts: THREE.Object3D[] }[] = [];
   /** Секунд с падения замка; −1 — стоит. */
   private fallen = -1;
   private lamp = 0;
   fall() {
     this.fallen = 0;
   }
-  constructor(private ctx: Ctx) {
+  constructor(
+    private ctx: Ctx,
+    private roofs: Roofs,
+  ) {
     ctx.stage.scene.add(this.root);
+  }
+  /** Выстрел Вихря раскручивает лопасти. Молот и линза читают State сами. */
+  shot(id: number) {
+    const s = this.towers.get(id);
+    if (s) s.spin = 19;
   }
   private show(name: string, mat: MatName, top: THREE.Vector3): Shown {
     const g = this.ctx.assets.model(name),
@@ -43,7 +62,7 @@ export class Builds {
       if (m.isMesh && (m.material as THREE.Material).name === mat) m.material = material;
     });
     this.root.add(g);
-    return { g, gem, glow, material, k: 1, busy: false, top };
+    return { g, gem, glow, material, k: 1, busy: false, top, rest: gem?.position.y ?? 0, yaw: 0.6, tilt: 0, spin: 0 };
   }
   clear() {
     const w = this.ctx.mats.get('window') as THREE.MeshLambertMaterial;
@@ -62,12 +81,16 @@ export class Builds {
     this.castle.position.set(c.x + 0.5, groundY(level, c.x + 0.5, c.z + 0.5), c.z + 0.5);
     this.source = this.castle.getObjectByName('source') ?? null;
     this.root.add(this.castle);
+    this.roofs.measure(this.castle, this.source);
     this.sync(false);
     this.ctx.shadowsDirty();
   }
   private dropSolid() {
-    for (const m of this.solid.children) (m as THREE.Mesh).geometry.dispose();
+    // геометрия корпусов общая с моделью, её не трогаем
+    for (const m of this.solid.children) if (!(m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.Mesh).geometry.dispose();
     this.solid.clear();
+    for (const r of this.rigs) r.mesh.dispose();
+    this.rigs = [];
   }
   /** Собрать неподвижное заново: десятки башен — один вызов на материал. */
   private weld() {
@@ -98,7 +121,36 @@ export class Builds {
       m.castShadow = m.receiveShadow = true;
       this.solid.add(m);
     }
+    const same = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
+    for (const s of this.towers.values())
+      if (!s.busy && s.gem)
+        s.gem.traverse(o => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || m.material === s.material) return;
+          m.layers.disable(0);
+          const l = same.get(m.geometry);
+          if (l) l.push(m);
+          else same.set(m.geometry, [m]);
+        });
+    for (const [geo, parts] of same) {
+      const mesh = new THREE.InstancedMesh(geo, parts[0].material, parts.length);
+      mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.solid.add(mesh);
+      this.rigs.push({ mesh, parts });
+    }
+    this.ride();
     this.ctx.shadowsDirty();
+  }
+  /** Корпуса едут за своими узлами. */
+  private ride() {
+    for (const { mesh, parts } of this.rigs) {
+      parts.forEach((p, i) => {
+        p.updateWorldMatrix(true, false);
+        mesh.setMatrixAt(i, p.matrixWorld);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
   /** Вернуть башне собственные сетки: перед падением. */
   private loose(s: Shown) {
@@ -109,6 +161,7 @@ export class Builds {
   sync(anim = true) {
     const { state, level } = this.ctx.sim,
       c = this.castle!.position;
+    this.roofs.sync();
     for (const k of state.crystals) {
       if (this.crystals.has(k.id)) continue;
       const p = crystalSpot(k.id),
@@ -165,7 +218,7 @@ export class Builds {
   crystal(id: number) {
     return this.crystals.get(id)?.top ?? null;
   }
-  update(dt: number, time: number) {
+  update(dt: number, time: number, game: number) {
     const { state } = this.ctx.sim;
     if (this.fallen >= 0) {
       // часы те же, что в src/fx/scenes.ts: лучи гаснут по одному, на 2.1 с источник вырывается вверх
@@ -190,6 +243,11 @@ export class Builds {
       if (!s) continue;
       // светит, пока через него идёт хоть один луч
       let run = 0;
+      // на темени светит сама: ровно горит и разгорается от раздачи
+      if (r.crest) {
+        run = 0.75 + 0.08 * Math.sin(time * 2.6);
+        for (const f of r.feeds) run += f.flow * 0.05;
+      }
       for (const c of state.crystals) if (c.turning <= 0 && (c.tower === r.id || c.via.includes(r.id))) run += 0.45 + c.flow * 0.15;
       s.k = damp(s.k, this.fallen > 0.8 ? 0 : run ? Math.min(1.8, 0.5 + run) : 0.18, 8, dt);
       s.glow.value = s.k;
@@ -199,9 +257,41 @@ export class Builds {
       const s = this.towers.get(t.id);
       if (!s) continue;
       const low = t.mana < t.maxMana * 0.2;
-      s.k = damp(s.k, this.fallen > 1.5 ? 0 : t.hungry || low ? 0.12 + 0.2 * +(Math.sin(time * 9) > 0.3) : 1 + t.boost * 0.9, 10, dt);
+      const heat = t.kind === 'ray' ? t.heat * 1.1 - 0.25 : 0;
+      s.k = damp(s.k, this.fallen > 1.5 ? 0 : t.hungry || low ? 0.12 + 0.2 * +(Math.sin(time * 9) > 0.3) : 1 + heat + t.boost * 0.9, 10, dt);
       s.glow.value = s.k;
-      if (s.gem) s.gem.rotation.y = time * (0.5 + t.boost * 2);
+      if (!s.gem) continue;
+      if (t.kind === 'ray') this.follow(s, t, game);
+      else if (t.kind === 'gale') {
+        // разгон выстрелом, дальше затихает до ленивого вращения
+        s.spin = damp(s.spin, 1.1 + t.boost * 2, 1.3, game);
+        s.gem.rotation.y = s.yaw = (s.yaw + s.spin * game) % (Math.PI * 2);
+      } else if (t.kind === 'depth') this.hammer(s, t, game);
+      else s.gem.rotation.y = time * (0.5 + t.boost * 2);
     }
+    this.ride();
+  }
+  /** Линза ведёт цель; без цели медленно обводит долину, как маяк. */
+  private follow(s: Shown, t: Tower, game: number) {
+    const q = t.target === null ? null : this.ctx.entities.enemy(t.target);
+    if (q) {
+      const dx = q.x - s.top.x,
+        dz = q.z - s.top.z,
+        tilt = clamp(Math.atan2(s.top.y - q.y - q.h * 0.5, Math.hypot(dx, dz)), -0.35, 0.35);
+      s.yaw += turn(Math.atan2(dx, dz) - s.yaw) * (1 - Math.exp(-11 * game));
+      s.tilt = damp(s.tilt, tilt, 8, game);
+    } else {
+      s.yaw += 0.35 * game;
+      s.tilt = damp(s.tilt, 0.12, 3, game);
+    }
+    s.gem!.rotation.set(s.tilt, s.yaw, 0, 'YXZ');
+  }
+  /** Молот: внизу ровно в шаг выстрела, лежит миг и всю перезарядку поднимается. Высота — прямо из State. */
+  private hammer(s: Shown, t: Tower, game: number) {
+    const left = clamp(t.reload * this.ctx.sim.info('depth').rate * 1.12, 0, 1),
+      to = ease.io(left);
+    // spin здесь — ход: 1 — внизу
+    s.spin = to > s.spin ? to : damp(s.spin, to, 24, game);
+    s.gem!.position.y = s.rest - DROP * s.spin;
   }
 }
