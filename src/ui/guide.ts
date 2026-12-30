@@ -49,7 +49,7 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
       return li;
     },
     card = (pic: string, name: string, note: string, ...rows: (Node | null)[]) => el('li', '', html('div', 'pic', icon(pic)), el('div', '', el('h3', '', name, el('small', '', note)), ...rows)),
-    tower = (k: TowerKind) => card(k, TOWERS[k].name, `${KIND[k].cost} очков`, el('p', '', `${TOWERS[k].about}.`), line('Хороша', `${TOWERS[k].good}.`, 'good'), line('Плоха', `${TOWERS[k].bad}.`, 'bad')),
+    tower = (k: TowerKind) => card(k, TOWERS[k].name, `от ${KIND[k].cost} очков`, el('p', '', `${TOWERS[k].about}.`), line('Хороша', `${TOWERS[k].good}.`, 'good'), line('Плоха', `${TOWERS[k].bad}.`, 'bad')),
     spell = (k: SpellKind) =>
       card(k, SPELLS[k].name, `${SPELL[k].cost} маны, раз в ${SPELL[k].cool} ${plural(SPELL[k].cool, 'секунду', 'секунды', 'секунд')}`, el('p', '', `${SPELLS[k].about}.`), line('Выручит', `${SPELLS[k].good}.`, 'good')),
     show = (p: Page) => {
@@ -58,7 +58,7 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
         ...(p === 'foes'
           ? ENEMY_KINDS.map(foe)
           : p === 'towers'
-            ? [...TOWER_KINDS.map(tower), card('relay', RELAY.name, `${MAST.cost} очков`, el('p', '', `${RELAY.about}.`), line('Куда', `${RELAY.how}.`, 'good'))]
+            ? [...TOWER_KINDS.map(tower), card('relay', RELAY.name, `от ${MAST.cost} очков`, el('p', '', `${RELAY.about}.`), line('Куда', `${RELAY.how}.`, 'good'))]
             : SPELL_KINDS.map(spell)),
       );
       list.scrollTop = 0;
