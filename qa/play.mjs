@@ -36,7 +36,7 @@ async function game(size, touch) {
     await boot();
     await snap('title');
     // обучение считаем пройденным: играем на обычной карте с утёсом
-    await p.evaluate(() => localStorage.setItem('mmd:taught', '1'));
+    await p.evaluate(() => { localStorage.setItem('mmd:taught', '1'); localStorage.setItem('mmd:known', '["ray","gale","depth","spells"]'); });
     await press('#starts .main');
     await snap('chooser');
     await press('.box.map .main');
@@ -100,6 +100,35 @@ async function game(size, touch) {
     await tick(12);
     check('волна идёт', await get("t.phase==='wave'&&t.enemies.length>0"));
     await snap('wave');
+    // заклинания: пальцем через полку, мышью с сетки, клавишей; цена, отказ, перезарядка, отмена
+    await p.evaluate(() => { const s = __mmd.ctx.sim.state; s.store.mana = s.store.max = 200; s.castle.hp = s.castle.maxHp; });
+    await tick(0.2);
+    const spell = async k => { if (touch) { await press('.t-spells'); await snap('book'); await press(`#tray .s-${k}`); } else await press(`#spells .s-${k}`); },
+      foe = () => p.evaluate(() => { const P = __mmd; return P.ctx.sim.state.enemies.map(e => P.stage.project(e.x, 0, e.z)).concat([{ x: innerWidth / 2, y: innerHeight * 0.45 }]).find(v => v.x > 20 && v.x < innerWidth - 20 && document.elementFromPoint(v.x, v.y)?.id === 'scene'); });
+    check('цена заклинания видна', /\d+ маны/.test(await p.evaluate(() => document.querySelector('#spells .s-meteor small').textContent)));
+    await spell('meteor');
+    check('метеор в руке', await get("pl.spell==='meteor'"));
+    let v = await foe();
+    if (!touch) { await p.mouse.move(v.x, v.y); await tick(0.1); }
+    await snap('aim');
+    await hit(v.x, v.y);
+    check('метеор летит, мана списана', await get('t.meteors.length===1&&t.store.mana<200&&t.stats.casts.meteor===1&&!pl.spell'), await get('[t.meteors.length,t.store.mana,pl.spell]'));
+    await spell('meteor');
+    check('второй раз сразу нельзя, и игра говорит почему', (await get('!pl.spell')) && /готово|с$/.test(await p.evaluate(() => document.querySelector('#toast').textContent)), await p.evaluate(() => document.querySelector('#toast').textContent));
+    if (touch && (await get('pl.book'))) await press('#tray .shut');
+    await spell('dome');
+    v = await at({ tower: t1 });
+    await hit(v.x, v.y);
+    check('купол встал над башней', await get(`t.domes.length===1&&(o=>Math.hypot(o.cell.x+.5-t.domes[0].x,o.cell.z+.5-t.domes[0].z)<.1)(t.towers.find(q=>q.id===${t1}))`), await get('t.domes'));
+    await spell('tide');
+    await press('#cast');
+    check('прилив по кнопке', await get('t.tide>0'));
+    if (!touch) { await p.keyboard.press('e'); await tick(0.1); check('клавиша берёт дрожь', await get("pl.spell==='quake'")); await p.keyboard.press('Escape'); }
+    else { await spell('quake'); await press('#tray .no'); }
+    check('заклинание отменяется', await get('!pl.spell&&!t.stats.casts.quake'));
+    await snap('magic');
+    const small = await p.evaluate(() => [...document.querySelectorAll('.hud button')].filter(b => b.offsetWidth && !b.disabled && b.id !== 'skip').map(b => [b.className || b.id || b.title, b.offsetWidth, b.offsetHeight]).filter(q => q[1] < 44 || q[2] < 44));
+    check('кнопки не меньше 44', !small.length, JSON.stringify(small));
     await press('nav button:nth-child(1)');
     const e0 = await get('t.tick');
     await tick(1);

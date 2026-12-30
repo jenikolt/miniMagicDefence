@@ -188,3 +188,10 @@ const better = (a: Best | null, b: Best | null): Best | null =>
 export const prismKnown = { get: () => !!local.get('mmd:prism'), set: () => local.set('mmd:prism', 1) };
 /** Обучение пройдено или пропущено. */
 export const taught = { get: () => !!local.get('mmd:taught'), set: () => local.set('mmd:taught', 1) };
+/** Что уже показано на полке: новые башни и заклинания. */
+export const known = {
+  has: (k: string) => ((local.get('mmd:known') as string[] | null) ?? []).includes(k),
+  add(k: string) {
+    if (!known.has(k)) local.set('mmd:known', [...((local.get('mmd:known') as string[] | null) ?? []), k]);
+  },
+};

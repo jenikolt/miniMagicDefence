@@ -1,27 +1,20 @@
 // Панель боя: состояние сверху, действия снизу, подписи у входов и стрелки у края экрана.
 import type { Ctx } from '../core/types';
-import type { Play, Tool } from '../game/play';
+import type { Play } from '../game/play';
 import type { Cell, EnemyKind, SimEvent, TowerKind } from '../sim/schema';
 import { ENEMIES, FROM, LESSONS, RELAY, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
-import { btn, el, fmt, html, plural } from './dom';
+import { btn, el, flag, fmt, html, text } from './dom';
 import { icon } from './icons';
 import { thumb } from './thumb';
+import { createTray } from './tray';
 import { advise, type Advice } from '../game/advice';
 import { bestKind } from '../sim/hint';
 import { bestMast } from '../sim/masts';
 import { prismKnown } from '../game/vault';
-const KINDS: TowerKind[] = ['spark', 'flame', 'frost'];
 export const NEXT_WAVE = 'Начать волну';
-/** Менять DOM только при новом значении. */
-const text = (e: Element, s: string) => {
-    if (e.textContent !== s) e.textContent = s;
-  },
-  flag = (e: Element, c: string, on: boolean) => {
-    if (e.classList.contains(c) !== on) e.classList.toggle(c, on);
-  },
-  next = (e: HTMLElement, on: boolean) => {
+const next = (e: HTMLElement, on: boolean) => {
     if ((e.dataset.next !== undefined) !== on) {
       if (on) e.dataset.next = '';
       else delete e.dataset.next;
@@ -33,7 +26,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     'hud',
     `<header><div class="stat"><span id="h-wave"></span><span id="h-hp" title="Здоровье замка">${icon('heart')}<b></b><i><u></u></i></span><span id="h-pts" title="Кошелёк">${icon('coin')}<b></b></span></div>
      <button type="button" id="h-mana" title="Источник и кристаллы">${icon('mana')}<span class="flow"><b></b><small></small></span><span class="store"><i><u></u></i><small></small></span></button>
-     <nav></nav></header><p id="goal" role="status"><b></b><small></small></p><div id="marks"></div><div id="toast" role="alert"></div><footer><div id="gems" role="group" aria-label="Кристаллы замка"></div><div id="dock"><div id="tray"></div></div></footer>`,
+     <nav></nav></header><p id="goal" role="status"><b></b><small></small></p><div id="marks"></div><div id="toast" role="alert"></div><footer><div id="gems" role="group" aria-label="Кристаллы замка"></div><div id="dock"><div id="tray"></div><div id="spells" role="group" aria-label="Заклинания"></div></div></footer>`,
   );
   ui.root.prepend(root);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector(s) as T,
@@ -136,183 +129,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (off) m.arrow.style.transform = `rotate(${Math.atan2(p.y - y, p.x - x)}rad)`;
     }
   }
-  // ——— нижняя панель: содержимое зависит от выбора
-  let sig = '',
-    live: (() => void) | null = null;
-  const card = (cls: string, ico: string, name: string, sub: string, on: () => void, label = '') => {
-    const b = html('button', 'card ' + cls, `${icon(ico)}<b></b><small></small>`) as HTMLButtonElement;
-    b.type = 'button';
-    b.children[1].textContent = name;
-    b.children[2].textContent = sub;
-    b.onclick = on;
-    if (label) b.title = label;
-    return b;
-  };
-  const afford = (b: HTMLElement, price: number) => flag(b, 'poor', price > play.s.points);
-  const cost = (n: number) => `${fmt(n)} очк.`;
-  function shelf() {
-    const cards = KINDS.map((k, i) => {
-      const c = card('t-' + k, k, TOWERS[k].name, '', () => play.pickTool(k), `${TOWERS[k].about}. Клавиша ${i + 1}`);
-      c.dataset.kind = k;
-      return c;
-    });
-    const mast = card('t-relay', 'relay', RELAY.name, '', () => play.pickTool('relay'), `${RELAY.about}. Клавиша 4`);
-    tray.replaceChildren(...cards, mast);
-    live = () => {
-      cards.forEach((c, i) => {
-        const p = ctx.sim.info(KINDS[i]).cost;
-        text(c.children[2], cost(p));
-        afford(c, p);
-      });
-      const p = ctx.sim.price({ do: 'relay', cell: ctx.sim.level.castle });
-      text(mast.children[2], cost(p));
-      afford(mast, p);
-    };
-  }
-  function placing(kind: Tool) {
-    const about = kind === 'relay' ? `${RELAY.about}. ${RELAY.how}.` : `${TOWERS[kind].about}. Сильна: ${TOWERS[kind].good}. Слаба: ${TOWERS[kind].bad}. Выберите площадку.`,
-      line = el('p', 'about'),
-      ok = btn('Поставить', () => play.confirm(), 'main'),
-      no = btn('Отмена', () => play.pickTool(null), '');
-    ok.id = 'place';
-    no.classList.add('no');
-    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon(kind)}${(kind === 'relay' ? RELAY : TOWERS[kind]).name}`), line), el('div', 'acts', ok, no));
-    live = () => {
-      const c = play.cell,
-        r = c ? ctx.sim.can(play.plan(kind, c)) : null,
-        price = ctx.sim.price(play.plan(kind, c ?? ctx.sim.level.castle)),
-        free = play.s.crystals.some(g => g.tower === null),
-        way = c ? ctx.sim.route(c) : null,
-        gain = c && kind === 'relay' && r?.ok ? ctx.sim.relayAt(c) : null;
-      text(
-        line,
-        !c
-          ? about
-          : r && !r.ok
-            ? r.why
-            : gain
-              ? `${gain.lights ? `Осветит ${gain.lights} ${plural(gain.lights, 'клетку', 'клетки', 'клеток')} в тени утёса.` : 'Тени утёса отсюда не видно.'} ${gain.feeds.length ? `Разделит луч на ${gain.feeds.length} ${plural(gain.feeds.length, 'башню', 'башни', 'башен')}.` : 'Башен рядом пока нет.'}${play.height(c) ? '' : ' В поле её могут сломать.'}`
-            : !way
-              ? 'Тень утёса: луч сюда не дойдёт, пока рядом нет призмы.'
-            : `${play.height(c) ? 'На холме: дальше стреляет, врагам не достать.' : 'В поле: враги могут её сломать.'} ${way.length ? 'Луч придёт через призму.' : ''} ${free ? 'Луч подхватит её сам.' : 'Свободных лучей нет: придётся перебросить.'}`,
-      );
-      flag(line, 'bad', !!c && ((!!r && !r.ok) || !way));
-      ok.disabled = !r?.ok;
-      ok.hidden = !c;
-      text(ok, `Поставить · ${cost(price)}`);
-    };
-  }
-  function tower(id: number) {
-    const t = play.tower(id)!,
-      name = html('h3', '', `${icon(t.kind)}<span></span>`),
-      line = el('p', 'about'),
-      give = btn('', () => play.give(id), 'main give'),
-      up = btn('', () => play.do({ do: 'upgrade', tower: id }), 'up'),
-      fix = btn('', () => play.do({ do: 'repair', tower: id }), 'fix'),
-      sell = btn('', () => play.do({ do: 'sell', tower: id }), 'quiet');
-    give.innerHTML = `${icon('beam')}<span>Дать луч</span>`;
-    const x = btn('', () => play.select(null), 'x');
-    x.innerHTML = icon('x');
-    x.title = x.ariaLabel = 'Закрыть';
-    name.append(x);
-    tray.replaceChildren(el('div', 'info', name, line), el('div', 'acts', give, up, fix, sell));
-    live = () => {
-      const t = play.tower(id);
-      if (!t) return;
-      const h = play.height(t.cell),
-        i = ctx.sim.info(t.kind, t.level, h),
-        n = play.beams(id).length;
-      text(name.querySelector('span')!, `${TOWERS[t.kind].name}, уровень ${t.level}`);
-      text(
-        line,
-        `${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? (t.mana < t.maxMana * 0.35 ? 'Одного луча мало, просит второй.' : 'Одного луча хватает.') : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}. ${t.hill ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
-      );
-      flag(line, 'bad', n === 0);
-      give.disabled = !play.spare(id);
-      const pu = ctx.sim.price({ do: 'upgrade', tower: id });
-      text(up, `Улучшить · ${fmt(pu)}`);
-      afford(up, pu);
-      fix.hidden = t.hill || t.hp >= t.maxHp - 0.5;
-      const can = ctx.sim.can({ do: 'repair', tower: id });
-      text(fix, `Починить · ${fmt(ctx.sim.price({ do: 'repair', tower: id }))}`);
-      flag(fix, 'poor', !can.ok);
-      text(sell, `Снести · +${fmt(ctx.sim.price({ do: 'sell', tower: id }))}`);
-    };
-  }
-  function mast(id: number) {
-    const name = html('h3', '', `${icon('relay')}<span>${RELAY.name}</span>`),
-      line = el('p', 'about'),
-      give = btn('', () => play.give(id), 'main give'),
-      fix = btn('', () => play.do({ do: 'repair', tower: id }), 'fix'),
-      sell = btn('', () => play.do({ do: 'sell', tower: id }), 'quiet'),
-      x = btn('', () => play.select(null), 'x');
-    give.innerHTML = `${icon('beam')}<span>Разделить луч</span>`;
-    x.innerHTML = icon('x');
-    x.title = x.ariaLabel = 'Закрыть';
-    name.append(x);
-    tray.replaceChildren(el('div', 'info', name, line), el('div', 'acts', give, fix, sell));
-    live = () => {
-      const r = play.relay(id);
-      if (!r) return;
-      const through = play.s.crystals.filter(c => c.via.includes(id)).length,
-        own = play.beams(id).length,
-        n = ctx.sim.relayAt(r.cell).feeds.length;
-      text(
-        line,
-        `${through ? `Проводит ${through} ${plural(through, 'луч', 'луча', 'лучей')} дальше. ` : ''}${own ? `Делит ${own} ${plural(own, 'луч', 'луча', 'лучей')} на ${n} ${plural(n, 'башню', 'башни', 'башен')}. ` : n ? `Может разделить луч на ${n} ${plural(n, 'башню', 'башни', 'башен')} рядом. ` : 'Башен рядом нет, делить не на кого. '}${r.hill ? '' : `Прочность ${Math.ceil(r.hp)} из ${r.maxHp}.`}`,
-      );
-      give.disabled = !n || !play.spare(id);
-      fix.hidden = r.hill || r.hp >= r.maxHp - 0.5;
-      text(fix, `Починить · ${fmt(ctx.sim.price({ do: 'repair', tower: id }))}`);
-      flag(fix, 'poor', !ctx.sim.can({ do: 'repair', tower: id }).ok);
-      text(sell, `Снести · +${fmt(ctx.sim.price({ do: 'sell', tower: id }))}`);
-    };
-  }
-  function crystal(id: number) {
-    const line = el('p', 'about', 'Коснитесь башни, к которой направить луч.'),
-      off = btn('Погасить луч', () => play.aim(id, null), 'quiet');
-    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('mana')}Кристалл ${id + 1}`), line), el('div', 'acts', off, btn('Отмена', () => play.select(null), '')));
-    live = () => {
-      const g = play.gem;
-      off.hidden = !g || g.tower === null;
-    };
-  }
-  function castle() {
-    const src = card('t-mana', 'mana', 'Усилить источник', '', () => play.do({ do: 'source' })),
-      cr = card('t-mana', 'beam', 'Ещё кристалл', '', () => play.do({ do: 'crystal' })),
-      line = el('p', 'about');
-    src.id = 'c-source';
-    cr.id = 'c-crystal';
-    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('heart')}Замок`), line), src, cr, btn('Закрыть', () => play.select(null), 'quiet shut'));
-    live = () => {
-      const s = play.s,
-        n = s.crystals.length,
-        ps = ctx.sim.price({ do: 'source' }),
-        pc = ctx.sim.price({ do: 'crystal' }),
-        can = ctx.sim.can({ do: 'crystal' });
-      text(line, `Источник даёт ${fmt(s.source.rate, 1)} маны в секунду. ${n} ${plural(n, 'кристалл несёт', 'кристалла несут', 'кристаллов несут')} до ${fmt(n * ctx.sim.beam)}. Лишнее копится в хранилище.`);
-      text(src.children[2], `до ${fmt(ctx.sim.sourceRate(s.source.level + 1), 1)}/с · ${cost(ps)}`);
-      text(cr.children[2], can.ok || pc <= 1e6 ? `ещё один луч · ${cost(pc)}` : 'больше некуда');
-      afford(src, ps);
-      afford(cr, pc);
-      cr.disabled = !can.ok && s.points >= pc;
-    };
-  }
-  function panel() {
-    const s = play.sel,
-      k = play.tool ? 'p' + play.tool : s === 'castle' ? 'castle' : s && 'tower' in s ? 't' + s.tower : s && 'crystal' in s ? 'c' + s.crystal : 'shelf';
-    if (k !== sig) {
-      sig = k;
-      tray.className = k === 'shelf' ? 'shelf' : 'detail';
-      if (play.tool) placing(play.tool);
-      else if (s === 'castle') castle();
-      else if (s && 'tower' in s) play.relay(s.tower) ? mast(s.tower) : tower(s.tower);
-      else if (s && 'crystal' in s) crystal(s.crystal);
-      else shelf();
-      flag(root, 'busy', k !== 'shelf');
-    }
-    live?.();
-  }
+  const panel = createTray(ctx, play, root, tray, q('#spells'));
   // ——— кристаллы
   function chips() {
     const cs = play.s.crystals;
@@ -387,6 +204,14 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       else text(mark('squad' + g.gate, 'gate squad', () => [el('span', '', el('b'))], g.x, 0.6, g.z).e.querySelector('b')!, String(g.n));
     }
   }
+  /** Землекоп вот-вот выйдет за краем экрана: метка у края. На экране место выхода рисуют эффекты. */
+  function exits() {
+    const c = ctx.sim.level.castle,
+      by = new Map<string, Cell>();
+    for (const e of play.s.enemies) if (e.layer === 'under' && e.goal && (e.rise > 0 || Math.hypot(e.x - e.goal.x - 0.5, e.z - e.goal.z - 0.5) < 5)) by.set(`${e.goal.x},${e.goal.z}`, e.goal);
+    for (const [k, g] of [...by].sort((a, b) => Math.hypot(a[1].x - c.x, a[1].z - c.z) - Math.hypot(b[1].x - c.x, b[1].z - c.z)).slice(0, 3))
+      if (!seen(g)) mark('exit' + k, 'alarm', () => [html('span', '', icon('digger'))], g.x + 0.5, 0.4, g.z + 0.5, 0.5);
+  }
   /** Новый враг: показать и сказать, чем бить. */
   function meet() {
     const s = play.s;
@@ -434,12 +259,13 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     let a = '',
       b = '';
     const kind = meet();
-    const key = [play.acted, lesson?.id, ctx.sim.level.seed, s.phase, s.wave, s.towers.length, play.tool].join();
+    const key = [play.spell, play.book, play.acted, lesson?.id, ctx.sim.level.seed, s.phase, s.wave, s.towers.length, play.tool].join();
     if ((advLeft -= dt) <= 0 || key !== advKey) {
       advKey = key;
       advLeft = 0.8;
       adv = lesson?.point === 'relay' ? null : advise(ctx);
-      kindNow = bestKind(ctx.sim);
+      kindNow = adv?.kind ?? bestKind(ctx.sim);
+      play.advised = adv?.spell ? 'spell' : kindNow;
       slotNow = adv?.cell ?? (lesson?.point === 'relay' ? (bestMast(ctx.sim)?.cell ?? null) : play.freeSlot());
       if (slotNow && !s.towers.length && !seen(slotNow)) slotNow = nearSeen() ?? slotNow;
     }
@@ -465,7 +291,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       b = 'Можно строить и двигать лучи';
     }
     // башня уже в руке: куда её ставить, говорит нижняя панель
-    if (play.tool) b = '';
+    if (play.tool || play.spell) b = '';
     text(goal.children[0], a);
     text(goal.children[1], b);
     goal.hidden = !a;
@@ -479,6 +305,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (((p === 'slot' && play.tool !== 'relay') || (p === 'relay' && play.tool === 'relay')) && play.tool && !play.cell) {
       const c = slotNow;
       if (c) to = { x: c.x + 0.5, y: groundY(ctx.sim.level, c.x + 0.5, c.z + 0.5), z: c.z + 0.5 };
+    } else if (p === 'spell') {
+      if (play.spell && play.spell === adv?.spell && adv.spot) to = { x: adv.spot.x, y: groundY(ctx.sim.level, adv.spot.x, adv.spot.z), z: adv.spot.z };
     } else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
     else if (p === 'tower' || p === 'crystal') {
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
@@ -499,7 +327,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
       // за краем экрана вместо рамки — стрелка со значком цели
-      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'relay' ? 'relay' : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(p === 'upgrade' ? tip!.tower! : (aimed?.id ?? null)) ?? { kind: 'mana' }).kind as string),
+      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'relay' ? 'relay' : p === 'spell' ? play.spell! : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(p === 'upgrade' ? tip!.tower! : (aimed?.id ?? null)) ?? { kind: 'mana' }).kind as string),
         id = 'point-' + ico;
       for (const o of [...list.keys()]) if (o.startsWith('point-') && o !== id) unmark(o);
       const k = mark(id, 'point', () => [html('span', '', icon(ico))], to.x, to.y, to.z);
@@ -512,6 +340,13 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     for (const c of tray.querySelectorAll<HTMLElement>('.card[data-kind]')) next(c, p === 'slot' && !play.tool && !c.classList.contains('poor') && c.dataset.kind === (tip?.kind ?? kindNow));
     const mastCard = tray.querySelector<HTMLElement>('.t-relay');
     if (mastCard) next(mastCard, p === 'relay' && !play.tool && !mastCard.classList.contains('poor'));
+    // заклинание: книга, карточка в ней, у прилива — кнопка
+    const want = p === 'spell' ? adv?.spell : undefined;
+    for (const b of root.querySelectorAll<HTMLElement>('.spell')) next(b, b.dataset.spell === want && play.spell !== want && !b.classList.contains('poor'));
+    const book = tray.querySelector<HTMLElement>('.t-spells');
+    if (book) next(book, !!want && !book.classList.contains('poor'));
+    const pour = root.querySelector<HTMLButtonElement>('#cast');
+    if (pour) next(pour, !pour.hidden && !pour.disabled && play.spell === want);
     const place = root.querySelector<HTMLElement>('#place');
     if (place) next(place, !(place as HTMLButtonElement).disabled && !place.hidden);
     const src = root.querySelector<HTMLElement>('#c-source');
@@ -522,10 +357,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const x = root.querySelector<HTMLElement>('#tray .x, #tray .shut');
     const start = p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool);
     // на телефоне открытая карточка прячет кнопку волны: сначала закрыть её
-    if (x) next(x, p === 'slot' || p === 'relay' || (start && !go.offsetWidth));
+    if (x) next(x, p === 'slot' || p === 'relay' || (p === 'spell' && !play.book) || (start && !go.offsetWidth));
     // башня в руке, а совет уже о другом: сначала отпустить её
     const no = root.querySelector<HTMLElement>('#tray .no');
-    if (no) next(no, !!p && !play.cell && (p === 'slot' ? play.tool === 'relay' : p !== 'relay' || play.tool !== 'relay'));
+    if (no) next(no, !!p && !play.cell && (play.spell ? play.spell !== want : p === 'slot' ? play.tool === 'relay' : p !== 'relay' || play.tool !== 'relay'));
     const giveB = root.querySelector<HTMLElement>('.give');
     if (giveB) next(giveB, p === 'tower' && !!aimed && play.picked?.id === aimed.id);
     next(go, start);
@@ -546,7 +381,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       list.clear();
       marks.replaceChildren();
       plan = -1;
-      sig = '';
+      panel.reset();
       met.clear();
       for (const [k, n] of Object.entries(play.s.stats.kills)) if (n) met.add(k as EnemyKind);
       done = new Set(LESSONS.map(l => l.id).filter(id => (id === 'prism' ? prismKnown.get() : play.s.wave > 3)));
@@ -556,7 +391,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       for (const e of events) {
         if (e.e === 'wave' && play.sel === 'castle') play.sel = null;
         if (e.e === 'calm') {
-          play.sel = null;
+          play.sel = play.spell = null;
+          play.book = false;
           const r = e.report;
           report = `Волна ${r.n} отбита: +${fmt(r.points)} очков${r.early ? `, за ранний вызов +${fmt(r.early)}` : ''}${r.towersLost ? `, потеряно башен: ${r.towersLost}` : ''}`;
           reportLeft = 2.6;
@@ -569,6 +405,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
             if (p) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y, p.z, 1.6);
           }
         } else if (e.e === 'gone') unmark('hungry' + e.tower);
+        else if (e.e === 'drink') {
+          const f = ctx.entities.enemy(e.enemy);
+          if (f) mark('drink' + e.enemy, 'hungry', () => [html('span', '', icon('leech'))], f.x, f.y + 1.4, f.z, 2.2);
+        }
         else if (e.e === 'cut' && !play.relay(e.tower)) say(play.tower(e.tower) ? 'Призма сломана: луч погас' : 'Луч погас', true);
       }
     },
@@ -597,7 +437,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         flag(go, 'wait', !s.wave && s.towers.length < 3);
         flag(pause, 'on', ctx.run.paused);
         flag(speed, 'on', ctx.run.speed === 2);
-        panel();
+        panel.panel();
+        exits();
         chips();
         gates();
         coach(0.1);

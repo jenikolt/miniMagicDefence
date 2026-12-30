@@ -1,7 +1,7 @@
 // Рука игрока: выбор башни и клетки, лучи, команды. Интерфейс читает поля и зовёт методы, правила — ctx.sim.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import type { Cell, Command, Crystal, Relay, Result, State, Tower, TowerKind } from '../sim/schema';
+import type { Cell, Command, Crystal, Relay, Result, SpellKind, State, Tower, TowerKind } from '../sim/schema';
 import type { Hands } from '../core/input';
 import { RELAY_TOP, TOWER_TOP, groundY } from '../core/layout';
 import { bestKind, bestSlot, hint } from '../sim/hint';
@@ -17,6 +17,12 @@ export class Play implements Hands {
   tool: Tool | null = null;
   cell: Cell | null = null;
   sel: Sel = null;
+  /** Заклинание в руке; spot — куда примерились мышью; book — открыта полка заклинаний. */
+  spell: SpellKind | null = null;
+  spot: { x: number; z: number } | null = null;
+  book = false;
+  /** Что сейчас советует подсказка: полка покажет эту карточку, даже если её ещё не открывали. */
+  advised: TowerKind | 'spell' | null = null;
   /** Тянем луч этого кристалла. */
   pulling: number | null = null;
   /** Башня под протянутым лучом. */
@@ -55,7 +61,8 @@ export class Play implements Hands {
     return s && s !== 'castle' && 'crystal' in s ? (this.s.crystals.find(c => c.id === s.crystal) ?? null) : null;
   }
   reset() {
-    this.tool = this.cell = this.sel = this.pulling = this.over = null;
+    this.tool = this.cell = this.sel = this.pulling = this.over = this.spell = this.spot = this.advised = null;
+    this.book = false;
   }
   // ——— команды
   do(c: Command): Result {
@@ -79,17 +86,49 @@ export class Play implements Hands {
   pickTool(k: Tool | null) {
     this.tool = this.tool === k ? null : k;
     this.cell = null;
-    this.sel = null;
+    this.sel = this.spell = null;
+    this.book = false;
     this.ctx.events.emit('ui', this.tool ? 'pick' : 'close');
+  }
+  openBook(on = !this.book) {
+    this.tool = this.cell = this.sel = this.spell = null;
+    this.book = on;
+    this.ctx.events.emit('ui', on ? 'open' : 'close');
+  }
+  /** Взять заклинание в руку; не готово или не время — отказ словами. */
+  pickSpell(k: SpellKind | null) {
+    if (k && k !== this.spell) {
+      const m = this.ctx.sim.level.castle,
+        r = this.ctx.sim.can({ do: 'cast', spell: k, at: { x: m.x + 0.5, z: m.z + 0.5 } });
+      if (!r.ok) {
+        this.say(r.why, true);
+        this.ctx.events.emit('ui', 'deny');
+        return;
+      }
+    }
+    this.spell = this.spell === k ? null : k;
+    this.tool = this.cell = this.sel = this.spot = null;
+    this.book = false;
+    this.ctx.events.emit('ui', this.spell ? 'pick' : 'close');
+  }
+  /** Сотворить то, что в руке. Приливу место не нужно. */
+  cast(at: { x: number; z: number } | null) {
+    if (!this.spell || (!at && this.spell !== 'tide')) return;
+    if (this.do({ do: 'cast', spell: this.spell, at: at ?? undefined }).ok) this.spell = this.spot = null;
   }
   select(s: Sel) {
     if (JSON.stringify(s) === JSON.stringify(this.sel)) s = null;
     if (s || this.sel) this.ctx.events.emit('ui', s ? 'open' : 'close');
     this.sel = s;
-    if (s) this.tool = this.cell = null;
+    if (s) {
+      this.tool = this.cell = this.spell = null;
+      this.book = false;
+    }
   }
   cancel() {
     if (this.pulling !== null) this.drop(0, 0, true);
+    else if (this.spell) this.pickSpell(null);
+    else if (this.book) this.openBook(false);
     else if (this.cell && this.tool) this.cell = null;
     else if (this.tool) this.pickTool(null);
     else this.select(null);
@@ -199,7 +238,7 @@ export class Play implements Hands {
     const hit = this.ctx.stage.pick(x, y);
     if (!hit) return null;
     const l = this.ctx.sim.level,
-      ok = (c: Cell) => l.layers.build[c.z * l.size + c.x] > 0 && !this.taken(c);
+      ok = (c: Cell) => (l.layers.build[c.z * l.size + c.x] > 0 || (this.tool === 'relay' && this.crest(c))) && !this.taken(c);
     if (ok(hit.cell)) return hit.cell;
     let best: Cell | null = null,
       d0 = slack;
@@ -216,9 +255,53 @@ export class Play implements Hands {
       }
     return best ?? hit.cell;
   }
+  /** Куда целит палец: в башню или врага, если попал по их картинке, иначе в землю под ним. */
+  private aimSpell(x: number, y: number): { x: number; z: number } | null {
+    const { stage, entities, sim } = this.ctx;
+    if (this.spell === 'dome') {
+      const s = this.near(x, y),
+        t = s && s !== 'castle' && 'tower' in s ? (this.tower(s.tower) ?? this.relay(s.tower)) : null;
+      if (t) return { x: t.cell.x + 0.5, z: t.cell.z + 0.5 };
+      if (this.onCastle(x, y)) {
+        // по замку: к той стене, которую сейчас бьют ближе к пальцу
+        let best: { x: number; z: number } | null = null,
+          low = 1e9;
+        for (const e of sim.state.enemies) {
+          if (e.prey !== 'castle' || e.act !== 'hit') continue;
+          const p = stage.project(e.x, 0.5, e.z),
+            d = Math.hypot(p.x - x, p.y - y);
+          if (d < low) {
+            low = d;
+            best = { x: e.x, z: e.z };
+          }
+        }
+        if (best) return best;
+      }
+    } else {
+      let best: { x: number; z: number } | null = null,
+        low = 20;
+      for (const e of sim.state.enemies) {
+        const f = e.layer === 'under' ? null : entities.enemy(e.id);
+        if (!f) continue;
+        const p = stage.project(f.x, f.y + f.h / 2, f.z),
+          d = Math.hypot(p.x - x, p.y - y);
+        if (d < low) {
+          low = d;
+          best = { x: e.x, z: e.z };
+        }
+      }
+      if (best) return best;
+    }
+    const at = stage.pick(x, y);
+    return at && { x: at.x, z: at.z };
+  }
+  /** Темя утёса: сюда встаёт только призма. */
+  crest(c: Cell) {
+    return this.ctx.sim.level.hills.some(h => h.crest?.x === c.x && h.crest.z === c.z);
+  }
   // ——— жесты
   grab(x: number, y: number) {
-    if (!this.enabled || this.tool) return false;
+    if (!this.enabled || this.tool || this.spell) return false;
     const s = this.near(x, y);
     if (!s || s === 'castle') return false;
     if ('crystal' in s) this.pulling = s.crystal;
@@ -257,6 +340,10 @@ export class Play implements Hands {
   }
   tap(x: number, y: number, touch: boolean) {
     if (!this.enabled) return;
+    if (this.spell) {
+      this.cast(this.aimSpell(x, y));
+      return;
+    }
     const w = this.wish,
       q = w && this.ctx.stage.project(w.x, w.y, w.z),
       wished = w && q && Math.hypot(q.x - x, q.y - y) < 24 ? w.sel : null;
@@ -284,14 +371,20 @@ export class Play implements Hands {
     this.select(s ?? (this.onCastle(x, y) ? 'castle' : null));
   }
   hover(x: number | null, y: number) {
+    if (this.enabled && this.spell) {
+      this.spot = x === null ? null : this.aimSpell(x, y);
+    }
     if (!this.enabled || !this.tool) return;
     this.cell = x === null ? null : this.aimCell(x, y, 16);
   }
   onKey: (code: string) => boolean = () => false;
   key(code: string) {
     if (!this.enabled) return false;
-    const n = { Digit1: 'spark', Digit2: 'flame', Digit3: 'frost', Digit4: 'relay' }[code] as Tool | undefined;
+    const n = { Digit1: 'spark', Digit2: 'flame', Digit3: 'frost', Digit4: 'relay', Digit5: 'ray', Digit6: 'gale', Digit7: 'depth' }[code] as Tool | undefined,
+      m = { KeyQ: 'meteor', KeyE: 'quake', KeyR: 'dome', KeyT: 'tide' }[code] as SpellKind | undefined;
     if (n) this.pickTool(n);
+    else if (m) this.pickSpell(m);
+    else if (code === 'Enter' && this.spell === 'tide') this.cast(null);
     else if (code === 'Escape') this.cancel();
     else if (code === 'Enter' && this.tool && this.cell) this.confirm();
     else if (code === 'KeyU' && this.picked) this.do({ do: 'upgrade', tower: this.picked.id });
@@ -306,13 +399,15 @@ export class Play implements Hands {
     const slots: Cell[] = [];
     if (this.tool)
       for (const h of sim.level.hills)
-        for (const c of h.slots) if (!this.taken(c)) slots.push(c);
+        for (const c of this.tool === 'relay' && h.crest ? [...h.slots, h.crest] : h.slots) if (!this.taken(c)) slots.push(c);
     const cell = this.tool ? this.cell : null,
       ok = !!cell && sim.can(this.plan(this.tool!, cell)).ok,
       mast = this.mast,
       range =
         (cell && this.tool === 'relay') || mast
-          ? sim.relay.reach
+          ? (mast ? mast.crest : this.crest(cell!))
+            ? sim.crest.reach
+            : sim.relay.reach
           : cell && this.tool && this.tool !== 'relay'
             ? sim.info(this.tool, 1, this.height(cell)).range
             : t
@@ -321,11 +416,13 @@ export class Play implements Hands {
       // ретранслятору показываем, кому он раздаст ману
       feeds = cell && ok && this.tool === 'relay' ? sim.relayAt(cell).feeds : mast ? sim.relayAt(mast.cell).feeds : [],
       fed = feeds.flatMap(id => this.tower(id)?.cell ?? []);
-    this.overlay.show({ slots, cell, ok, range, kind: this.tool, picked: t?.cell ?? mast?.cell ?? null, fed, shadow: this.tool || this.pulling !== null || this.gem || mast ? sim.shadow() : null }, dt);
+    this.overlay.show({ slots, cell, ok, range, kind: this.tool, picked: t?.cell ?? mast?.cell ?? null, fed, shadow: this.tool || this.pulling !== null || this.gem || mast ? sim.shadow() : null, spot: this.spell && this.spot ? { ...sim.settle(this.spell, this.spot), r: sim.spell(this.spell).r } : null }, dt);
+    const peak = cell && ok && this.tool === 'relay' && this.crest(cell) ? cell : null;
+    if (peak?.x !== this.peak?.x || peak?.z !== this.peak?.z) this.ctx.fx.ghostCrest?.((this.peak = peak));
     // до постройки виден и луч, который подхватит башню
     if (this.pulling === null) {
       // нет свободного — показываем путь от первого: важно, доходит ли сюда луч вообще
-      const free = cell && this.tool && !this.taken(cell) && sim.level.layers.build[cell.z * sim.level.size + cell.x] ? (this.s.crystals.find(c => c.tower === null) ?? (sim.route(cell)?.length === 0 ? null : this.s.crystals[0])) : null;
+      const free = cell && this.tool && !this.taken(cell) && !this.crest(cell) && sim.level.layers.build[cell.z * sim.level.size + cell.x] ? (this.s.crystals.find(c => c.tower === null) ?? (sim.route(cell)?.length === 0 ? null : this.s.crystals[0])) : null;
       if (free && cell) {
         const top = this.tool === 'relay' ? RELAY_TOP : TOWER_TOP[this.tool as TowerKind];
         this.v.set(cell.x + 0.5, groundY(sim.level, cell.x + 0.5, cell.z + 0.5) + top, cell.z + 0.5);
@@ -338,4 +435,5 @@ export class Play implements Hands {
     }
   }
   private ghosted = false;
+  private peak: Cell | null = null;
 }

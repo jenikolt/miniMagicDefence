@@ -31,3 +31,10 @@ export const nextBtn = (text: string, on: () => void, sub?: string) => {
   b.dataset.next = '';
   return b;
 };
+/** Менять DOM только при новом значении. */
+export const text = (e: Element, s: string) => {
+    if (e.textContent !== s) e.textContent = s;
+  },
+  flag = (e: Element, c: string, on: boolean) => {
+    if (e.classList.contains(c) !== on) e.classList.toggle(c, on);
+  };

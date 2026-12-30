@@ -390,6 +390,8 @@ export interface Sim {
   readonly crest: { reach: number; split: number; gift: number };
   /** Цена в мане, перезарядка, радиус. Готовность — state.cool, можно ли сейчас — can({ do: 'cast' }). */
   spell(kind: SpellKind): SpellInfo;
+  /** Куда ляжет заклинание: купол притягивается к ближней постройке. */
+  settle(kind: SpellKind, at: { x: number; z: number }): { x: number; z: number };
   /** Источник: сейчас и после улучшения, мана в секунду. */
   sourceRate(level: number): number;
   /** Предельная мощность луча одного кристалла, мана в секунду. */

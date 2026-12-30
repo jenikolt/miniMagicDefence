@@ -1,5 +1,5 @@
 // Значки 16×16, рисованные клетками: каждая буква строки — цвет, точка — пусто.
-const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a' };
+const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', D: '#553a2c', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a', m: '#93ee6e', M: '#4d9a5a', a: '#fff0a8', h: '#c48a1c', H: '#7d5417', p: '#ff62c0', P: '#a13a86', n: '#8fae52', k: '#2a2433', R: '#9c2c38', e: '#c79a88', E: '#8a6058' };
 const A: Record<string, string> = {
   spark: '.....vvv/....vvv./...vvv../..vvv.../.vvwvvv./....vvv./...vvv../..vvv.../..vv..../.vv...../.v......',
   flame: '....o..../...oo..../...ooo.o./..ooooo../.ooyyooo./.oyyyyoo./ooywwyoo./ooywwyoo./.oyyyyo../..oooo...',
@@ -28,6 +28,19 @@ const A: Record<string, string> = {
   fog: '.sssssss./........./ssssss.ss/........./.ss.sssss/........./ssssssss.',
   swarm: '..d....../.dddd.d../dwdddddd./...ddddd./...d...d./......d../....dddwd/.....d..d',
   iron: '..sssss../.sSSSSSs./.sSwSwSs./.sSSSSSs./.sssSsss./..ssSss../..ssSss../...s.s...',
+  gale: 'mmmmmmmmm./MmmmmmmmmM/.MMMMMMMM./..mmmmmm../..MmmmmM../....MMMM../...mmm..../...MM...../....m...../.....m....',
+  ray: '.....s...../a...sss...a/aaa.sSs.aaa/aaaaawaaaaa/aaa.awa.aaa/a...sss...a/....sSs..../....sss..../...sSsss.../...sssss.../..SSSSSSS..',
+  depth: '.....d...../.....d...../..hhhhhhh../..hwhhhhH../..hHHHHHH../.........../a.........a/a..aaaaa..a/.a.......a./..aaaaaaa..',
+  meteor: '.......r.o/.....r.oo./...r.ooy../....ooyo.r/..oooyyo../.oyywwyo../.oywwwyo../.oywwyyo../.ooyyyo.../...ooo....',
+  quake: '.h.....h../....h...../h.....h..h/........../hhhhk.hhhh/ddddkkdddd/dddkkddddd/dddkdddddd/ddkkkddddd/DDDDkkDDDD',
+  dome: '...ttttt.../..tt.t.tt../.tt..t..tt./.t...t...t./ttttttttttt/t...sss...t/t..sssss..t/t..ssdss..t/t..ssdss..t/SSSSSSSSSSS',
+  tide: '....tttt../..tttttttt/.ttwwt..tt/.twt.....t/ttwt....../ttwtt...../tttwttt..t/tTttwwtttt/TTTtttttTT/TTTTTTTTTT',
+  spells: '.VVVVVVVV./VvvvvvvvvV/VvvvyvvvvV/VvvyyyvvvV/VvyywyyvvV/VvvyyyvvvV/VvvvyvvvvV/VvvvvvvvvV/VwwwwwwwwV/.VVVVVVVV.',
+  flyer: 'R.........R/RR..R.R..RR/RRR.RRR.RRR/RrRRyRyRRrR/RrrRRRRRrrR/R.rRRRRRr.R/...RRRRR.../....R.R..../....w.w....',
+  digger: '...ggggg.../..ggwwwgg../..ggwwwgg../.ggggggggg./.ddkdddkdd./.dddeeeddd./sdddeeeddds/ssdddddddss/wssdddddssw/w.w.d.d.w.w',
+  siege: 'ss........./sss......../.sdd......./...dd....../....dd..r../.....dd.r../.dddddddddd/.DDDDDDDDDD/.ddd...ddd./.dSd...dSd./.ddd...ddd.',
+  leech: 'ee....ttt../.ee..twttt./t.e..ttttt./..e..ttttt./..eeeettteE/..ekeeeeeeE/..eeeeeeeeE/...eeeeeeeE/...eeeeeEE./....EE..EE.',
+  shaman: 'w.....w.ppp/ww...ww.p.p/.wwwww..ppp/.wkwkw...d./.wwwww...d./..www....d./.PPPPPnnnd./.PPPPP...d./PPPPPPP..d./PPPPPPP..d.',
   x: 'w.....w/.w...w./..w.w../...w.../..w.w../.w...w./w.....w',
 };
 const cache = new Map<string, string>();

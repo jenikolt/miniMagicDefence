@@ -27,7 +27,7 @@ export function cast(b: Battle, kind: SpellKind, to: { x: number; z: number } | 
   s.stats.casts[kind]++;
   ev.push({ e: 'cast', spell: kind, at, r });
   if (kind === 'meteor')
-    s.meteors.push({ id: s.nextId++, ...at, r, left: N.METEOR.fly, damage: N.METEOR.damage * (1 + N.METEOR.step * (s.source.level - 1)) });
+    s.meteors.push({ id: s.nextId++, ...at, r, left: N.METEOR.fly, damage: N.meteorDamage(s.source.level) });
   else if (kind === 'dome') s.domes.push({ id: s.nextId++, ...at, r, left: N.DOME.left });
   else if (kind === 'tide') s.tide = N.TIDE.left;
   else

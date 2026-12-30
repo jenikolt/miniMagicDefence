@@ -129,6 +129,8 @@ export interface Fx extends Part {
   /** Призрак луча до постройки или перенаправления: ломаная от кристалла через ретрансляторы к цели; null — убрать.
    * ok = false — луч упирается в утёс: показать красным и оборвать у последней точки. */
   ghostBeam(path: readonly THREE.Vector3[] | null, ok?: boolean): void;
+  /** Призма примерена на темя утёса: столб с неба и раздача башням; null — убрать. */
+  ghostCrest?(cell: { x: number; z: number } | null): void;
 }
 export interface Audio extends Part {
   unlock(): void;

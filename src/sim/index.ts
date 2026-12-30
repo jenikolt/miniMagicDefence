@@ -2,7 +2,7 @@
 import * as N from './numbers';
 import { Battle } from './battle';
 import { planWave, schedule } from './waves';
-import { cast } from './spells';
+import { cast, settle } from './spells';
 import { noFoes, noSpells, plainFoe } from './migrate';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
@@ -384,6 +384,7 @@ export function createSim(level: Level, saved?: State): Sim {
     relay: N.RELAY,
     crest: N.CREST,
     spell: N.spell,
+    settle: (kind, at) => settle(b, kind, at),
     snapshot: () => structuredClone(s),
   };
 }

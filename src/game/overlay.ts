@@ -54,7 +54,7 @@ export class Overlay {
     this.col.setXYZ(this.n++, col[0], col[1], col[2]);
   }
   /** Перерисовать: slots — свободные места на холмах, cell — выбранная клетка, range — круг. */
-  show(o: { slots: Cell[]; cell: Cell | null; ok: boolean; range: number; kind: Tool | null; picked: Cell | null; fed: Cell[]; shadow: Uint8Array | null }, dt: number) {
+  show(o: { slots: Cell[]; cell: Cell | null; ok: boolean; range: number; kind: Tool | null; picked: Cell | null; fed: Cell[]; shadow: Uint8Array | null; spot: { x: number; z: number; r: number } | null }, dt: number) {
     this.time.value += dt;
     this.n = 0;
     if (o.shadow) {
@@ -69,19 +69,20 @@ export class Overlay {
     this.cell.needsUpdate = this.col.needsUpdate = true;
     const c = o.cell ?? o.picked,
       r = this.ring;
-    r.visible = !!c && o.range > 0;
+    r.visible = !!o.spot || (!!c && o.range > 0);
     const y = c ? groundY(this.ctx.sim.level, c.x + 0.5, c.z + 0.5) : 0;
-    if (c && r.visible) {
-      r.position.set(c.x + 0.5, y + 0.1, c.z + 0.5);
-      const s = o.range + 0.1;
+    const p = o.spot ?? (c && { x: c.x + 0.5, z: c.z + 0.5, r: o.range });
+    if (p && r.visible) {
+      r.position.set(p.x, groundY(this.ctx.sim.level, p.x, p.z) + 0.1, p.z);
+      const s = p.r + 0.1;
       if (r.userData.s !== s) {
         r.geometry.dispose();
         r.geometry = new THREE.PlaneGeometry(s * 2, s * 2).rotateX(-Math.PI / 2);
         r.userData.s = s;
       }
-      const v = o.cell ? (o.ok ? GOOD : BAD) : PICK;
+      const v = o.spot ? PICK : o.cell ? (o.ok ? GOOD : BAD) : PICK;
       r.material.uniforms.col.value.set(v[0], v[1], v[2]);
-      r.material.uniforms.r.value = o.range;
+      r.material.uniforms.r.value = p.r;
     }
     for (const g of this.ghosts.values()) g.visible = false;
     if (o.kind && o.cell) {
