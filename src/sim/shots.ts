@@ -28,7 +28,7 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
         hits.push(cur.id);
         const f = N.FOE[cur.kind].spark,
           wet = cur.layer === 'ground' && b.wet(cur.x, cur.z) ? N.WET.spark : 1;
-        b.hurt(cur, base * k * b.air.spark * wet * (f + (1 - f) * N.BOOST.pierce * t.boost), t, 'spark', ev);
+        b.hurt(cur, base * k * b.air.spark * wet * (f + Math.max(0, 1 - f) * N.BOOST.pierce * t.boost), t, 'spark', ev);
         k *= N.CHAIN.fade;
         let best: Enemy | null = null,
           low = N.CHAIN_JUMP * N.CHAIN_JUMP;

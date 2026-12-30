@@ -37,9 +37,17 @@ async function run(n, width, height, touch) {
     await snap('gate');
     const g = p.locator('.mark.gate:not(.squad) > span').first(), z = await g.boundingBox();
     ok('отряд у входа не меньше 44', z.width >= 44 && z.height >= 44, JSON.stringify(z));
-    await press(g);
-    ok('касание отряда открывает врага', await p.evaluate(() => !!document.querySelector('.guide .cards .near .now')));
+    const hit = () => (touch ? p.touchscreen.tap(z.x + z.width / 2, z.y + z.height / 2) : p.mouse.click(z.x + z.width / 2, z.y + z.height / 2));
+    // подпись легла на башню: касание достаётся башне
+    const id = await p.evaluate(([x, y]) => { const P = __mmd, s = P.ctx.sim, c = P.ctx.stage, l = s.level; let best = null, d0 = 1e9; for (let i = 0; i < l.size * l.size; i++) { const cell = { x: i % l.size, z: Math.floor(i / l.size) }, q = c.project(cell.x + 0.5, 1.2, cell.z + 0.5), d = Math.hypot(q.x - x, q.y - y); if (d < d0 && s.can({ do: 'build', kind: 'spark', cell }).ok) { d0 = d; best = cell; } } s.act({ do: 'build', kind: 'spark', cell: best }); P.step(1 / 30, 60); return s.state.towers[0].id; }, [z.x + z.width / 2, z.y + z.height / 2]);
+    await hit();
+    ok('башня под подписью важнее подписи', !(await open()) && (await p.evaluate(id => __mmd.game.play.picked?.id === id, id)));
+    await p.evaluate(id => { __mmd.game.play.select(null); __mmd.ctx.sim.act({ do: 'sell', tower: id }); __mmd.step(1 / 30, 30); }, id);
+    await hit();
+    const near = await p.evaluate(() => ({ near: !!document.querySelector('.guide .cards .near .now'), html: document.querySelector('.guide')?.className + '|' + document.querySelector('.guide .cards')?.innerHTML.slice(0, 160), phase: __mmd.ctx.sim.state.phase, sel: __mmd.game.play.sel, open: !!document.querySelector('.guide'), box: [...document.querySelectorAll('.mark.gate:not(.squad) > span')].map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }) }));
+    ok('касание отряда открывает врага', near.near, JSON.stringify([near, z]));
     ok('башню касание не ставит', await p.evaluate(() => !__mmd.ctx.sim.state.towers.length));
+    await p.waitForTimeout(400);
     const t0 = await p.evaluate(() => { __mmd.step(1 / 30, 3); const t = __mmd.ctx.sim.state.time; __mmd.step(1 / 30, 30); return __mmd.ctx.sim.state.time - t; });
     ok('бой стоит, пока окно открыто', t0 === 0, String(t0));
     if (!touch) {

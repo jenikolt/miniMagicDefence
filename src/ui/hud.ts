@@ -158,6 +158,16 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   // ——— ход волны
   let plan = -1;
   const met = new Set<EnemyKind>();
+  /** Кто подписан у входа. Подпись касания не ловит: башня под ней и перетаскивание карты важнее. */
+  const squad = new Map<string, EnemyKind[]>();
+  play.who = (x, y) => {
+    for (const [id, kinds] of squad)
+      for (const e of list.get(id)?.e.querySelectorAll(':scope > span') ?? []) {
+        const r = e.getBoundingClientRect();
+        if (x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) return () => ui.guide(kinds);
+      }
+    return null;
+  };
   function gates() {
     const s = play.s,
       show = s.phase === 'calm' ? s.next.n : 0;
@@ -181,10 +191,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         x = gate.cell.x + Math.sign(n - gate.cell.x) * 2.5 * +(Math.abs(n - gate.cell.x) > 3) + 0.5,
         z = gate.cell.z + Math.sign(n - gate.cell.z) * 2.5 * +(Math.abs(n - gate.cell.z) > 3) + 0.5;
       // касание отряда: кто это и чем его бить
-      const { e } = mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
-      e.setAttribute('role', 'button');
-      e.title = `${[...m.keys()].map(k => ENEMIES[k].many).join(', ')}: кто это и чем бить`;
-      e.onclick = () => ui.guide([...m.keys()]);
+      mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
+      squad.set('gate' + g, [...m.keys()]);
     }
   }
   /** Отряды по входам: где передние и сколько всего. */

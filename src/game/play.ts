@@ -368,6 +368,8 @@ export class Play implements Hands {
       this.sel = null;
       return;
     }
+    const who = s ? null : this.who(x, y);
+    if (who) return who();
     this.select(s ?? (this.onCastle(x, y) ? 'castle' : null));
   }
   hover(x: number | null, y: number) {
@@ -378,6 +380,8 @@ export class Play implements Hands {
     this.cell = x === null ? null : this.aimCell(x, y, 16);
   }
   onKey: (code: string) => boolean = () => false;
+  /** Подпись отряда под пальцем: что открыть. Ставит панель боя. */
+  who: (x: number, y: number) => (() => void) | null = () => null;
   key(code: string) {
     if (!this.enabled) return false;
     const n = { Digit1: 'spark', Digit2: 'flame', Digit3: 'frost', Digit4: 'relay', Digit5: 'ray', Digit6: 'gale', Digit7: 'depth' }[code] as Tool | undefined,

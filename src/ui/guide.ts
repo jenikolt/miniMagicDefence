@@ -91,6 +91,15 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
   x.title = x.ariaLabel = 'Закрыть';
   const m = ui.modal('guide', el('div', 'head', el('h2', '', 'Справочник'), x), tabs, list);
   addEventListener('keydown', key, true);
+  // открыли касанием карты: щелчок от того же касания пришёлся бы на вкладку, которая выросла под пальцем
+  if (near.length) {
+    const from = performance.now(),
+      hush = (e: Event) => {
+        if (performance.now() - from < 350) e.stopPropagation();
+        else m.box.parentElement?.removeEventListener('click', hush, true);
+      };
+    m.box.parentElement!.addEventListener('click', hush, true);
+  }
   show('foes');
   list.querySelector('.near')?.scrollIntoView({ block: 'start' });
 }

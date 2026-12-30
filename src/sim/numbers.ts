@@ -119,7 +119,7 @@ export interface Foe {
 }
 export const FOE: Record<EnemyKind, Foe> = {
   infantry: { hp: 40, speed: 0.95, hit: 1.5, every: 1.2, points: 5, cost: 1, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.2 },
-  pack: { hp: 15, speed: 1.75, hit: 0.8, every: 0.8, points: 2, cost: 0.5, spark: 1, flame: 0.35, size: 0.45, layer: 'ground', weight: 0 },
+  pack: { hp: 15, speed: 1.75, hit: 0.8, every: 0.8, points: 2, cost: 0.5, spark: 1.3, flame: 0.35, size: 0.45, layer: 'ground', weight: 0 },
   armor: { hp: 110, speed: 0.68, hit: 5, every: 1.8, points: 20, cost: 4.6, spark: 0.2, flame: 1, size: 0.7, layer: 'ground', weight: 0.8 },
   flyer: { hp: 30, speed: 1.25, hit: 0.8, every: 1.1, points: 7, cost: 1.05, spark: 1, flame: 1, size: 0.5, layer: 'air', weight: 0 },
   digger: { hp: 46, speed: 0.8, hit: 2.4, every: 1.3, points: 10, cost: 1.8, spark: 0.6, flame: 1, size: 0.5, layer: 'under', weight: 0.4 },
