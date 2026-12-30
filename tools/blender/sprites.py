@@ -3,6 +3,8 @@
 #   sh tools/blender/run.sh sprites --only=pack --zoom=4     лист qa/tmp/model/sprite-pack.png для осмотра (атлас не пишется)
 # Вид врага — функция в e_*.py: @enemy('pack') def pack(p, anim, t). p — Part из common.py, лицом к +Z, ступни на y=0, единица — клетка.
 # anim: 'walk' (t — фаза шага 0..1, по кругу), 'hit' (0..1: замах, удар на .5, возврат), 'die' (0..1: падение; в последнем кадре лежит).
+# Два дополнения: p.tall — рост для игры, если верх фигуры не голова (крылья, плечо катапульты);
+#   p.bill = (материал, середина) — эти грани всегда лицом к зрителю: кольцо посоха видно кругом с любой стороны.
 # Рисуем сами по треугольникам: тот же угол камеры, что в игре (наклон 30°), свет слева-сверху, четыре ступени тона, жёсткие края, тёмный контур.
 import os, time, zlib, hashlib
 SIZE, PPU, SS = 64, 40 / math.sqrt(2), 4        # кадр, игровых пикселей на клетку (src/core/layout.ts), запас чёткости
@@ -14,7 +16,7 @@ C30, S30 = math.cos(math.pi / 6), .5
 LIGHT = unit(np.array([-.55, .75, .45]))         # в осях экрана: слева, сверху, к зрителю
 TONES = [(.42, .40, .62), (.70, .68, .82), (1.0, 1.0, .98), (1.2, 1.16, 1.02)]  # тень холодная, свет тёплый
 HEX = {k: np.array([int(v[i:i + 2], 16) for i in (1, 3, 5)], float) for k, v in json.load(open(ROOT + '/src/art/palette.json', encoding='utf-8')).items()}
-GLOW = ('eye', 'mana', 'window', 'flame', 'spark', 'frost')
+GLOW = ('eye', 'mana', 'window', 'flame', 'spark', 'frost', 'ward')
 
 def enemy(name):
     def deco(f): ENEMY[name] = f; ENEMY_FILE[name] = f"{HERE}/{f.__code__.co_filename}"; return f
@@ -33,12 +35,14 @@ def gait(ph, step, lift):
     if ph < .5: return step * (1 - 4 * ph), 0
     q = ph * 2 - 1; return step * (2 * q - 1), lift * math.sin(PI * q)
 
-def shoot(tris, d):
+def shoot(tris, d, bill=None):
     """Кадр SIZE×SIZE RGBA: tris — (P, N, M) всей фигуры, d — направление 0..7 (0 — лицом к зрителю, дальше вправо)."""
     P, N, M = tris
     a = d * math.pi / 4; c, s = math.cos(a), math.sin(a)
     turn = lambda V: np.stack([V[:, 0] * c + V[:, 2] * s, V[:, 1], -V[:, 0] * s + V[:, 2] * c], 1)
     P, N = turn(P), turn(N)
+    if bill:  # вернуть отмеченные грани лицом к зрителю вокруг их середины
+        w = np.repeat(np.array(M) == bill[0], 3); o = turn(np.array([bill[1]], float)); P[w] = tris[0][w] - np.array(bill[1]) + o; N[w] = tris[1][w]
     X = (P[:, 0] * PPU + FOOT[0]) * SS
     Y = (SIZE - FOOT[1] - (P[:, 1] * C30 - P[:, 2] * S30) * PPU) * SS
     Z = P[:, 1] * S30 + P[:, 2] * C30
@@ -104,12 +108,12 @@ def render(name):
     for anim, n in ANIMS:
         for i in range(n):
             p = Part(name); ENEMY[name](p, anim, i / n if anim == 'walk' else i / (n - 1)); bake_part(p)
-            out.append((p.tri[0], p.tri[1], p.tri[3]))
-    print(f'{name}: {len(out[0][2])} тр, высота {out[0][0][:, 1].max():.2f}')
-    img = np.array([[shoot(f, d) for f in out] for d in range(8)])
+            out.append(((p.tri[0], p.tri[1], p.tri[3]), getattr(p, 'bill', None), getattr(p, 'tall', None)))
+    P = out[0][0]; h = float(out[0][2] or P[0][:, 1].max()); print(f'{name}: {len(P[2])} тр, высота {h:.2f}')
+    img = np.array([[shoot(f, d, b) for f, b, _ in out] for d in range(8)])
     A = img[..., 3] > 0; cut = A[:, :, [0, 1, -2, -1]].any((2, 3)) | A[:, :, :, [0, 1, -2, -1]].any((2, 3))
     if cut.any(): print('  УПЁРЛОСЬ В КРАЙ КАДРА (направление, кадр):', [tuple(map(int, q)) for q in np.argwhere(cut)])
-    return img, float(out[0][0][:, 1].max())
+    return img, h
 
 def make_sprites(opt):
     names = opt['only'].split(',') if 'only' in opt else list(ENEMY)
