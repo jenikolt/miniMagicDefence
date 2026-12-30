@@ -48,13 +48,14 @@ export class Decor {
     this.lib.set(name, l);
     return l;
   }
-  private put(name: string, x: number, y: number, z: number, turn = 0, k = 1, cell = -1) {
+  private put(name: string, x: number, y: number, z: number, turn = 0, k = 1, cell = -1, mat = '') {
     if (name === 'reed') turn = ((turn % 1) - 0.5) * 1.1; // листья односторонние: лицом к зрителю
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), flip.setFromAxisAngle(UP, turn), new THREE.Vector3(k, k, k)),
       e = m.elements;
     for (const s of this.pieces(name)) {
-      let b = this.batches.get(s.mat);
-      if (!b) this.batches.set(s.mat, (b = { p: [], n: [], i: [], mesh: null }));
+      const as = mat || s.mat;
+      let b = this.batches.get(as);
+      if (!b) this.batches.set(as, (b = { p: [], n: [], i: [], mesh: null }));
       const from = b.p.length / 3;
       for (let i = 0; i < s.p.length; i += 3) {
         const [a, c, d] = [s.p[i], s.p[i + 1], s.p[i + 2]],
@@ -102,9 +103,26 @@ export class Decor {
       px = x + 0.5 + (hash(x, z, 93) - 0.5) * 0.14,
       pz = z + 0.5 + (hash(x, z, 94) - 0.5) * 0.14,
       put = (n: string, q = k) => this.put(n, px, h * RISE, pz, turn, q);
+    if (l.crest(x, z)) {
+      // темя: место под призму, кромка как у площадок башен, но серая
+      this.put('pad', x + 0.5, h * RISE, z + 0.5, (Math.floor(r * 4) * Math.PI) / 2, 1, -1, 'stoneLight');
+      return;
+    }
     if (h >= CRAG) {
+      // сзади клыки отодвинуты от плиты
+      const ax = l.crest(x + 1, z) ? -0.2 : 0,
+        az = l.crest(x, z + 1) ? -0.2 : 0;
+      // три клетки к зрителю — только осыпь, дальше низкие глыбы: призма видна целиком
+      if (l.crest(x - 1, z) || l.crest(x, z - 1) || l.crest(x - 1, z - 1)) {
+        if (r < 0.7) put('crag_low', 0.62);
+        return;
+      }
+      if (l.crest(x - 2, z - 1) || l.crest(x - 1, z - 2) || l.crest(x - 2, z - 2)) {
+        put(r < 0.6 ? 'crag_c' : 'crag_low', 0.75);
+        return;
+      }
       const rim = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => l.h(x + i, z + j) < CRAG);
-      put(rim ? (r < 0.45 ? 'crag_a' : r < 0.75 ? 'crag_b' : 'crag_c') : r < 0.75 ? 'crag_c' : 'crag_b', rim && r < 0.45 ? 0.93 + 0.07 * k : k);
+      this.put(rim ? (r < 0.45 ? 'crag_a' : r < 0.75 ? 'crag_b' : 'crag_c') : r < 0.75 ? 'crag_c' : 'crag_b', px + ax, h * RISE, pz + az, turn, (rim && r < 0.45 ? 0.93 + 0.07 * k : k) * (ax || az ? 0.86 : 1));
     } else if (hides) {
       if (r < 0.4) put('crag_low', 0.6);
     } else {

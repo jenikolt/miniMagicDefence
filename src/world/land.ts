@@ -37,6 +37,8 @@ export class Land {
   private G: Uint8Array;
   /** Клетки утёсов: вся скала, а не только вершина. */
   private C: Uint8Array;
+  /** Темя утёсов: клетки под призму. */
+  private P = new Set<number>();
   /** Расстояние до середины ближайшей тропы, по мелкой сетке. */
   private T: Float32Array;
   constructor(readonly level: Level) {
@@ -47,6 +49,7 @@ export class Land {
     this.G = new Uint8Array(this.w * this.w);
     this.C = new Uint8Array(n * n);
     for (const h of level.hills) if (h.crag) for (const c of h.cells) this.C[c.z * n + c.x] = 1;
+    for (const h of level.hills) if (h.crest) this.P.add(h.crest.z * n + h.crest.x);
     for (let i = 0; i < n * n; i++) if (level.layers.height[i] >= CRAG) this.C[i] = 1;
     for (let z = this.lo; z < this.hi; z++) for (let x = this.lo; x < this.hi; x++) this.G[this.i(x, z)] = this.inside(x, z) ? level.layers.ground[z * n + x] : this.flow(x, z);
     for (let z = this.lo; z < this.hi; z++) for (let x = this.lo; x < this.hi; x++) this.H[this.i(x, z)] = this.shape(x, z);
@@ -63,6 +66,7 @@ export class Land {
   /** 0 трава, 1 мостовая, 2 вода, 3 болото, 4 брод; за краем — только продолжение реки. */
   ground = (x: number, z: number) => this.G[this.i(clamp(x, this.lo, this.hi - 1), clamp(z, this.lo, this.hi - 1))];
   crag = (x: number, z: number) => this.inside(x, z) && this.C[z * this.n + x] === 1;
+  crest = (x: number, z: number) => this.inside(x, z) && this.P.has(z * this.n + x);
   layer = (l: 'ground' | 'build' | 'decor', x: number, z: number) => (this.inside(x, z) ? this.level.layers[l][z * this.n + x] : 0);
   /** Середина дороги за воротами на расстоянии d от края: слегка извилиста. */
   private bend = (g: Gate, d: number) => Math.sin(d * 0.42 + g.cell.x) * Math.min(1.6, d * 0.16);

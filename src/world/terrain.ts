@@ -61,7 +61,7 @@ export function buildTerrain(l: Land) {
     mix = (a: RGB, b: RGB, k: number): RGB => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)],
     /** У места для башни кромка почти не отступает: площадка целая. */
     firm = (vx: number, vz: number) => {
-      for (let i = -1; i <= 0; i++) for (let j = -1; j <= 0; j++) if (l.layer('build', vx + i, vz + j) === 2) return 0.3;
+      for (let i = -1; i <= 0; i++) for (let j = -1; j <= 0; j++) if (l.layer('build', vx + i, vz + j) === 2 || l.crest(vx + i, vz + j)) return 0.3;
       return 1;
     },
     /** Сдвиг вершины сетки на кромке ступени L со стороны клетки (cx, cz). */
@@ -86,7 +86,7 @@ export function buildTerrain(l: Land) {
     rim = (L: number, x: number, z: number, e: (typeof EDGES)[number], top: boolean, y: number): V3[] => {
       const out: V3[] = [],
         nh = l.h(x + e.nx, z + e.nz),
-        f = l.layer('build', x, z) === 2 ? 0.3 : 1,
+        f = l.layer('build', x, z) === 2 || l.crest(x, z) ? 0.3 : 1,
         m = l.inside(x, z) ? 4 : 2,
         ax = x + e.a[0], az = z + e.a[1], bx = x + e.b[0], bz = z + e.b[1];
       let [dx, dz] = corner(L, ax, az, x, z, top);

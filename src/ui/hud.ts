@@ -417,7 +417,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         } else if (e.e === 'gone') unmark('hungry' + e.tower);
         else if (e.e === 'drink') {
           const f = ctx.entities.enemy(e.enemy);
-          if (f) mark('drink' + e.enemy, 'hungry', () => [html('span', '', icon('leech'))], f.x, f.y + 1.4, f.z, 2.2);
+          if (f) mark('drink' + e.crystal, 'hungry', () => [html('span', '', icon('leech'))], f.x, f.y + 1.4, f.z, 2.2);
         }
         else if (e.e === 'cut' && !play.relay(e.tower)) say(play.tower(e.tower) ? 'Призма сломана: луч погас' : 'Луч погас', true);
       }

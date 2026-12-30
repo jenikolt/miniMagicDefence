@@ -10,6 +10,8 @@ const white = () => {
   t.needsUpdate = true;
   return t;
 };
+/** Жилы маны на темени утёса. */
+const RUNE = C('mana').toArray().map(v => v.toFixed(4)).join();
 /** Порядок цветов uG: имена в glsl-ground.ts и glsl-wet.ts. */
 export const GROUND_COLORS = [
   'grassDark', 'grass', 'grassMid', 'grassLight', 'dirtDark', 'dirt', 'dirtLight', 'paveDark', 'pave', 'paveLight', 'cliffDark', 'cliff', 'cliffLight', 'soot', 'ice', 'flower', 'site',
@@ -71,7 +73,7 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       f,
       '#include <map_fragment>',
       `vec3 aW=normalize(vWN);
-      if(uLook>9.5)diffuseColor.rgb=ground(vWP,aW,floor(vKind+.5),toneOf(vTone,vKind));
+      if(uLook>9.5)diffuseColor.rgb=ground(vWP,aW,floor(vKind+.5),toneOf(vTone,vKind)),totalEmissiveRadiance+=vec3(${RUNE})*aRune*(1.05+.4*sin(uT*1.6));
       else if(uLook>6.5&&uLook<7.5)totalEmissiveRadiance=gemGlow(emissive,facet(vWP,aW));
       else diffuseColor.rgb=modelTone(diffuse,vWP,aW,uLook);`,
     );

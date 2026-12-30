@@ -49,7 +49,7 @@ uniform vec3 uG[29];uniform sampler2D tCells,tMarks;uniform float uSize;
 #define gFlow uG[15]
 #define gSite uG[16]
 const uint GL_L[${GLYPHS.length}]=${list('L')},GL_D[${GLYPHS.length}]=${list('D')};
-/* клетка: r — ступень, g — вид: 1 мостовая, 2 место башни, 5 вода, 6 болото, 7 брод; b — холм-утёс */
+/* клетка: r — ступень, g — вид: 1 мостовая, 2 место башни, 5 вода, 6 болото, 7 брод; b — холм-утёс, a — меньше 1 на темени утёса */
 vec4 cellAt(vec2 q){vec4 t=texture2D(tCells,q/uSize);return vec4(floor(t.r*255.+.5),floor(t.g*255.+.5),t.b,t.a);}
 vec3 grass(ivec2 p,vec2 q){
   float a=aN(q*.42,1)*.62+aN(q*1.3,2)*.38,j=(aH(p,3)-.5)*.07,b=a+j;
@@ -146,7 +146,7 @@ vec3 flatGround(vec3 P,float kind,float tint){
     else c=(w<-.05&&!fo?gDirt:gDirtD)*(aH(ivec2(p.x>>1,p.y),110)<.3?.7:.85);
     if(in1)tint=1.;
   }else if(B>0.){c=bog(p,q,B);wet=.5;if(in1)tint=1.;}
-  else if(me.b>.5&&me.g<1.5)c=cragTop(p,q,me.r>3.5);
+  else if(me.b>.5&&me.g<1.5)c=me.a<.7?crestTop(p,q):cragTop(p,q,me.r>3.5);
   else if(kind<.5)c=grass(p,q);
   else if(kind<1.5){float d=border(q,1.);c=d+rag<.12?grass(p,q):d+rag<.17?gDirtD:slabs(p,q,vec2(.5,.8),1.);}
   else if(kind<2.5){

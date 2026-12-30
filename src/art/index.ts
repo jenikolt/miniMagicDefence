@@ -1,7 +1,7 @@
 // Свет сумерек, материалы, вспышки, следы боя, лампы магии. Облик описан в docs/ART.md.
 import * as THREE from 'three';
 import type { Art, Ctx } from '../core/types';
-import { SOURCE_TOP, TOWER_TOP, groundY } from '../core/layout';
+import { RELAY_TOP, SOURCE_TOP, TOWER_TOP, groundY } from '../core/layout';
 import { damp } from '../core/anim';
 import { createMats, color } from './materials';
 import { Flash } from './flashes';
@@ -63,6 +63,7 @@ export function createArt(ctx: Ctx): Art {
         d[i * 4 + 3] = 255;
       }
       for (const h of l.hills) if (h.crag) for (const c of h.cells) d[(c.z * l.size + c.x) * 4 + 2] = 255;
+      for (const h of l.hills) if (h.crest) d[(h.crest.z * l.size + h.crest.x) * 4 + 3] = 100; // темя: плита под призму
       cells?.dispose();
       cells = new THREE.DataTexture(d, l.size, l.size);
       cells.needsUpdate = true;
@@ -103,6 +104,13 @@ export function createArt(ctx: Ctx): Art {
           live = t.kind === 'flame' ? 0.88 + 0.12 * Math.sin(time * 11 + t.id) * Math.sin(time * 7.3) : 1;
         warm.set(t.id, k);
         lamp(tx + 0.12, groundY(level, tx, tz) + TOWER_TOP[t.kind] + 0.15, tz + 0.12, 3.1, glow[t.kind], k * live * 1.1);
+      }
+      // темя утёса: слабый отсвет зовёт поставить призму, с призмой — место силы
+      for (const h of level.hills) {
+        if (!h.crest || n >= limit || !ctx.stage.sees(h.crest.x, h.crest.z, 3)) continue;
+        const c = h.crest,
+          lit = state.relays.some(r => r.crest && r.cell.x === c.x && r.cell.z === c.z);
+        lamp(c.x + 0.62, groundY(level, c.x + 0.5, c.z + 0.5) + (lit ? RELAY_TOP : 0.7), c.z + 0.62, lit ? 3.4 : 2, glow.mana, lit ? 1 : 0.8);
       }
       shared.uLN.value = n;
     },

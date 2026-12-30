@@ -14,7 +14,7 @@ uniform float uT;
 #define gCragD uG[26]
 #define gCrag uG[27]
 #define gCragL uG[28]
-float aGloss=0.;
+float aGloss=0.,aRune=0.;
 /* сглаженные поля клеток: x — вода и брод, y — болото, z — брод, w — утёс */
 vec4 fields(vec2 q){
   vec2 u=q-.5,i=floor(u),f=u-i;vec4 r=vec4(0.);
@@ -101,7 +101,26 @@ vec3 cragTop(ivec2 p,vec2 q,bool peak){
   if(s.x<.13)c=gCragD*(s.x<.07?.8:1.);else if(s.x<.25&&s.y>.25)c=mix(c,gCragL,.55);
   if(aH(p>>ivec2(1,0),147)<.05)c*=.84;
   float l=aN(q*1.3,148);
+  if(peak){ /* вокруг темени камень темнее: светлая плита видна издали */
+    float d=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 o=vec2(float(x),float(y));if(cellAt(q+o).a<.7){vec2 k=abs(q-floor(q+o)-.5)-.5;d=length(max(k,0.));}}
+    d+=(aH(p>>1,160)-.5)*.2;c*=d<.35?.66:d<.8?.8:1.;
+  }
   if(!peak){c*=.84;if(l<.36)c=scree(p,q)*.9;else if(l>.66)c=grass(p,q);}
+  return c;
+}
+/* темя утёса: тёсаные плиты, круг и жилы маны — гнездо для призмы */
+vec3 crestTop(ivec2 p,vec2 q){
+  vec2 f=fract(q)-.5,a=abs(f);float r=length(f),e=min(a.x,a.y),n=aN(q*5.,149);
+  vec3 c=gCragL*(1.12+.18*step(.5,aH(ivec2(floor(q*2.)),150)));
+  if(aH(p>>ivec2(1,0),147)<.06)c*=.86;
+  if(r>.36){if(e<.03)c=gCragD;}
+  else if(r>.31)c=gCragD*.85;
+  else if(r>.235)aRune=1.;
+  else if(r>.19)c=gCragD*.85;
+  else c*=1.08;
+  if(r>.36&&r<.47&&e<.03)aRune=.75;
+  if(n>.8)aRune*=.45;
+  if(aRune>0.)c=gCragD;
   return c;
 }
 /* обрыв утёса: столбы с косыми сколами вместо слоёв глины */
