@@ -55,6 +55,7 @@ import {
   spin,
 } from './dsp.mjs';
 import { MAP, MAP_BEDS } from './recipes-map.mjs';
+import { SKY, SKY_BEDS } from './recipes-sky.mjs';
 import { read } from './sources.mjs';
 // ——— бой
 const ARC = [0.785, 1.055, 1.6, 1.9, 2.42, 3.05],
@@ -69,6 +70,7 @@ const ARC = [0.785, 1.055, 1.6, 1.9, 2.42, 3.05],
   ];
 export const RECIPES = {
   ...MAP,
+  ...SKY,
   /** Искра: дуга сварки, перед ней щелчок разряда поджига, в хвосте короткая нота наковальни. */
   spark: {
     n: 6,
@@ -566,6 +568,7 @@ export const RECIPES = {
 // ——— петли. pair — отдаёт [левый, правый]
 export const BEDS = {
   ...MAP_BEDS,
+  ...SKY_BEDS,
   /** Ветер в пустом доме и листва; правый канал — та же петля со сдвигом на полкруга. */
   wind: {
     pair: true,

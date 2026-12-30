@@ -26,6 +26,14 @@ const PACKS = {
   prism: { list: ['relay_up', 'relay_down', 'relay_off', 'ring', 'cut', 'blocked'], sr: 44100, kbps: 64 },
   wild: { list: ['water', 'reeds', 'rain', 'frog', 'bubble'], sr: 24000, kbps: 40 },
   sky: { list: ['thunder'], sr: 24000, kbps: 24 },
+  towers: { list: ['gale', 'depth', 'ray', 'built_gale', 'built_ray', 'built_depth', 'crest'], sr: 32000, kbps: 48 },
+  spells: { list: ['cast_meteor', 'impact', 'cast_quake', 'cast_dome', 'cast_tide', 'dome_hit'], sr: 32000, kbps: 48 },
+  foes: {
+    list: ['rise', 'surface', 'dig', 'burrow', 'lob', 'boulder', 'wings', 'down', 'takeoff', 'drink', 'sated', 'shield', 'ward']
+      .concat(['die_flyer', 'die_digger', 'die_siege', 'die_leech', 'die_shaman']),
+    sr: 24000,
+    kbps: 32,
+  },
 };
 /** Щелчок-метка в начале набора: по нему игра узнаёт, сколько тишины добавил кодек. */
 const MARK = 0.05,
@@ -139,7 +147,7 @@ writeFileSync(
 - **Versilian Studios** — файл LICENSE (CC0 1.0) в репозиториях [VCSL](https://github.com/sgossner/VCSL) и [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE).
 - **Kenney** — License.txt (CC0) внутри архивов [Impact Sounds](https://kenney.nl/assets/impact-sounds) и [RPG Audio](https://kenney.nl/assets/rpg-audio).
 
-Что сделано со всеми: вырезка, подстройка высоты, фильтры, огибающая, сведение слоёв, выравнивание громкости, MP3. Точный рецепт каждого звука — \`tools/audio/recipes.mjs\`.
+Что сделано со всеми: вырезка, подстройка высоты, фильтры, огибающая, сведение слоёв, выравнивание громкости, MP3. Точный рецепт каждого звука — \`tools/audio/recipes*.mjs\`.
 
 ## Звук игры → записи
 

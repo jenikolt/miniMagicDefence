@@ -60,18 +60,27 @@ try {
           ac = new OfflineAudioContext(2, sr * sec, sr),
           ctx = fakeCtx(A.Emitter),
           s = ctx.sim.state,
-          kinds = ['spark', 'flame', 'frost'];
+          // o.sky — бой третьей итерации: все башни и все враги
+          kinds = o.sky ? ['spark', 'flame', 'frost', 'gale', 'depth', 'ray'] : ['spark', 'flame', 'frost'],
+          foes = o.sky ? ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman'] : ['infantry'];
         Object.assign(ctx.settings, o.settings);
         if (o.calm) s.phase = 'calm';
         ctx.sim.level.mission.modifiers = o.weather ?? [];
         // o.ground — вода 2 или болото 3 справа от замка
         if (o.ground) for (let z = 12; z < 30; z++) for (let x = 28; x < 34; x++) ctx.sim.level.layers.ground[z * 48 + x] = o.ground;
         if (o.fight) {
-          for (let i = 0; i < 9; i++) s.towers.push(tower(i + 1, kinds[i % 3], 18 + ((i * 5) % 13), 18 + ((i * 7) % 13)));
-          for (let i = 0; i < 150; i++) s.enemies.push(foe(i, 16 + (i % 17), 14 + ((i * 7) % 20)));
+          for (let i = 0; i < 9; i++) s.towers.push(tower(i + 1, kinds[i % kinds.length], 18 + ((i * 5) % 13), 18 + ((i * 7) % 13)));
+          for (let i = 0; i < 150; i++) s.enemies.push(foe(i, 16 + (i % 17), 14 + ((i * 7) % 20), foes[i % foes.length]));
           s.fires.push({ x: 22, z: 22 }, { x: 27, z: 25 });
           s.castle.hp = o.hp ?? 100;
         }
+        if (o.sky) {
+          for (let i = 150; i < 200; i++) s.enemies.push(foe(i, 16 + (i % 17), 14 + ((i * 7) % 20), foes[i % 8]));
+          s.towers.push(tower(10, 'ray', 26, 21));
+          for (const t of s.towers) if (t.kind === 'ray') Object.assign(t, { target: 1, heat: 0.7 });
+        }
+        // o.rays — столько Лучей жгут в тишине, накал растёт от 0 до 1 за сцену
+        for (let i = 0; i < (o.rays ?? 0); i++) s.towers.push(Object.assign(tower(60 + i, 'ray', 20 + i * 3, 24), { target: 1 }));
         const g = new A.Sound(ctx);
         g.bank = window.bank;
         g.attach(ac);
@@ -88,15 +97,24 @@ try {
             t = i / 30;
           if (o.fight) {
             const k = i % 9;
-            ev.push(shot(k + 1, kinds[k % 3]));
+            ev.push(shot(k + 1, kinds[k % kinds.length]));
             if (i % 3 === 0)
               ev.push({ e: 'death', enemy: i, kind: ['infantry', 'pack', 'armor'][(i / 3) % 3], x: 20 + (i % 9), z: 26, power: 1 });
             if (i % 5 === 0) ev.push({ e: 'strike', enemy: i, prey: 1, amount: 1 });
           }
+          if (o.sky) {
+            if (i % 3 === 1) ev.push({ e: 'death', enemy: 900 + i, kind: foes[((i / 3) | 0) % 8], x: 20 + (i % 9), z: 26, power: 1 });
+            if (i % 5 === 1) ev.push({ e: 'ward', enemy: i % 150, broken: true });
+            if (i % 24 === 2) ev.push({ e: 'lob', enemy: 5, lob: 1 }, { e: 'down', enemy: 3 });
+            if (i % 40 === 9) ev.push({ e: 'shield', enemy: 7, hits: [1] }, { e: 'drink', enemy: 6, crystal: 0 });
+          }
+          if (o.rays) for (const q of s.towers) q.heat = t / sec;
           for (const [at, e] of o.events ?? [])
             if (i === Math.round(at * 30)) {
               if (e.e === 'fall') s.phase = 'over';
-              ev.push(e);
+              // землекоп начал рыть вверх — это видно только в состоянии
+              if (e.e === 'rise') for (let q = 0; q < e.n; q++) s.enemies.push(Object.assign(foe(5000 + i * 20 + q, 22 + (q % 5), 27, 'digger'), { rise: 3 }));
+              else ev.push(e);
             }
           const a = performance.now();
           g.on(ev, true);
@@ -161,6 +179,23 @@ try {
     DRY = { music: 0 },
     CUTS = [2, 4.5, 6, 7.5, 9.5],
     gone = why => ({ e: 'gone', tower: 5, cell: { x: 24, z: 24 }, kind: 'relay', why }),
+    here = { x: 22, z: 27 },
+    /** Предупреждения и удар в купол: каждое по три раза посреди полного боя. */
+    WARNS = [
+      ['землекоп роет вверх', { e: 'rise', n: 1 }],
+      ['землекоп вышел', { e: 'surface', enemy: 4, ...here, forced: false }],
+      ['глыба упала', { e: 'strike', enemy: 5, prey: 2, amount: 7 }],
+      ['удар в купол', { e: 'blocked', dome: 1, ...here }],
+    ],
+    DOZEN = [
+      [4, { e: 'rise', n: 12 }],
+      ...Array.from({ length: 12 }, (_, i) => [7, { e: 'surface', enemy: 4 + i, x: 18 + i, z: 27, forced: false }]),
+      ...Array.from({ length: 12 }, (_, i) => [10, { e: 'strike', enemy: 5, prey: 1 + (i % 9), amount: 7 }]),
+    ],
+    SPELLS = [
+      ...['meteor', 'quake', 'dome', 'tide'].map(spell => [spell, { e: 'cast', spell, at: here, r: 2 }]),
+      ['удар метеора', { e: 'impact', at: here, r: 2, hits: [] }],
+    ],
     PRISM = [
       [1, { e: 'built', tower: 5, kind: 'relay' }],
       [3, gone('broken')],
@@ -190,6 +225,12 @@ try {
       },
     ],
     ['cut-storm', 12, { fight: true, weather: ['storm'], ground: 2, events: CUTS.map(t => [t, { e: 'cut', crystal: 0, tower: 1 }]) }],
+    ['sky', 16, { fight: true, sky: true }],
+    ['warn', 40, { fight: true, sky: true, events: WARNS.flatMap(([, e], k) => [0, 1, 2].map(q => [2 + k * 3 + q * 12, e])) }],
+    ['dozen', 14, { fight: true, sky: true, events: DOZEN }],
+    ['spells', 24, { fight: true, sky: true, events: SPELLS.map(([, e], k) => [2 + k * 3, e]) }],
+    ['rays', 12, { rays: 1, settings: DRY }],
+    ['rays-many', 12, { rays: 6, settings: DRY }],
     // погода без музыки: сколько она прибавляет к долине
     ['plain', 20, { calm: true, settings: DRY }],
     ['rain', 40, { calm: true, weather: ['storm'], settings: DRY }],
@@ -247,6 +288,29 @@ try {
   for (const n of ['cut', 'cut-storm']) {
     const over = CUTS.map(t => Math.max(...out[n].win.slice(t * 10, t * 10 + 4)) - out[n].mid);
     check(Math.min(...over) >= 4, `${n}: обрыв луча над боем, дБ: ${over.map(x => x.toFixed(1)).join(', ')}`);
+  }
+  // третья итерация: насколько событие громче своего же боя
+  const over = (n, t, len = 8) => Math.max(...out[n].win.slice(t * 10, t * 10 + len)) - out[n].mid;
+  // бой сам ходит вверх-вниз: сколько в нём случайного подъёма за такое же время
+  const idle = Array.from({ length: 13 }, (_, i) => over('sky', 1 + i)).sort((a, z) => a - z)[6];
+  console.log(`обычный подъём боя за 0.8 с: ${idle.toFixed(1)} дБ`);
+  WARNS.forEach(([n], k) => {
+    const v = [0, 1, 2].map(q => over('warn', 2 + k * 3 + q * 12));
+    // купол стучит часто, он не предупреждение: ему довольно быть слышным
+    check(v.reduce((s, x) => s + x, 0) / 3 >= idle + (k < 3 ? 2.5 : 1.5) && Math.min(...v) >= idle + 1, `${n}: над полным боем ${v.map(x => x.toFixed(1)).join(', ')} дБ`);
+  });
+  ['роют вверх', 'вышли', 'глыбы'].forEach((n, k) => {
+    const all = over('dozen', 4 + k * 3, 25),
+      one = Math.max(...[0, 1, 2].map(q => over('warn', 2 + k * 3 + q * 12, 25)));
+    check(all <= one + 2, `дюжина разом, ${n}: над боем ${all.toFixed(1)} дБ, одиночное предупреждение ${one.toFixed(1)}`);
+  });
+  SPELLS.forEach(([n], k) => check(over('spells', 2 + k * 3, 14) >= 5, `${n}: над боем ${over('spells', 2 + k * 3, 14).toFixed(1)} дБ`));
+  check(Math.abs(out.sky.mid - out.fight.mid) <= 2, `бой с новыми врагами и башнями не громче прежнего: ${(out.sky.mid - out.fight.mid).toFixed(1)} дБ`);
+  for (const n of ['rays', 'rays-many']) {
+    const w = out[n].win,
+      q = (a, z) => w.slice(a, z).reduce((s, x) => s + x, 0) / (z - a),
+      step = Math.max(...w.slice(10, -5).map((x, i) => Math.abs(x - w[i + 9])));
+    check(q(100, 115) - q(10, 25) >= 2 && step < 4 && q(100, 115) < out.fight.mid, `${n}: с накалом громче на ${(q(100, 115) - q(10, 25)).toFixed(1)} дБ (${q(100, 115).toFixed(1)}), соседние миги расходятся не больше чем на ${step.toFixed(1)} дБ`);
   }
   check(out['cut-storm'].mid - out.fight.mid < 1.5, `гроза и река не прибавляют шума бою: ${(out['cut-storm'].mid - out.fight.mid).toFixed(1)} дБ`);
   // громкость фона: середина, у засухи — порывы

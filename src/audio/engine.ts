@@ -157,6 +157,10 @@ export class Engine {
     this.duckMusic.to(deep, now, 0.03);
     this.duckAmb.to(deep, now, 0.03);
   }
+  /** Уступить, если уже не уступаем чему-то важнее. */
+  yield(sec: number, deep: number) {
+    if (this.ac.currentTime >= this.calmAt) this.duck(sec, deep);
+  }
   update() {
     const now = this.ac.currentTime;
     if (now < this.calmAt) return;
@@ -250,6 +254,7 @@ export class Loop {
   private p: StereoPannerNode | null = null;
   private gain: Glide | null = null;
   private pan: Glide | null = null;
+  private speed: Glide | null = null;
   private off = 0;
   constructor(
     private e: Engine,
@@ -261,7 +266,8 @@ export class Loop {
   get on() {
     return !!this.src;
   }
-  set(level: number, pan: number, tau: number) {
+  /** rate — высота сейчас; без неё петля идёт своей обычной скоростью. */
+  set(level: number, pan: number, tau: number, rate = this.rate) {
     const { ac } = this.e,
       now = ac.currentTime;
     if (level < 0.004) {
@@ -280,7 +286,8 @@ export class Loop {
       this.p = ac.createStereoPanner();
       this.src.buffer = b;
       this.src.loop = true;
-      this.src.playbackRate.value = this.rate;
+      this.speed = new Glide(this.src.playbackRate);
+      this.speed.to(rate, now, 0);
       this.src.connect(this.g).connect(this.p).connect(this.e.bus[this.bus]);
       this.gain = new Glide(this.g.gain);
       this.pan = new Glide(this.p.pan);
@@ -289,13 +296,14 @@ export class Loop {
     }
     this.gain!.to(level, now, tau);
     this.pan!.to(pan, now, tau);
+    this.speed!.to(rate, now, tau);
   }
   private free() {
     this.src!.stop();
     this.src!.disconnect();
     this.g!.disconnect();
     this.p!.disconnect();
-    this.src = this.g = this.p = this.gain = this.pan = null;
+    this.src = this.g = this.p = this.gain = this.pan = this.speed = null;
     this.off = 0;
   }
 }

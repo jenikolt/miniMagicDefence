@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { code, fakeAC, fakeCtx, foe, pack, shot, tower } from './audio-kit.mjs';
 import './audio-map.mjs';
+import './audio-sky.mjs';
 const A = await import('data:text/javascript;base64,' + Buffer.from(await code()).toString('base64')),
   STEP = 1 / 30,
   run = g => {
@@ -18,7 +19,7 @@ const A = await import('data:text/javascript;base64,' + Buffer.from(await code()
       { ch, sr } = A.slice(p, A.shiftOf(p), n, i);
     return { d: ch[c], sr, ch };
   },
-  LOOPS = ['wind', 'crickets', 'hum', 'horde', 'burn', 'water', 'reeds', 'rain'],
+  LOOPS = ['wind', 'crickets', 'hum', 'horde', 'burn', 'water', 'reeds', 'rain', 'ray', 'dig', 'wings'],
   SHOTS = Object.keys(A.LEVELS).filter(n => !LOOPS.includes(n)),
   kinds = n => A.CLIPS[n].takes.length,
   peak = d => d.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
@@ -102,7 +103,7 @@ test('записи: не молчат, без перегруза, начало �
       assert.ok(Math.abs(A.loud(d, sr) - A.LEVELS[n]) < 1.5, `${n}: громкость ${A.loud(d, sr).toFixed(1)}`);
       // нажатие и удар слышны сразу; плавно входят только те, кому положено
       const first = d.findIndex(x => Math.abs(x) > p * 0.1) / sr;
-      if (!['turn', 'source', 'fall', 'owl', 'bird', 'wave', 'calm', 'thunder', 'frog', 'bubble'].includes(n))
+      if (!['turn', 'source', 'fall', 'owl', 'bird', 'wave', 'calm', 'thunder', 'frog', 'bubble', 'gale', 'lob', 'down', 'takeoff', 'cast_meteor'].includes(n))
         assert.ok(first < 0.012, `${n} ${i}: тишина в начале ${first}`);
     }
 });
@@ -125,10 +126,11 @@ test('петли бесшовны: стык не резче самой запи�
       // вторая разность ловит и скачок, и излом
       const at = i => d[(i + d.length) % d.length],
         kink = i => Math.abs(at(i + 1) - 2 * at(i) + at(i - 1)),
-        near = Array.from({ length: 2000 }, (_, i) => kink(i + 10)).sort((x, y) => y - x);
+        // ход под землёй состоит из шагов: с чем сравнивать, ищем по всей петле
+        near = Array.from({ length: n === 'dig' ? d.length - 20 : 2000 }, (_, i) => kink(i + 10)).sort((x, y) => y - x);
       assert.ok(Math.max(kink(-1), kink(0)) <= near[0] * 1.2, `${n}: стык ${kink(0)} при ${near[0]}`);
       // в сверчках и топоте громкость ходит сама
-      if (['wind', 'hum', 'burn', 'water', 'reeds', 'rain'].includes(n)) {
+      if (['wind', 'hum', 'burn', 'water', 'reeds', 'rain', 'ray', 'dig'].includes(n)) {
         const w = Math.round(sr * 0.4),
           k = 20 * Math.log10(rms(0, w) / rms(d.length - w, d.length));
         assert.ok(Math.abs(k) < 4, `${n}: перепад на стыке ${k.toFixed(1)} дБ`);
@@ -210,14 +212,14 @@ test('загрузка: наборы по порядку, недоступный
     drain();
     assert.deepEqual(
       asked.map(u => u.match(/^x\/audio\/(\w+)\.mp3$/)[1]),
-      ['ui', 'air', 'fight', 'play', 'beds', 'prism', 'wild', 'sky'],
+      ['ui', 'air', 'fight', 'play', 'beds', 'prism', 'wild', 'sky', 'towers', 'spells', 'foes'],
     );
     assert.ok(b.shot(ac, 'tap') && b.one(ac, 'wind') && b.shot(ac, 'fall'));
     assert.equal(b.shot(ac, 'spark'), null);
     down = false;
     await b.records.load();
     drain();
-    assert.equal(asked.length, 9);
+    assert.equal(asked.length, 12);
     assert.ok(b.shot(ac, 'spark'));
   } finally {
     Object.assign(globalThis, { fetch: keep.fetch, OfflineAudioContext: keep.ctx });

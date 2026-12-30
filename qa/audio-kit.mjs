@@ -6,7 +6,7 @@ export const root = fileURLToPath(new URL('..', import.meta.url));
 export async function code(format = 'esm', globalName) {
   const r = await build({
     stdin: {
-      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export * from './audio/weather';export { Emitter } from './core/events';`,
+      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export * from './audio/weather';export * from './audio/sky';export { Emitter } from './core/events';`,
       resolveDir: root + 'src',
     },
     bundle: true,
@@ -137,6 +137,10 @@ export function fakeCtx(Emitter) {
       relays: [],
       enemies: [],
       fires: [],
+      domes: [],
+      meteors: [],
+      lobs: [],
+      tide: 0,
       queue: [],
     };
   const level = {
@@ -157,7 +161,16 @@ export function fakeCtx(Emitter) {
     stage: { project: (x, y, z) => ({ x: 640 + (x - z) * 40, y: 360 + (x + z - 48) * 20 - y * 24 }), sees: () => true },
   };
 }
-export const tower = (id, kind, x, z) => ({ id, kind, cell: { x, z }, level: 1, hungry: false, boost: 0 });
-export const prism = (id, x, z) => ({ id, cell: { x, z }, hp: 30, maxHp: 30, feeds: [] });
-export const foe = (id, x, z, kind = 'infantry') => ({ id, kind, x, z, power: 1 });
+export const tower = (id, kind, x, z) => ({ id, kind, cell: { x, z }, level: 1, hungry: false, boost: 0, target: null, heat: 0 });
+export const prism = (id, x, z) => ({ id, cell: { x, z }, crest: false, hp: 30, maxHp: 30, feeds: [] });
+export const foe = (id, x, z, kind = 'infantry') => ({
+  id,
+  kind,
+  x,
+  z,
+  power: 1,
+  layer: kind === 'flyer' ? 'air' : kind === 'digger' ? 'under' : 'ground',
+  rise: 0,
+  ward: 0,
+});
 export const shot = (tower, kind) => ({ e: 'shot', tower, kind, level: 1, boost: 0, hits: [], at: { x: 24, z: 24 }, r: 1 });

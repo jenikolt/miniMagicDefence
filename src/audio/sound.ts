@@ -6,6 +6,7 @@ import { Bank } from './bank';
 import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
 import { Music } from './music';
 import type { RecordName } from './records';
+import { Sky } from './sky';
 import { Weather } from './weather';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Разброс высоты: звонкие звуки ходят ступенями лада, шумные — плавно. */
@@ -13,9 +14,6 @@ const STEPS = [1, 1, 0.8909, 1.1225];
 /** Секунд тишины у голодной башни между жалобами: всей обороны и одной башни. */
 const HUNGER = { wait: 0.7, all: 3.2, one: 7 };
 const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2 };
-/** Пока у новых башен и врагов нет своих голосов, говорят похожие. */
-const LIKE = { gale: 'frost', ray: 'spark', depth: 'flame' } as const,
-  DIES = { flyer: 'die_pack', digger: 'die_infantry', siege: 'die_armor', leech: 'die_pack', shaman: 'die_infantry' } as const;
 /** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
 export function threatOf(s: State, level: Level) {
   if (s.phase !== 'wave') return 0;
@@ -31,6 +29,7 @@ export class Sound implements Audio {
   engine: Engine | null = null;
   music: Music | null = null;
   weather: Weather | null = null;
+  sky: Sky | null = null;
   threat = 0;
   private live: AudioContext | null = null;
   private loops: Record<'wind' | 'crickets' | 'hum' | 'horde' | 'burn', Loop> | null = null;
@@ -128,6 +127,11 @@ export class Sound implements Audio {
       (n, gain, rate, at) => this.play(n, 'amb', gain, rate, at),
     );
     this.weather.level(this.ctx.sim.level);
+    this.sky = new Sky(e, this.bank, this.ctx, {
+      at: (x, z, up, floor) => this.at(x, z, up, floor),
+      atTower: (id, floor) => this.atTower(id, floor),
+      play: (n, bus, gain, rate, at, gap) => this.play(n, bus, gain, rate, at, gap),
+    });
     e.volume(this.ctx.settings.sound, this.ctx.settings.music);
   }
   private get muted() {
@@ -206,6 +210,7 @@ export class Sound implements Audio {
       if (c.tower !== null) this.rung.add(c.tower);
     }
     this.weather?.level(this.ctx.sim.level);
+    this.sky?.level(this.ctx.sim.state);
     const { hp, maxHp } = this.ctx.sim.state.castle;
     this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
     this.threat = this.goal = this.heat = this.look = 0;
@@ -215,7 +220,8 @@ export class Sound implements Audio {
   on(events: readonly SimEvent[]) {
     if (!events.length || !this.playing || !this.awake) return;
     this.torn = false;
-    for (const e of events) this.hear(e);
+    for (const e of events) this.sky!.hear(e, this.ctx.sim.state) || this.hear(e);
+    this.sky!.flush();
   }
   /** В этой же пачке событий луч порвался. */
   private torn = false;
@@ -228,8 +234,7 @@ export class Sound implements Audio {
           // старшая башня бьёт ниже и весомее, напитанная двумя лучами — ярче
           grow = Math.min(4, e.level - 1),
           rate = (e.kind === 'frost' ? step : span(0.93, 1.07)) * (1 - 0.03 * grow) * (1 + 0.1 * e.boost);
-        if (e.kind === 'ray' && Math.random() > 0.15) break;
-        this.play(e.kind === 'gale' || e.kind === 'ray' || e.kind === 'depth' ? LIKE[e.kind] : e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
+        this.play(e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
         break;
       }
       case 'death':
@@ -237,11 +242,11 @@ export class Sound implements Audio {
         if (this.clock - this.died < 0.085) break;
         if (
           this.play(
-            e.kind in DIES ? DIES[e.kind as keyof typeof DIES] : `die_${e.kind as 'infantry' | 'pack' | 'armor'}`,
+            `die_${e.kind}`,
             'mob',
             Math.min(1.3, 0.85 + 0.15 * e.power),
             span(0.94, 1.06) / Math.min(1.2, 0.9 + 0.1 * e.power),
-            this.at(e.x, e.z, 0.5),
+            this.at(e.x, e.z, e.layer === 'air' ? 2 : 0.5),
           )
         )
           this.died = this.clock;
@@ -372,6 +377,7 @@ export class Sound implements Audio {
     }
     this.threat += (this.goal - this.threat) * (1 - Math.exp(-dt / (this.goal > this.threat ? 1.2 : 3)));
     this.beams(s);
+    this.sky!.update(dt, s, run);
     if (run) this.hungry(s.towers, dt);
     this.valley(s, run, dt);
     if (ctx.settings.music > 0) this.music!.update(this.threat, this.playing ? s.wave : 0);
@@ -388,7 +394,8 @@ export class Sound implements Audio {
     const step = Math.max(1, s.enemies.length >> 4);
     for (let i = 0; i < s.enemies.length; i += step) {
       const q = s.enemies[i];
-      if (!stage.sees(q.x, q.z, 2)) continue;
+      // летящий и роющий не топают
+      if (q.layer === 'air' || q.layer === 'under' || !stage.sees(q.x, q.z, 2)) continue;
       n += step;
       sum += this.at(q.x, q.z, 0).pan * step;
     }
@@ -401,6 +408,7 @@ export class Sound implements Audio {
     }
     this.hordeK = 1 - Math.exp(-n / 28);
     if (n) this.hordePan = (sum / n) * 0.8;
+    this.sky!.survey(s);
     this.burnK = 1 - Math.exp(-f / 3);
     if (f) this.burnPan = fs / f;
   }
