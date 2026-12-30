@@ -101,6 +101,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark { position: absolute; left: 0; top: 0; width: 0; height: 0; display: flex; align-items: center; justify-content: center; will-change: transform; }
 .mark > span { flex: none; display: flex; align-items: center; background: #141828e6; padding: 2px 8px 2px 2px; font-size: 21px; clip-path: var(--px); }
 .mark.gate { flex-direction: column; gap: 2px; width: max-content; margin: -20px 0 0 0; translate: -50% 0; }
+.mark.gate:not(.squad) > span { pointer-events: auto; cursor: help; min-width: 68px; min-height: 44px; }
 .mark.alarm > span, .mark.hungry > span { padding: 2px; font-size: 18px; line-height: 1; background: #7d2430; animation: blink 0.5s steps(2) infinite; }
 .mark.hungry > span { background: #14494c; }
 .mark.alarm.off > span { padding: 5px; }
@@ -116,6 +117,8 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark.point.off .arrow::after { left: 26px; border-left-color: var(--gold); }
 .mark.squad > span { padding: 4px 12px; background: #7d2430; }
 .mark.squad .arrow::after { left: 28px; border-left-color: var(--bad); }
+.mark.back > span { gap: 4px; padding: 2px 8px 2px 4px; color: var(--gold); animation: rise 1.8s ease-out forwards; }
+@keyframes rise { 0% { translate: 0 8px; } 25% { translate: 0 -6px; } 80% { opacity: 1; } 100% { translate: 0 -22px; opacity: 0; } }
 @keyframes aim { 50% { scale: 1.3; } }
 @keyframes blink { 50% { opacity: 0.45; } }
 .thumb { width: 44px; height: 40px; image-rendering: pixelated; margin: -6px -4px -2px -4px; }
@@ -239,6 +242,32 @@ button.danger:hover { background: #a93c49; }
 details.about summary { cursor: pointer; color: var(--mana); font: 700 21px/1.2 Handjet, sans-serif; min-height: 36px; padding-top: 6px; }
 details.about .notes { margin: 8px 0 0; }
 #skip { justify-self: center; pointer-events: auto; font-size: 17px; min-height: 36px; padding: 6px 12px; background: none; color: var(--dim); text-decoration: underline; text-underline-offset: 3px; }
+/* справочник: шапка и вкладки стоят, карточки едут */
+.box.guide { max-width: 860px; display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px; }
+.guide .head { display: flex; align-items: center; justify-content: space-between; }
+.guide .head h2 { margin: 0; }
+.guide .x { background: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
+.tabs { display: flex; gap: 6px; margin: 8px 0 10px; }
+.tabs button { flex: 1; min-height: 44px; padding: 6px 8px; background: var(--bg2); color: var(--dim); }
+.tabs button[aria-selected='true'] { background: #3a4263; color: var(--ink); }
+.guide .cards { margin: 0; min-height: 0; overflow: auto; touch-action: pan-y; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-content: start; }
+.cards li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; background: var(--bg2); padding: 10px 12px 10px 8px; }
+.cards li.near { background: #2f3a4f; }
+.cards .pic { display: grid; place-items: center; align-self: start; min-height: 76px; }
+.cards .thumb { width: 92px; height: 108px; margin: 0; }
+.cards .pic .ico { width: 48px; height: 48px; }
+.cards h3 { margin: 0 0 2px; font-size: 24px; line-height: 1.1; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
+.cards h3 small { font: 500 14px/1.2 'Sofia Sans Semi Condensed', sans-serif; color: var(--dim); letter-spacing: 0; }
+.cards h3 small.now { color: var(--gold); }
+.cards p { margin: 0 0 4px; font-size: 16px; line-height: 1.25; }
+.cards p.good b { color: var(--mana); }
+.cards p.bad b { color: var(--bad); }
+.scales { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.scale { display: flex; align-items: center; gap: 6px; }
+.scale small { color: var(--dim); font-size: 14px; }
+.scale i { display: flex; gap: 2px; }
+.scale u { width: 8px; height: 8px; background: #0d1019; }
+.scale u.on { background: var(--gold); }
 @media (max-width: 640px) {
   .box.map { grid-template-columns: 1fr; gap: 12px; }
   .rows li { grid-template-columns: 64px minmax(0, 1fr) 44px; }

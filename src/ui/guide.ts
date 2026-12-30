@@ -1,0 +1,96 @@
+// Справочник: враги, башни и призма, заклинания. Слова — game/content.ts, числа — sim/numbers.ts: разойтись с игрой им негде.
+import type { Ctx } from '../core/types';
+import { ENEMY_KINDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type SpellKind, type TowerKind } from '../sim/schema';
+import { FOE, KIND, RELAY as MAST, SINCE, SPELL } from '../sim/numbers';
+import { ENEMIES, RELAY, SPELLS, TOWERS } from '../game/content';
+import type { Shell } from './index';
+import { btn, el, flag, html, plural } from './dom';
+import { icon } from './icons';
+import { thumb } from './thumb';
+export type Page = 'foes' | 'towers' | 'spells';
+const PAGES: [Page, string][] = [
+    ['foes', 'Враги'],
+    ['towers', 'Башни'],
+    ['spells', 'Заклинания'],
+  ],
+  line = (name: string, text: string, cls = '') => el('p', cls, el('b', '', `${name}: `), text),
+  /** Пять делений: сравнить врагов между собой, а не считать удары. */
+  scale = (name: string, n: number) => {
+    const s = el('span', 'scale', el('small', '', name), html('i', '', '<u></u>'.repeat(5)));
+    s.lastElementChild!.querySelectorAll('u').forEach((u, i) => flag(u, 'on', i < n));
+    s.setAttribute('role', 'img');
+    s.setAttribute('aria-label', `${name}: ${n} из 5`);
+    return s;
+  },
+  five = (v: number) => Math.max(1, Math.min(5, Math.round(v)));
+/** at — с кого начать: его карточка на виду и подсвечена вместе с остальными из near. */
+export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
+  const { state } = ctx.sim,
+    playing = document.body.classList.contains('started'),
+    coming = new Set(playing ? state.next.groups.map(g => g.kind) : []),
+    list = el('ul', 'cards');
+  const foe = (k: EnemyKind) => {
+      const e = ENEMIES[k],
+        now = coming.has(k) && state.phase === 'calm',
+        li = el(
+          'li',
+          near.includes(k) ? 'near' : '',
+          el('div', 'pic', thumb(ctx, k, true)),
+          el(
+            'div',
+            '',
+            el('h3', '', e.name, el('small', now ? 'now' : '', now ? 'идёт в этой волне' : `с ${SINCE[k]}-й волны`)),
+            el('p', '', `${e.about}.`),
+            line('Чем бить', `${e.answer}.`, 'good'),
+            el('div', 'scales', scale('Здоровье', five(Math.log2(FOE[k].hp / 7))), scale('Скорость', five(FOE[k].speed * 3 - 0.5))),
+          ),
+        );
+      li.dataset.kind = k;
+      return li;
+    },
+    card = (pic: string, name: string, note: string, ...rows: (Node | null)[]) => el('li', '', html('div', 'pic', icon(pic)), el('div', '', el('h3', '', name, el('small', '', note)), ...rows)),
+    tower = (k: TowerKind) => card(k, TOWERS[k].name, `${KIND[k].cost} очков`, el('p', '', `${TOWERS[k].about}.`), line('Хороша', `${TOWERS[k].good}.`, 'good'), line('Плоха', `${TOWERS[k].bad}.`, 'bad')),
+    spell = (k: SpellKind) =>
+      card(k, SPELLS[k].name, `${SPELL[k].cost} маны, раз в ${SPELL[k].cool} ${plural(SPELL[k].cool, 'секунду', 'секунды', 'секунд')}`, el('p', '', `${SPELLS[k].about}.`), line('Выручит', `${SPELLS[k].good}.`, 'good')),
+    show = (p: Page) => {
+      tabs.querySelectorAll<HTMLElement>('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.page === p)));
+      list.replaceChildren(
+        ...(p === 'foes'
+          ? ENEMY_KINDS.map(foe)
+          : p === 'towers'
+            ? [...TOWER_KINDS.map(tower), card('relay', RELAY.name, `${MAST.cost} очков`, el('p', '', `${RELAY.about}.`), line('Куда', `${RELAY.how}.`, 'good'))]
+            : SPELL_KINDS.map(spell)),
+      );
+      list.scrollTop = 0;
+    },
+    tabs = el(
+      'div',
+      'tabs',
+      ...PAGES.map(([p, name]) => {
+        const b = btn(name, () => (ctx.events.emit('ui', 'tap'), show(p)), 'tab');
+        b.dataset.page = p;
+        b.setAttribute('role', 'tab');
+        return b;
+      }),
+    ),
+    x = btn('', () => close(), 'x'),
+    close = () => {
+      removeEventListener('keydown', key, true);
+      m.close();
+    },
+    key = (e: KeyboardEvent) => {
+      if (!m.box.isConnected) return removeEventListener('keydown', key, true);
+      // пока окно открыто, клавиши боя молчат
+      e.stopImmediatePropagation();
+      if (e.code !== 'Escape' && e.code !== 'KeyH') return;
+      e.preventDefault();
+      close();
+    };
+  tabs.setAttribute('role', 'tablist');
+  x.innerHTML = icon('x');
+  x.title = x.ariaLabel = 'Закрыть';
+  const m = ui.modal('guide', el('div', 'head', el('h2', '', 'Справочник'), x), tabs, list);
+  addEventListener('keydown', key, true);
+  show('foes');
+  list.querySelector('.near')?.scrollIntoView({ block: 'start' });
+}

@@ -2,6 +2,8 @@
 import type { Ctx, UI } from '../core/types';
 import { $, btn, el, html } from './dom';
 import { icon } from './icons';
+import { guide } from './guide';
+import type { EnemyKind } from '../sim/schema';
 export interface Shell extends UI {
   root: HTMLElement;
   /** Обновление панели боя: ставит игра. */
@@ -11,6 +13,8 @@ export interface Shell extends UI {
   modal(cls: string, ...kids: (Node | string | null)[]): { box: HTMLElement; close(): void };
   readonly open: boolean;
   help(): void;
+  /** Справочник: кто есть кто. near — кого показать первым. */
+  guide(near?: EnemyKind[]): void;
   settings(extra: HTMLElement[]): void;
 }
 export function createUI(ctx: Ctx): Shell {
@@ -60,7 +64,7 @@ export function createUI(ctx: Ctx): Shell {
       } else fresh.dataset.next = '';
       s.append(fresh);
       if (o.shelf) s.append(btn('Карты', () => o.on('shelf'), ''));
-      s.append(btn('Как играть', () => ui.help(), 'link'));
+      s.append(btn('Как играть', () => ui.help(), 'link'), btn('Справочник', () => ui.guide(), 'link'));
       if (o.best.score) s.append(el('p', 'best', `Лучшая оборона: волна ${o.best.wave}, ${o.best.score.toLocaleString('ru-RU')} очков`));
       intro.hidden = false;
       document.body.classList.remove('started');
@@ -92,6 +96,10 @@ export function createUI(ctx: Ctx): Shell {
         },
       };
     },
+    guide(near) {
+      ctx.events.emit('ui', 'open');
+      guide(ui, ctx, near);
+    },
     help() {
       const rows: [string, string, string][] = [
         ['Двигать карту', 'один палец', 'перетаскивание, WASD'],
@@ -102,6 +110,7 @@ export function createUI(ctx: Ctx): Shell {
         ['Дать башне луч', 'коснуться башни, «Дать луч»', 'щелчок, F'],
         ['Пауза, строить можно', 'кнопка вверху', 'пробел'],
         ['Вызвать волну', 'кнопка внизу', 'N'],
+        ['Кто идёт и чем бить', 'коснуться отряда у входа', 'щелчок по нему, H'],
       ];
       const m = ui.modal(
         'help',

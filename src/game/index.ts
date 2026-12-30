@@ -38,7 +38,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       const l = ctx.sim.level,
         star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
       star.disabled = vault.has(mapId(l));
-      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), keep(star), keep(btn('Как играть', () => ui.help(), '')), btn('Выйти, партия сохранится', () => leave(), 'quiet')]);
+      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), keep(star), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), btn('Выйти, партия сохранится', () => leave(), 'quiet')]);
     },
     zoom: d => input.zoom(d),
     taught: () => taught.set(),
@@ -56,6 +56,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     if (c === 'Space') hold(!held);
     else if (c === 'KeyN') play.s.phase === 'calm' && play.do({ do: 'wave' });
     else if (c === 'Equal' || c === 'Minus') input.zoom(c === 'Equal' ? 1 : -1);
+    else if (c === 'KeyH') ui.guide();
     else if (c === 'KeyX') ctx.run.speed = ctx.run.speed === 1 ? 2 : 1;
     else return false;
     return true;

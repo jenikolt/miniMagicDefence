@@ -180,7 +180,11 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         // подпись чуть внутри карты, чтобы не лежала на тумане
         x = gate.cell.x + Math.sign(n - gate.cell.x) * 2.5 * +(Math.abs(n - gate.cell.x) > 3) + 0.5,
         z = gate.cell.z + Math.sign(n - gate.cell.z) * 2.5 * +(Math.abs(n - gate.cell.z) > 3) + 0.5;
-      mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
+      // касание отряда: кто это и чем его бить
+      const { e } = mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
+      e.setAttribute('role', 'button');
+      e.title = `${[...m.keys()].map(k => ENEMIES[k].many).join(', ')}: кто это и чем бить`;
+      e.onclick = () => ui.guide([...m.keys()]);
     }
   }
   /** Отряды по входам: где передние и сколько всего. */
@@ -419,7 +423,13 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
             const p = ctx.entities.muzzle(e.prey);
             if (p && worst(e.prey)) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y + 1, p.z, 1.6);
           }
-        } else if (e.e === 'gone') unmark('hungry' + e.tower);
+        } else if (e.e === 'gone') {
+          unmark('hungry' + e.tower);
+          unmark('hit' + e.tower);
+          // обломки возвращают часть вложенного: показать, что вернулось
+          const y = groundY(ctx.sim.level, e.cell.x + 0.5, e.cell.z + 0.5) + 0.8;
+          if (e.points > 0) mark('back' + e.tower, 'back', () => [html('span', '', `${icon('coin')}<b>+${fmt(e.points)}</b>`)], e.cell.x + 0.5, y, e.cell.z + 0.5, 1.8, false);
+        }
         else if (e.e === 'drink') {
           const f = ctx.entities.enemy(e.enemy);
           if (f) mark('drink' + e.crystal, 'hungry', () => [html('span', '', icon('leech'))], f.x, f.y + 1.4, f.z, 2.2);
