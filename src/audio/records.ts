@@ -55,9 +55,8 @@ export class Records {
     for (const n of Object.keys(PACKS) as PackName[]) {
       if (this.done.has(n)) continue;
       try {
-        const u = this.url(`audio/${n}.mp3`),
-          { sr, v } = PACKS[n],
-          res = await fetch(u.startsWith('data:') ? u : `${u}?${v}`);
+        const { sr } = PACKS[n],
+          res = await fetch(this.url(`audio/${n}.mp3`));
         if (!res.ok) throw new Error(String(res.status));
         this.put(n, await new OfflineAudioContext(1, 1, sr).decodeAudioData(await res.arrayBuffer()));
       } catch (e) {

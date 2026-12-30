@@ -209,7 +209,7 @@ test('загрузка: наборы по порядку, недоступный
     await b.records.load();
     drain();
     assert.deepEqual(
-      asked.map(u => u.match(/(\w+)\.mp3\?\w{8}$/)[1]),
+      asked.map(u => u.match(/^x\/audio\/(\w+)\.mp3$/)[1]),
       ['ui', 'air', 'fight', 'play', 'beds', 'prism', 'wild', 'sky'],
     );
     assert.ok(b.shot(ac, 'tap') && b.one(ac, 'wind') && b.shot(ac, 'fall'));

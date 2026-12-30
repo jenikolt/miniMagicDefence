@@ -1,14 +1,18 @@
 // Сайт → dist/site (GitHub Pages, PWA). Автономная страница → dist/miniMagicDefence.html (открывается двойным щелчком).
+// --probe: «следующая версия» в dist/probe, с другим кодом и обложкой. На ней qa/offline.mjs проверяет обновление.
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { bundle, files as loaded, html, ROOT, sounds } from './bundle.mjs';
-const site = path.join(ROOT, 'dist/site'),
-  A = path.join(ROOT, 'assets');
+const probe = process.argv.includes('--probe'),
+  site = path.join(ROOT, probe ? 'dist/probe' : 'dist/site'),
+  A = path.join(ROOT, 'assets'),
+  sha = b => createHash('sha1').update(b).digest('hex').slice(0, 8);
 rmSync(site, { recursive: true, force: true });
 mkdirSync(site, { recursive: true });
-const { js, css } = await bundle({ minify: true }),
+const { js: code, css } = await bundle({ minify: true }),
+  js = probe ? code + ';window.__PROBE__=1;' : code,
   put = (f, d) => writeFileSync(path.join(site, f), d);
 cpSync(path.join(A, 'icons'), path.join(site, 'icons'), { recursive: true });
 for (const f of [...loaded(), ...sounds()]) {
@@ -16,6 +20,7 @@ for (const f of [...loaded(), ...sounds()]) {
   mkdirSync(path.dirname(path.join(site, f)), { recursive: true });
   put(f, f.endsWith('.glb') ? gzipSync(d, { level: 9 }) : d); // Pages не сжимает .glb
 }
+if (probe) put('textures/cover.webp', Buffer.concat([readFileSync(path.join(A, 'textures/cover.webp')), Buffer.alloc(8)]));
 put('app.js', js);
 put('app.css', css);
 put('.nojekyll', '');
@@ -58,30 +63,29 @@ put(
     2,
   ),
 );
-const v = createHash('sha1')
-  .update(js + css)
-  .digest('hex')
-  .slice(0, 8);
+// отпечатки нужны странице: по ним она просит именно те файлы, с которыми собрана
+const stamps = Object.fromEntries([...loaded(), ...sounds()].map(f => [f, sha(readFileSync(path.join(site, f)))]));
+const { packs } = JSON.parse(readFileSync(path.join(A, 'audio/clips.json'), 'utf8'));
+for (const n in packs)
+  if (packs[n].v !== stamps[`audio/${n}.mp3`]) throw new Error(`звуки ${n} не совпадают с clips.json: node tools/audio.mjs`);
 put(
   'index.html',
   html({
-    head: `<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="stylesheet" href="app.css?${v}">`,
-    script: `<script src="app.js?${v}"></script>`,
+    head: `<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="stylesheet" href="app.css?h=${sha(css)}">`,
+    script: `<script>window.__STAMPS__=${JSON.stringify(stamps)}</script><script src="app.js?h=${sha(js)}"></script>`,
   }),
 );
 const list = d =>
   readdirSync(d, { withFileTypes: true }).flatMap(e =>
     e.isDirectory() ? list(path.join(d, e.name)) : [path.relative(site, path.join(d, e.name)).replace(/\\/g, '/')],
   );
-const files = list(site).filter(f => f !== '.nojekyll' && f !== 'index.html'),
-  hash = createHash('sha1');
-for (const f of ['index.html', ...files]) hash.update(readFileSync(path.join(site, f)));
+const files = list(site).filter(f => f !== '.nojekyll'),
+  hashes = Object.fromEntries(files.map(f => [f, sha(readFileSync(path.join(site, f)))]));
 put(
   'sw.js',
-  readFileSync(path.join(ROOT, 'tools/sw.js'), 'utf8')
-    .replace('__V__', hash.digest('hex').slice(0, 10))
-    .replace('__FILES__', JSON.stringify(['./', ...files])),
+  readFileSync(path.join(ROOT, 'tools/sw.js'), 'utf8').replace('__FILES__', () => JSON.stringify(hashes)),
 );
+if (probe) process.exit();
 const mime = { glb: 'model/gltf-binary', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', mp3: 'audio/mpeg', woff2: 'font/woff2' },
   inline = Object.fromEntries(
     files

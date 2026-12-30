@@ -15,11 +15,13 @@ const MIME = {
   glb: 'model/gltf-binary',
   webmanifest: 'application/manifest+json',
 };
-export function serve(port = 0) {
-  const site = path.join(ROOT, 'dist/site');
+/** from.dir можно сменить на ходу: так проверяется выход новой версии на том же адресе. from.hang — сеть есть, ответа нет. */
+export function serve(port = 0, from = {}) {
   return new Promise(ok => {
     const s = http
       .createServer(async (q, r) => {
+        const site = from.dir ?? path.join(ROOT, 'dist/site');
+        if (from.hang) return;
         let p = decodeURIComponent(q.url.split('?')[0]);
         if (p.endsWith('/')) p += 'index.html';
         const f = path.join(site, p);
@@ -29,6 +31,7 @@ export function serve(port = 0) {
         }
         try {
           const b = await readFile(f);
+          r.setHeader('cache-control', 'max-age=600'); // как на GitHub Pages
           r.setHeader('content-type', MIME[p.split('.').pop()] ?? 'application/octet-stream');
           r.end(b);
         } catch {

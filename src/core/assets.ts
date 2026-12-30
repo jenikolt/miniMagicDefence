@@ -4,14 +4,19 @@ import type { Assets as IAssets, MatName, Mats } from './types';
 declare global {
   interface Window {
     __ASSETS__?: Record<string, string>;
+    /** Файлы сайта: путь → отпечаток содержимого. Вписывает сборка. */
+    __STAMPS__?: Record<string, string>;
   }
 }
 declare const __FILES__: string[];
-const url = (p: string) => window.__ASSETS__?.[p] ?? p;
+/** Путь внутри assets → адрес. Автономная страница носит файлы в себе; на сайте к имени добавлен отпечаток: старая копия из кэша не подойдёт. */
+const url = (p: string) => window.__ASSETS__?.[p] ?? (window.__STAMPS__?.[p] ? `${p}?h=${window.__STAMPS__[p]}` : p);
 /** Сборка сжимает модели gzip под тем же именем: распознаём по первым байтам. */
 async function unpack(b: ArrayBuffer) {
   const h = new Uint8Array(b, 0, 2);
-  return h[0] === 0x1f && h[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
+  return h[0] === 0x1f && h[1] === 0x8b
+    ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    : b;
 }
 /** Наборы моделей (узлы верхнего уровня по имени) и картинки: textures/x.webp → 'x', sprites/enemies.png → 'enemies'. */
 export class Assets implements IAssets {
