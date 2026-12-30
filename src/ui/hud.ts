@@ -278,7 +278,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = lesson.hint;
     } else if (kind && s.next.n > 1 && !tip?.next) {
       a = `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
-      b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer.toLowerCase()}.`;
+      b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer}.`;
     } else if (s.phase === 'calm') {
       a = tip?.goal ?? 'Всё готово к волне';
       b = tip?.hint ?? '';

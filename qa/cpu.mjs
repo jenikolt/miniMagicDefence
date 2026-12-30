@@ -1,4 +1,4 @@
-// Нагрузка: 250 врагов, 8 башен. CPU на кадр (правила, модули, отрисовка), вызовы, треугольники, программы. node qa/cpu.mjs [--slow=4]
+// Нагрузка: 250 врагов всех восьми видов, 9 башен всех шести, заклинания каждые две секунды. CPU на кадр (правила, модули, отрисовка), вызовы, треугольники, программы. node qa/cpu.mjs [--slow=4]
 import { chromium } from 'playwright-core';
 import { bundle } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
@@ -24,9 +24,9 @@ try {
       c.use(P.createSim(P.makeLevel(seed)));
       const s = c.sim, m = s.level.castle;
       s.state.points += 9000;
-      const q = s.level.hills.flatMap(h => h.slots).sort((a, z) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(z.x - m.x, z.z - m.z)).slice(0, 8);
-      q.forEach((cell, i) => s.act({ do: 'build', kind: ['spark', 'flame', 'frost'][i % 3], cell }));
-      P.crowd(s, 330);
+      const q = s.level.hills.flatMap(h => h.slots).sort((a, z) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(z.x - m.x, z.z - m.z)).slice(0, 9);
+      q.forEach((cell, i) => s.act({ do: 'build', kind: ['spark', 'flame', 'frost', 'ray', 'gale', 'depth'][i % 6], cell }));
+      P.crowd(s, 330, ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman']);
       s.state.enemies.length = Math.min(250, s.state.enemies.length);
       for (const e of s.state.enemies) e.hp = e.maxHp = 1e7;
       s.state.castle.hp = s.state.castle.maxHp = 1e9;
@@ -37,6 +37,10 @@ try {
       let info;
       const T = [];
       for (let i = 0; i < 150; i++) {
+        if (i % 60 === 0) {
+          s.state.store.mana = 1e6;
+          for (const spell of ['meteor', 'quake', 'dome', 'tide']) { s.state.cool[spell] = 0; s.act({ do: 'cast', spell, at: s.state.enemies[i] }); }
+        }
         const t = performance.now();
         info = P.step(1 / 30, 1, false);
         T.push(performance.now() - t);

@@ -162,7 +162,8 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 
 @media (max-width: 760px) and (orientation: portrait) {
   header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-  .stat { gap: 9px; padding: 6px 10px; font-size: 20px; justify-content: space-between; }
+  .stat { gap: 7px; padding: 6px 9px; font-size: 19px; justify-content: space-between; }
+  .stat > span { gap: 4px; }
   #h-hp i { display: none; }
   #h-wave { min-width: 0; }
   nav { grid-row: 1; grid-column: 2; gap: 2px; }
@@ -188,7 +189,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 }
 @media (max-height: 480px) {
   .stat, #h-mana { min-height: 44px; font-size: 20px; padding: 4px 12px; }
-  #goal { top: calc(54px + var(--st)); padding: 4px 14px; }
+  #goal { top: calc(54px + var(--st)); padding: 4px 14px; max-width: min(78vw, 660px); }
   #goal b { font-size: 20px; }
   #goal small { font-size: 14px; }
   footer { grid-template-columns: auto 1fr; justify-items: end; align-items: end; }
@@ -284,6 +285,7 @@ details.about .notes { margin: 8px 0 0; }
 .card.spell.poor small { color: var(--dim); }
 .card.spell.on { background: #1c6f6b; }
 .t-spells small { color: var(--mana); }
+.t-spells.poor small { color: var(--dim); }
 #spells { display: none; }
 #tray .shut { min-width: 44px; padding: 8px 10px; }
 @media (min-width: 1100px) and (min-height: 481px) {
