@@ -5,8 +5,9 @@ import type { Relay, SimEvent, Tower, TowerKind } from '../sim/schema';
 import { MAX_CRYSTALS, SOURCE_TOP, groundY } from '../core/layout';
 import { clamp, ease } from '../core/anim';
 import type { Beams } from './beams';
-import { DUST, EMBER, FROST, FROST_HOT, HOT, IRON, LIGHT_OF, MANA, MANA_HOT, SMOKE, SPARK, SPARK_HOT, STONE, STONE_DARK, TINT, type RGB } from './colors';
+import { DUST, FROST_HOT, HOT, LIGHT, LIGHT_OF, MANA, MANA_HOT, SMOKE, STONE, STONE_DARK, TINT, type RGB } from './colors';
 import { RING, type Decals } from './decals';
+import { Deaths } from './foes-death';
 import { Glass } from './glass';
 import type { Clocks } from './pool';
 import { COLUMN, type Ribbons } from './ribbons';
@@ -28,6 +29,7 @@ export class Scenes {
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
   private glass: Glass;
+  private deaths: Deaths;
   constructor(
     private ctx: Ctx,
     private sp: Sprites,
@@ -39,6 +41,7 @@ export class Scenes {
     private rich: number,
   ) {
     this.glass = new Glass(ctx, sp, spots, this.burst.bind(this), k => this.lamp(k), rich);
+    this.deaths = new Deaths(ctx, sp, spots, this.burst.bind(this), n => this.take(n), rich);
   }
   reset() {
     this.fall = -1;
@@ -60,37 +63,9 @@ export class Scenes {
       sp.put(x + s * spread, y, z + c * spread, s * q, up * (0.4 + 0.8 * rnd()), c * q, delay, 0, 0.6 + rnd() * 0.6);
     }
   }
-  /** Враг рассыпается тем, что его убило. */
+  /** Враг рассыпается тем, что его убило, и тем, чем был. */
   death(e: Ev<'death'>) {
-    if (!this.ctx.stage.sees(e.x, e.z, 1)) return;
-    const { sp } = this,
-      big = e.kind === 'armor' ? 1.5 : e.kind === 'pack' ? 0.7 : 1,
-      f = this.ctx.entities.enemy(e.enemy),
-      g = groundY(this.ctx.sim.level, e.x, e.z),
-      y = g + (f ? f.h : 1) * 0.5,
-      n = this.take(Math.ceil(9 * big * this.rich));
-    if (!n) return;
-    sp.floor = g;
-    if (e.by === 'spark') {
-      sp.brush(SPARKLE, SPARK, 0.55, 3, 1, 8, 2);
-      this.burst(n, e.x, y, e.z, 3.4, 3);
-      sp.brush(SPARKLE, SPARK_HOT, 0.3, 2, 1, 0, 4);
-      this.burst(n >> 1, e.x, y, e.z, 4, 1);
-    } else if (e.by === 'flame') {
-      sp.brush(SPARKLE, EMBER, 0.95, 2, 1, -1.5, 2);
-      this.burst(n, e.x, y, e.z, 1.6, 1.6);
-      sp.brush(FIRE, WHITE, 0.45, 8 * big, 4, -2);
-      this.burst(Math.min(3, n >> 1), e.x, y - 0.2, e.z, 0.5, 0.7, 0, 0.15);
-    } else {
-      sp.brush(SHARD, FROST, 0.65, 7, 4, 9);
-      this.burst(n, e.x, y, e.z, 2.2, 2.6);
-      sp.brush(SPARKLE, FROST_HOT, 0.6, 2, 1, 1, 2);
-      this.burst(n >> 1, e.x, y, e.z, 1.4, 1);
-    }
-    if (e.kind === 'armor') {
-      sp.brush(CRUMB, IRON, 0.8, 3, 2, 10);
-      this.burst(Math.ceil(5 * this.rich), e.x, y, e.z, 1.8, 3);
-    }
+    this.deaths.show(e);
   }
   private take(n: number) {
     const k = this.left > 60 ? n : this.left > 0 ? Math.min(n, 3) : 0;
@@ -100,7 +75,7 @@ export class Scenes {
   /** Удар врага: крошка из стены там, где он стоит. */
   strike(e: Ev<'strike'>) {
     const f = this.ctx.entities.enemy(e.enemy);
-    if (!f || !this.ctx.stage.sees(f.x, f.z, 1)) return;
+    if (!f || !this.ctx.stage.sees(f.x, f.z, 1) || !this.near(e.enemy)) return;
     const { sp, rnd } = this,
       home = e.prey === 'castle',
       c = this.ctx.sim.level.castle,
@@ -125,6 +100,11 @@ export class Scenes {
     for (let i = 0; i < n; i++) sp.put(x, y, z, (-dx / d) * 1.4 + (rnd() - 0.5) * 2, 1 + rnd() * 2, (-dz / d) * 1.4 + (rnd() - 0.5) * 2, 0.22, 0, 0.7 + rnd() * 0.5);
     sp.brush(PUFF, DUST, 0.55, 6, 11, -0.4, 2);
     sp.put(x, y - 0.1, z, 0, 0.4, 0, 0.22);
+  }
+  /** Бьёт ли в упор: удар осадного — падение камня, его рисует foes-lob.ts, а сам осадный к тому времени мог погибнуть. */
+  private near(id: number) {
+    for (const e of this.ctx.sim.state.enemies) if (e.id === id) return e.kind !== 'siege';
+    return false;
   }
   /** Башня или призма: номера общие. */
   private post(id: number): Tower | Relay | null {
@@ -330,6 +310,5 @@ export class Scenes {
     }
   }
 }
-const LAMP_MANA = 0x4fe3d0;
-const TINT_LIGHT = (k: keyof typeof LIGHT_OF) => LAMPS[LIGHT_OF[k]];
-const LAMPS = [0xb78bff, 0xff8a3c, 0x8fd8ff, LAMP_MANA];
+const LAMP_MANA = LIGHT[LIGHT_OF.mana];
+const TINT_LIGHT = (k: keyof typeof LIGHT_OF) => LIGHT[LIGHT_OF[k]];

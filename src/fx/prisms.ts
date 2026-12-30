@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import type { Cell, Relay, State } from '../sim/schema';
 import { RELAY_TOP, groundY } from '../core/layout';
+import { clamp } from '../core/anim';
 import type { Beams } from './beams';
 import { MANA, MANA_DIM, MANA_HOT } from './colors';
-import { DASH, DOTS } from './ribbons';
-import { PRISM, SPARKLE, type Sprites } from './sprites';
+import { DASH, DOTS, SKY } from './ribbons';
+import { HALO, PRISM, SPARKLE, type Sprites } from './sprites';
 import { IDLE, thick, type Wire } from './wire';
 /** Больше призм с узлами не рисуем: столько мест в запасе. */
 export const NODES = 16;
@@ -18,10 +19,29 @@ interface Node {
   width: number[];
   phase: number;
   drip: number;
+  /** 1 → 0 за первую секунду после постройки на темени: столб в полную силу. */
+  young: number;
+}
+const TOP = new THREE.Vector3(),
+  /** Столб уходит на столько вверх, дальше тает. */
+  HIGH = 6;
+/** Мана неба падает на темя: столб и кольца, которые слетают по нему и сжимаются на призме. */
+export function skyfall(wire: Wire, sp: Sprites, p: THREE.Vector3, power: number, time: number) {
+  TOP.set(p.x, p.y + HIGH, p.z);
+  wire.line(TOP, p, MANA, 6 + Math.round(5 * power), SKY, power, time * 90);
+  sp.floor = -9;
+  for (let i = 0; i < 3; i++) {
+    const u = (time * 0.55 + i / 3) % 1,
+      size = Math.round(26 - 14 * u);
+    sp.brush(HALO, u > 0.8 ? MANA_HOT : MANA, 1, size, size, 0, 0, true);
+    sp.hold(p.x, p.y + 3.2 * (1 - u) * (1 - u), p.z, 0.3 + 0.7 * u);
+  }
 }
 export class Prisms {
   private nodes = new Map<number, Node>();
   private at = new THREE.Vector3();
+  /** Карта уже показана: новые призмы — свежая постройка, а не загрузка. */
+  private seen = false;
   constructor(
     private ctx: Ctx,
     private wire: Wire,
@@ -30,6 +50,7 @@ export class Prisms {
   ) {}
   reset() {
     this.nodes.clear();
+    this.seen = false;
   }
   /** Башни или лучи изменились: пересчитать будущую раздачу. */
   replan() {
@@ -41,8 +62,17 @@ export class Prisms {
       const p = this.ctx.entities.muzzle(r.id);
       if (!p) continue;
       let n = this.nodes.get(r.id);
-      if (!n) this.nodes.set(r.id, (n = { plan: null, last: [], width: [], phase: 0, drip: 0 }));
-      const power = this.beams.into(r.id, s, false);
+      if (!n) this.nodes.set(r.id, (n = { plan: null, last: [], width: [], phase: 0, drip: 0, young: this.seen ? 1 : 0 }));
+      let power = this.beams.into(r.id, s, false);
+      if (r.crest && s.phase !== 'over') {
+        // светит сама: сила столба — сколько маны сейчас берут башни
+        let sum = 0;
+        for (const f of r.feeds) sum += f.flow;
+        const load = clamp(sum / this.ctx.sim.crest.gift, 0, 1);
+        n.young = Math.max(0, n.young - dt);
+        skyfall(this.wire, this.sp, p, Math.max(n.young, load * 0.45), time);
+        power = Math.max(0.5, power) + load;
+      }
       if (power >= 0) {
         // преломление: белая грань, разложенная на три цвета магии
         this.sp.floor = -9;
@@ -51,13 +81,15 @@ export class Prisms {
       }
       this.share(r, n, p, time, run, s);
     }
+    this.seen = true;
   }
   private share(r: Relay, n: Node, p: THREE.Vector3, time: number, run: number, s: State) {
     n.last.length = n.width.length = 0;
-    let aimed = false;
+    const own = r.crest && s.phase !== 'over';
+    let aimed = own;
     for (const c of s.crystals) if (c.tower === r.id) aimed = true;
     if (!aimed) return;
-    const lit = this.beams.into(r.id, s, true) >= 0;
+    const lit = own || this.beams.into(r.id, s, true) >= 0;
     if (lit && r.feeds.length) {
       n.phase += run * 48;
       for (const f of r.feeds) {

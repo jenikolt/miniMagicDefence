@@ -3,12 +3,15 @@
 import * as THREE from 'three';
 import type { RGB } from './colors';
 import { GLSL, Pool, material, type Clocks } from './pool';
-export const BEAM = 0, // flow, phase, boost
+export const BEAM = 0, // flow (меньше нуля — выпит: рваный и тусклый), phase, сила перевивки 0..1 плюс целое 0..8 — прилив
   DOTS = 1, // тихая нить полной башни; p1 — сдвиг, p2 — шаг точек
   DASH = 2, // заказ или призрак: бегущий пунктир; p1 — сдвиг
   BOLT = 3, // молния; p0 — размах, p1 — зерно
   COLUMN = 4, // столб маны при падении замка
-  TORN = 5; // порванный луч: p0 — конец, где порвалось, p1 — зерно; идёт и на паузе
+  TORN = 5, // порванный луч: p0 — конец, где порвалось, p1 — зерно; идёт и на паузе
+  FOCUS = 6, // удар башни Луч: сходится от линзы к цели; p0 — накал, p1 — время
+  SKY = 7, // мана неба падает на призму темени; p0 — сила, p1 — сдвиг
+  COMET = 8; // хвост метеора, конец линии — сам камень; p0 — время
 const VERT = `
 attribute vec4 a0,a1,a2,a3;
 flat varying vec3 vCol;flat varying vec4 vP,vL;flat varying vec4 vT; // vP: вид и три числа; vL: начало и конец в пикселях; vT: толщина, доля жизни, возраст
@@ -23,9 +26,9 @@ void main(){
   if(L<1.)return;
   // молнию фигуры врагов не заслоняют: она на клетку ближе к зрителю, холмы и стены — заслоняют
   d/=L;
-  float w=a2.w*.5+2.+(kind==3.?a3.y*1.5+6.:kind==0.?2.:0.);
+  float w=a2.w*.5+2.+(kind==3.?a3.y*1.5+6.:kind==0.?2.+floor(a3.w)*.25:0.);
   vec2 p=mix(a,b,position.x)+.5+d*(position.x*2.-1.)*2.+vec2(-d.y,d.x)*position.y*w;
-  gl_Position=vec4(p/res*2.-1.,mix(A.z,B.z,position.x)-(kind==3.?.016:.002),1.);
+  gl_Position=vec4(p/res*2.-1.,mix(A.z,B.z,position.x)-(kind==3.||kind==6.?.016:.002),1.);
   vCol=a2.rgb;vP=vec4(kind,a3.yzw);vL=vec4(a,b);vT=vec4(a2.w,t,age,L);
 }`;
 const FRAG = `
@@ -43,14 +46,19 @@ void main(){
   vec3 col=vCol;
   if(kind==0.){
     // бегущие искры: яркая голова впереди, хвост тает к замку
-    float P=24.,u=mod(s-vP.z,P)/P,head=smoothstep(.45,1.,u),h=head*head*head,flow=vP.y;
+    bool drained=vP.y<0.;
+    float P=24.,u=mod(s-vP.z,P)/P,head=smoothstep(.45,1.,u),h=drained?0.:head*head*head,flow=abs(vP.y);
+    if(drained&&fract((s-vP.z)/11.)<.4)discard;
     // чётная толщина ложится на полпикселя в сторону: ступени 1, 2, 3, 4, 5 различимы
-    float W=floor(w+.5),hw=W*.5+(u>.8&&W<5.?.5:0.);
+    // в прилив по лучу бегут вздутия
+    float sw=floor(vP.w)/8.,swell=.5+.5*sin((s-vP.z)*.16);
+    swell*=swell*sw;
+    float W=floor(w+.5+swell*4.),hw=W*.5+(u>.8&&W<5.?.5:0.);
     r=abs(k-(mod(W,2.)<.5?.5:0.))*c;
-    bool twist=vP.w>.02&&abs(k-floor(sin(s*.42-vP.z*.42)*2.4+.5))<.5;
+    bool twist=fract(vP.w)>.02&&abs(k-floor(sin(s*.42-vP.z*.42)*2.4+.5))<.5;
     if(r>=hw&&!twist)discard;
     vec3 hot=vCol*.5+vec3(.62,.95,.92);
-    col=mix(vCol*(.36+.44*flow),hot,(r<.6&&W>2.?.3+.35*flow:0.)+h*.72);
+    col=mix(vCol*(.36+.44*flow),hot,(r<.6&&W>2.?.3+.35*flow:0.)+h*.72+swell*.45);
     if(twist)col=mix(col,vec3(1.45,1.7,1.65),.75);
   }else if(kind==1.){
     if(r>=.6||mod(s-vP.z,vP.w)>=2.)discard;
@@ -76,6 +84,29 @@ void main(){
     if(r>=w*.5*(1.-t*.6)+.1)discard;
     if(edge<0.&&hash(vec2(floor(s/5.),vP.z))<.45+t*.8)discard;
     col=edge>=0.&&edge<9.?vec3(1.7,1.55,1.3):edge<0.?vCol*(.9-t*.7):vCol;
+  }else if(kind==6.){
+    // пучок линзы: широкий и сквозной у башни, сходится в точку; с накалом сплошной и белый. Ничего не бежит — это не мана
+    float x=s/L,H=vP.y,side=mix(w*.5,.6,x),core=.55+H*1.5;
+    if(r<core)col=mix(vCol,vec3(1.8,1.75,1.5),.35+.65*H);
+    else if(abs(r-side)<.55+H*.5)col=vec3(1.55,.95,.16)*(.75+.35*H);
+    else if(r<side&&(H>.75||mod(p.x+p.y,2.)<1.&&r<side*(.4+H)))col=vec3(1.3,.78,.12)*(.5+.5*H);
+    else discard;
+    if(calm<.5)col*=.93+.1*sin(vP.z*38.+x*5.);
+  }else if(kind==7.){
+    float x=s/L,hw=w*.5,h1=hash(vec2(k,3.)),u=fract((s-vP.z*(.8+.5*h1))/(26.+20.*h1)+h1*7.);
+    if(r>hw)discard;
+    float edge=r/hw;
+    if(hash(p*.37+1.)>x*1.7)discard;
+    if(r<.6+vP.y)col=mix(vCol*.8,vec3(1.3,1.65,1.6),.2+.3*vP.y+.3*step(.8,u));
+    else if(u>.6+edge*.25)col=vCol*(.2+.45*u);
+    else if(edge>.8?mod(floor(s*.5),2.)<1.:mod(p.x+p.y,2.)<1.&&mod(p.y,4.)<2.)col=vCol*.26;
+    else discard;
+  }else if(kind==8.){
+    float x=s/L,n=noise(vec2(k*.45+4.,s*.13-vP.y*9.)),hw=w*.5*pow(x,.8)*(.55+.75*n);
+    if(r>hw)discard;
+    float heat=x*1.15-r/max(hw,1.)*.45+(n-.5)*.35;
+    if(heat<.35&&mod(p.x+p.y,2.)<1.)discard;
+    col=heat>.85?vec3(1.8,1.45,.7):heat>.58?vec3(1.65,.75,.14):heat>.32?vec3(1.05,.26,.05):vec3(.3,.09,.07);
   }else{
     float n=noise(vec2(k*.35+9.,s*.09-vP.z*.12)),hw=w*.5*(.72+.5*n)*(1.-.45*smoothstep(.5,1.,s/L));
     if(r>hw||s>L*(.8+.2*n))discard;

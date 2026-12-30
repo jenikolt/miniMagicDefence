@@ -2,8 +2,9 @@
 // Луч — ломаная: кристалл, призмы из crystal.via, цель. Узел 0 — кристалл, у остальных узлов номер башни или призмы.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import { STEP, type Crystal, type State, type Tower } from '../sim/schema';
+import { STEP, type Crystal, type Enemy, type State, type Tower } from '../sim/schema';
 import { MAX_CRYSTALS } from '../core/layout';
+import { LEECH, TIDE } from '../sim/numbers';
 import { clamp, damp, ease, lerp } from '../core/anim';
 import { DRY, MANA, MANA_DIM, MANA_HOT, TINT } from './colors';
 import { DASH, DOTS } from './ribbons';
@@ -49,6 +50,10 @@ export class Beams {
   }));
   private tip = new THREE.Vector3();
   private tail = new THREE.Vector3();
+  private bit = new THREE.Vector3();
+  /** Где луч кристалла пьют: место на ломаной в отрезках (99 — не пьют) и какая доля уходит. */
+  private bite = new Float32Array(MAX_CRYSTALS).fill(99);
+  private sip = new Float32Array(MAX_CRYSTALS);
   /** Сколько лучей погашено при падении замка. */
   dark = 0;
   constructor(
@@ -86,7 +91,10 @@ export class Beams {
   }
   update(dt: number, time: number, game: number, s: State) {
     // бег искр виден и на паузе, но медленный: направление — это сведения, а не бой
-    const run = game > 0 ? game : dt * 0.3;
+    // прилив читается из состояния: последнюю секунду спадает
+    this.wire.swell = s.phase === 'over' ? 0 : clamp(s.tide, 0, 1);
+    const run = (game > 0 ? game : dt * 0.3) * (1 + 0.8 * this.wire.swell);
+    this.bites(s);
     for (const c of s.crystals) this.ray(c, dt, time, run, s);
     for (const t of s.towers) this.crown(t);
   }
@@ -100,6 +108,42 @@ export class Beams {
         if (r.ids[i] === relay && r.lost < i && (!target || i === r.n - 1)) sum = Math.max(0, sum) + r.flow * this.keep(i - 1);
     }
     return sum;
+  }
+  /** Точка на нарисованном луче, из которой пьёт пожиратель. */
+  tap(e: Enemy, out: THREE.Vector3) {
+    return this.where(e, out) >= 0;
+  }
+  /** Ближайшее к врагу место ломаной, в отрезках; −1 — луча нет. */
+  private where(e: Enemy, out: THREE.Vector3) {
+    const r = e.beam === null ? undefined : this.rays[e.beam];
+    let best = -1,
+      low = 1e9;
+    if (r)
+      for (let i = 0; i < r.n - 1; i++) {
+        const a = r.pos[i],
+          b = r.pos[i + 1],
+          dx = b.x - a.x,
+          dz = b.z - a.z,
+          t = clamp(((e.x - a.x) * dx + (e.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1),
+          d = Math.hypot(a.x + dx * t - e.x, a.z + dz * t - e.z);
+        if (d >= low) continue;
+        low = d;
+        best = i + t;
+        out.lerpVectors(a, b, t);
+      }
+    return best;
+  }
+  private bites(s: State) {
+    this.bite.fill(99);
+    this.sip.fill(0);
+    const full = this.ctx.sim.beam * (s.tide > 0 ? TIDE.k : 1);
+    for (const e of s.enemies) {
+      if (e.prey !== 'beam' || e.beam === null || e.beam >= MAX_CRYSTALS) continue;
+      const at = this.where(e, this.tip);
+      if (at < 0) continue;
+      this.bite[e.beam] = Math.min(this.bite[e.beam], at);
+      this.sip[e.beam] = Math.min(1, this.sip[e.beam] + LEECH.drink / full);
+    }
   }
   /** Доля маны после hops призм. */
   private keep(hops: number) {
@@ -194,6 +238,8 @@ export class Beams {
   }
   /** Светящаяся ломаная от h0 до h1 в отрезках. После каждой призмы луч тоньше и тусклее на потерянное. */
   private draw(r: Ray, h0: number, h1: number, c: Crystal, s: State, boost: number) {
+    const bite = this.bite[c.id],
+      rest = 1 - this.sip[c.id];
     let w = 99,
       at = 0;
     for (let i = 0; i < r.n - 1; i++) {
@@ -205,7 +251,15 @@ export class Beams {
         const a = h0 > i ? this.tail.lerpVectors(r.pos[i], r.pos[i + 1], h0 - i) : r.pos[i],
           b = h1 < i + 1 ? this.tip.lerpVectors(r.pos[i], r.pos[i + 1], h1 - i) : r.pos[i + 1];
         this.lane(c, i, s);
-        this.wire.beam(a, b, MANA, w, f, r.phase - at, boost, this.k, this.of);
+        // за пожирателем луч худой и тусклый: видно, где и сколько выпили
+        const thin = Math.max(1, Math.min(w - 2, thick(f * rest)));
+        if (bite >= i + 1) this.wire.beam(a, b, MANA, w, f, r.phase - at, boost, this.k, this.of);
+        else if (bite <= i) this.wire.beam(a, b, MANA, thin, -f * rest - 0.01, r.phase - at, 0, this.k, this.of);
+        else {
+          this.bit.lerpVectors(r.pos[i], r.pos[i + 1], bite - i);
+          this.wire.beam(a, this.bit, MANA, w, f, r.phase - at, boost, this.k, this.of);
+          this.wire.beam(this.bit, b, MANA, thin, -f * rest - 0.01, r.phase - at - len * (bite - i), 0, this.k, this.of);
+        }
       }
       at += len;
     }

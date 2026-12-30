@@ -1,11 +1,12 @@
 // Призрак луча: ломаная до постройки или пока луч в руке. Закрытый путь — красный и кончается у скалы.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import { CRAG } from '../sim/schema';
-import { BACK, at } from '../core/layout';
+import { CRAG, type Cell } from '../sim/schema';
+import { BACK, RELAY_TOP, at, groundY } from '../core/layout';
 import { BAD, BAD_HOT, MANA_HOT } from './colors';
 import { DASH } from './ribbons';
 import { CROSS, HALO, PRISM, SPARKLE, type Sprites } from './sprites';
+import { skyfall } from './prisms';
 import type { Wire } from './wire';
 const MAX = 8,
   /** Ближе к зрителю на столько: знак «закрыто» не прячется за самой скалой, на экране место то же. */
@@ -27,6 +28,19 @@ export class Ghost {
     this.ok = ok;
     for (let i = 0; i < this.n; i++) this.pts[i].copy(path![i === this.n - 1 ? path!.length - 1 : i]);
     if (this.n && !ok) this.block(this.pts[this.n - 2], this.pts[this.n - 1]);
+  }
+  private perch: Cell | null = null;
+  private stand = new THREE.Vector3();
+  private fed: number[] = [];
+  /** Призма в руке над теменем: мана неба и пунктир к тем, кому достанется. */
+  crest(cell: Cell | null) {
+    if (cell && this.perch && cell.x === this.perch.x && cell.z === this.perch.z) return;
+    this.perch = cell && { x: cell.x, z: cell.z };
+    if (!cell) return;
+    const x = cell.x + 0.5,
+      z = cell.z + 0.5;
+    this.fed = this.ctx.sim.relayAt(cell).feeds;
+    this.stand.set(x, groundY(this.ctx.sim.level, x, z) + RELAY_TOP, z);
   }
   /** Где луч упирается в утёс: первая клетка высоты CRAG на нарисованной прямой. */
   private block(a: THREE.Vector3, b: THREE.Vector3) {
@@ -53,6 +67,15 @@ export class Ghost {
     this.stop.copy(b);
   }
   update(dt: number, time: number) {
+    if (this.perch) {
+      skyfall(this.wire, this.sp, this.stand, 0.25, time);
+      this.sp.brush(PRISM, MANA_HOT, 1, 25, 0, 0, 0, true);
+      this.sp.hold(this.stand.x, this.stand.y, this.stand.z, 1);
+      for (const id of this.fed) {
+        const p = this.ctx.entities.muzzle(id);
+        if (p) this.wire.line(this.stand, p, MANA_HOT, 2, DASH, 0, time * 26);
+      }
+    }
     if (!this.n) return;
     const { pts, sp } = this,
       last = this.n - 1,

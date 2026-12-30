@@ -1,9 +1,10 @@
-// Три атаки и горящая земля. Всё по игровому времени: на паузе замирает.
+// Искра, Пламя, Стужа и горящая земля; остальные башни — attacks-new.ts. Всё по игровому времени: на паузе замирает.
 import type { Ctx } from '../core/types';
 import type { SimEvent, State } from '../sim/schema';
 import { at, groundY } from '../core/layout';
 import { clamp } from '../core/anim';
 import { EMBER, FROST, FROST_HOT, HOT, SMOKE, SPARK, SPARK_HOT, STEAM, LIGHT_OF, type RGB } from './colors';
+import { NewAttacks } from './attacks-new';
 import { ICE, type Decals } from './decals';
 import type { Clocks, Later } from './pool';
 import type { Ribbons } from './ribbons';
@@ -28,7 +29,10 @@ export class Attacks {
     private rnd: () => number,
     /** Густота частиц по качеству, 0..1. */
     private rich: number,
-  ) {}
+  ) {
+    this.more = new NewAttacks(ctx, sp, lines, spots, later, clock, rnd, rich);
+  }
+  private more: NewAttacks;
   /** Гроза: огонь шипит под дождём. */
   private storm = false;
   reset() {
@@ -49,11 +53,15 @@ export class Attacks {
       y = groundY(this.ctx.sim.level, e.at.x, e.at.z);
     if (!m) return;
     if (!this.ctx.stage.sees(e.at.x, e.at.z, 3) && !this.ctx.stage.sees(m.x, m.z, 3)) return;
+    if (e.kind === 'ray') return this.more.ray(e);
+    this.sp.floor = -9;
     this.sp.brush(STAR, HOT[e.kind], 0.1, 13, 7);
     this.sp.put(m.x, m.y, m.z, 0, 0, 0);
     const power = Math.min(1.5, 0.85 + 0.1 * e.level + 0.35 * e.boost);
     if (e.kind === 'spark') this.spark(e, m, power);
     else if (e.kind === 'flame') this.flame(e, m, y, power);
+    else if (e.kind === 'gale') this.more.gale(e, m, y, power);
+    else if (e.kind === 'depth') this.more.depth(e, y, power);
     else this.frost(e, m, y, power);
   }
   /** Искра: ломаная от башни по цепи целей, каждое звено чуть позже прежнего. */
@@ -158,6 +166,7 @@ export class Attacks {
   }
   /** Горящая земля и горящие враги. */
   update(game: number, s: State) {
+    this.more.update(game, s);
     const { sp, rnd } = this,
       { level } = this.ctx.sim,
       now = this.clock.game,

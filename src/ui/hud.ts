@@ -185,6 +185,11 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   }
   /** Отряды по входам: где передние и сколько всего. */
   let fronts: { gate: number; n: number }[] = [];
+  /** Откуда идут: одна-две стороны словами, больше — «отовсюду». */
+  const ways = () => {
+    const from = [...new Set(fronts.map(f => FROM[ctx.sim.level.gates[f.gate].side]))];
+    return from.length > 2 ? 'отовсюду' : from.join(' и ');
+  };
   function squads() {
     const s = play.s,
       { gates, castle: m } = ctx.sim.level,
@@ -293,7 +298,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       a = tip?.goal ?? 'Всё готово к волне';
       b = tip?.hint ?? '';
     } else if (s.phase === 'wave') {
-      a = tip?.goal ?? (fronts.length ? `Враги идут ${fronts.map(f => FROM[ctx.sim.level.gates[f.gate].side]).join(' и ')}` : '');
+      a = tip?.goal ?? (fronts.length ? `Враги идут ${ways()}` : '');
       b = tip?.hint ?? '';
     }
     if (ctx.run.paused && s.phase === 'wave' && !ui.open) {

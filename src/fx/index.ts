@@ -5,7 +5,7 @@ import { Attacks, FIRES } from './attacks';
 import { Beams } from './beams';
 import { FoeFx } from './foes';
 import { Ghost } from './ghost';
-import { Magic } from './magic';
+import { FAST_HALOS, FAST_LINES, Magic } from './magic';
 import { NODES, Prisms } from './prisms';
 import { DROPS, RIPPLES, Rain } from './rain';
 import { Wire } from './wire';
@@ -16,9 +16,9 @@ import { Ribbons } from './ribbons';
 import { Scenes } from './scenes';
 import { Sprites } from './sprites';
 /** Мест на кадр: венцы двух лучей, узлы призм, призрак. */
-const HALOS = 12 + NODES + 8,
+const HALOS = 12 + NODES + 8 + FAST_HALOS,
   // 8 кристаллов: ломаная и пунктир будущей дороги; по три раздачи на призму; призрак, столб
-  LINES = 8 * 6 + NODES * 3 + 8;
+  LINES = 8 * 6 + NODES * 3 + 8 + FAST_LINES;
 export function createFx(ctx: Ctx): Fx {
   const { scene } = ctx.stage,
     q = ctx.quality,
@@ -37,7 +37,7 @@ export function createFx(ctx: Ctx): Fx {
     attacks = new Attacks(ctx, sp, lines, spots, later, clock, rnd, rich),
     scenes = new Scenes(ctx, sp, lines, spots, beams, clock, rnd, rich),
     magic = new Magic(ctx, sp, lines, spots, later, clock, rnd, rich),
-    foeFx = new FoeFx(ctx, sp, lines, spots, later, clock, rnd, rich),
+    foeFx = new FoeFx(ctx, sp, lines, spots, later, clock, rnd, rich, beams),
     pools = [sp.pool, lines.pool, spots.pool];
   return {
     level(l) {
@@ -47,6 +47,7 @@ export function createFx(ctx: Ctx): Fx {
       spots.level(l);
       rain.level(l);
       ghost.show(null);
+      ghost.crest(null);
       beams.reset();
       prisms.reset();
       attacks.reset();
@@ -55,6 +56,7 @@ export function createFx(ctx: Ctx): Fx {
       foeFx.reset();
     },
     ghostBeam: (path, ok) => ghost.show(path, ok),
+    ghostCrest: cell => ghost.crest(cell),
     on(events) {
       for (const e of events) {
         if (e.e === 'aimed' || e.e === 'built' || e.e === 'gone') prisms.replan();

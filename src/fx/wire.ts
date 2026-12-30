@@ -17,6 +17,8 @@ export const thick = (flow: number) => Math.floor(clamp(lerp(THIN, THICK, flow),
 const A = new THREE.Vector3(),
   B = new THREE.Vector3();
 export class Wire {
+  /** Прилив 0..1: по лучам бегут вздутия. */
+  swell = 0;
   constructor(private lines: Ribbons) {}
   /** Длина отрезка на экране, игровые пиксели. */
   px(a: THREE.Vector3, b: THREE.Vector3) {
@@ -41,7 +43,7 @@ export class Wire {
     this.lines.hold(A, B, c, w, kind, p0, p1, p2);
   }
   beam(a: THREE.Vector3, b: THREE.Vector3, c: RGB, w: number, flow: number, phase: number, boost: number, lane: number, of: number) {
-    this.line(a, b, c, w, BEAM, Math.min(1, flow), phase, boost, lane, of);
+    this.line(a, b, c, w, BEAM, Math.min(1, flow), phase, Math.min(0.99, boost) + Math.round(this.swell * 8), lane, of);
   }
   /** Порванный отрезок догорает сам; at — конец, у которого порвалось: 0 начало, 1 конец. */
   tear(a: THREE.Vector3, b: THREE.Vector3, c: RGB, w: number, at: number, seed: number) {
