@@ -182,7 +182,8 @@ export function createSim(level: Level, saved?: State): Sim {
         if (s.phase !== 'wave') return no('Заклинания берегут для боя');
         if (s.cool[k.spell] > 0) return no(`Ещё не готово: ${Math.ceil(s.cool[k.spell])} с`);
         if (s.store.mana < c.cost) return no(`Мало маны в хранилище: нужно ${c.cost}, есть ${Math.floor(s.store.mana)}`);
-        if (k.spell !== 'tide' && (!k.at || k.at.x < 0 || k.at.z < 0 || k.at.x >= level.size || k.at.z >= level.size)) return no('Выберите место в долине');
+        if (k.spell !== 'tide' && (!k.at || k.at.x < 0 || k.at.z < 0 || k.at.x >= level.size || k.at.z >= level.size))
+          return no('Выберите место в долине');
         return YES;
       }
     }
@@ -216,9 +217,9 @@ export function createSim(level: Level, saved?: State): Sim {
       case 'build': {
         const id = s.nextId++,
           max = N.maxMana(k.kind, 1),
-          hp = N.maxHp(1),
           cell = { x: k.cell.x, z: k.cell.z },
-          hill = level.layers.build[cell.z * level.size + cell.x] === 2;
+          hill = level.layers.build[cell.z * level.size + cell.x] === 2,
+          hp = N.maxHp(1, hill);
         s.points -= cost;
         s.towers.push({
           id,
@@ -254,8 +255,8 @@ export function createSim(level: Level, saved?: State): Sim {
           cell,
           hill: b.sight.crest(cell) || level.layers.build[cell.z * level.size + cell.x] === 2,
           crest: b.sight.crest(cell),
-          hp: N.RELAY.hp,
-          maxHp: N.RELAY.hp,
+          hp: b.sight.crest(cell) ? N.CREST.hp : N.RELAY.hp,
+          maxHp: b.sight.crest(cell) ? N.CREST.hp : N.RELAY.hp,
           spent: cost,
           feeds: [],
         });
@@ -270,7 +271,7 @@ export function createSim(level: Level, saved?: State): Sim {
         s.points += cost;
         s.towers = s.towers.filter(q => q !== t);
         s.relays = s.relays.filter(q => q !== t);
-        pend.push({ e: 'gone', tower: t.id, cell: t.cell, kind: 'kind' in t ? t.kind : 'relay', why: 'sold' });
+        pend.push({ e: 'gone', tower: t.id, cell: t.cell, kind: 'kind' in t ? t.kind : 'relay', why: 'sold', points: cost });
         b.rebuild();
         release(pend);
         return YES;
@@ -281,7 +282,7 @@ export function createSim(level: Level, saved?: State): Sim {
         s.points -= cost;
         t.spent += cost;
         t.level++;
-        t.maxHp = N.maxHp(t.level);
+        t.maxHp = N.maxHp(t.level, t.hill);
         t.hp = share * t.maxHp;
         const max = N.maxMana(t.kind, t.level);
         t.mana += max - t.maxMana;

@@ -1,23 +1,23 @@
 // Слова о карте: имя долины, строки карточки, условия. Имя и строки выводятся из самой карты, хранить их не нужно.
 import { rng } from '../core/anim';
 import { traits, type Face } from '../sim/face';
-import { shade, worthy } from '../sim/masts';
 import { Sight } from '../sim/sight';
-import type { Level, ModifierId, State, TowerKind } from '../sim/schema';
+import { SINCE } from '../sim/numbers';
+import type { EnemyKind, Level, ModifierId, State, TowerKind } from '../sim/schema';
 
 /** Условие карты: about — одной строкой, bad и good — чем грозит и чем помогает. */
 export const MODIFIERS: Record<ModifierId, { name: string; about: string; bad: string; good: string }> = {
   drought: {
     name: 'Засуха',
-    about: 'Источник слабее, зато очков на старте больше',
+    about: 'Источник слабее, зато очков больше, а сухая трава горит дольше',
     bad: 'Источник даёт на пятую часть меньше маны',
-    good: 'На старте на 120 очков больше',
+    good: 'На старте на 120 очков больше, земля под Пламенем горит дольше',
   },
   storm: {
     name: 'Гроза',
     about: 'Искра бьёт сильнее, пожары гаснут быстрее',
     bad: 'Земля под Пламенем горит недолго',
-    good: 'Искра бьёт в полтора раза сильнее',
+    good: 'Искра бьёт на две трети сильнее',
   },
   fog: {
     name: 'Туман',
@@ -130,7 +130,7 @@ export function mapName(l: Level): string {
 }
 
 export interface MapNote {
-  icon: 'crag' | 'water' | 'swamp' | 'gates' | ModifierId;
+  icon: 'crag' | 'water' | 'swamp' | 'gates' | ModifierId | EnemyKind;
   text: string;
 }
 /** Что эта карта просит: число башен по местам и видам, призмы, тень. Для строк итога. */
@@ -144,8 +144,8 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
     // башня у брода: до него не дальше пяти клеток
     fords = [...layers.ground.keys()].filter(i => layers.ground[i] === 4),
     guards = s.towers.filter(q => fords.some(i => Math.hypot((i % S) - q.cell.x, ((i / S) | 0) - q.cell.z) <= 5)).length,
-    // площадки в тени, с которых видно дорогу: только их и стоило освещать
-    dark = worthy(l) ? shade(l).sees.filter(Boolean).length : 0;
+    // плиты на утёсах, где призма светила бы сама
+    peaks = l.hills.filter(h => h.crest).length;
   sight.build(s.relays);
   const blind = s.towers.filter(q => !sight.route(q.cell)).length,
     line = s.stats.relays
@@ -154,14 +154,14 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
         ? guards
           ? `У брода стояло башен: ${guards}`
           : 'Брод остался без башен'
-        : dark && s.wave > 3
-          ? 'Холм у дороги за утёсом пустовал: призму так и не поставили'
+        : peaks && s.wave > 3
+          ? 'Плита на утёсе пустовала: призму туда так и не поставили'
           : '',
     advice =
-      dark > 1 && !s.stats.relays
-        ? 'За утёсом остался холм у самой дороги. Поставьте призму, и башня там заработает.'
+      peaks && !s.stats.relays && s.wave > 3
+        ? 'На утёсе осталась пустая плита. Призма там светит сама и кормит до четырёх башен.'
         : m.includes('storm') && part('spark') < 0.4
-          ? 'В грозу Искра бьёт в полтора раза сильнее, а огонь гаснет. Здесь ей и место.'
+          ? 'В грозу Искра бьёт на две трети сильнее, а огонь гаснет вдвое быстрее. Здесь ей и место.'
           : m.includes('fog') && s.towers.filter(q => !q.hill).length < n / 3
             ? 'В тумане холм не прибавляет дальности, а башен в поле враги не замечают. Ставьте их у дорог.'
             : m.includes('swarm') && part('spark') < 0.35
@@ -171,16 +171,30 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
                 : '';
   return { line, advice, blind };
 }
+/** Кто из новых врагов ходит сюда чаще других: по весам самой карты, на прежних картах строки нет. */
+const GUESTS: Partial<Record<EnemyKind, string>> = {
+  flyer: 'зачастят летуны: понадобится Вихрь',
+  digger: 'зачастят землекопы: понадобится Глубина',
+  leech: 'зачастят пожиратели: уводите от них луч',
+};
+function guests(l: Level): MapNote | null {
+  const often = (Object.keys(GUESTS) as EnemyKind[]).find(k => l.mission.enemyWeights[k] >= 2);
+  return often ? { icon: often, text: `С ${SINCE[often]}-й волны ${GUESTS[often]}` } : null;
+}
 /** До четырёх строк карточки: что в карте особенного и что с этим делать. Сначала то, что сильнее меняет игру. */
 export function mapNotes(l: Level): MapNote[] {
   const t = traits(l),
     out: MapNote[] = l.mission.modifiers.map(m => ({ icon: m, text: `${MODIFIERS[m].name}. ${MODIFIERS[m].about}` }));
   if (l.mission.lesson) return [{ icon: 'gates', text: 'Ровная земля, четыре входа. Игра подскажет каждый шаг' }];
+  const often = guests(l);
+  if (often) out.push(often);
   const crag: MapNote | null = t.crags
       ? {
           icon: 'crag',
           text:
-            t.crags > 2 ? 'Утёсы кругом: луч не проходит сквозь них. Обведёт призма' : 'Утёс закрывает лучи. Место за ним осветит призма',
+            t.crags > 2
+              ? 'Утёсы закрывают лучи, но призмы на их вершинах светят сами'
+              : 'Утёс закрывает лучи, но призма на его вершине светит сама',
         }
       : null,
     water: MapNote | null = t.water

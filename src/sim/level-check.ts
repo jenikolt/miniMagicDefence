@@ -3,11 +3,13 @@ import { Field } from './field';
 import { wade } from './roads';
 import { traits, type Face } from './face';
 import { hides } from './level-carve';
-import { FOE, RANGE_STEP, RELAY } from './numbers';
+import { FOE, RELAY } from './numbers';
 import { Sight } from './sight';
 import { CRAG, type Level } from './schema';
 /** Ближний холм: место башни не дальше стольких клеток от замка. */
 export const NEAR = 11;
+/** Прибавка обзора за ступень холма. Своё число, а не из правил: правка баланса не должна менять карты прежних зёрен. */
+const LIFT = 0.7;
 /** Дальность, с которой проверяем, видны ли дороги с холмов. */
 const SIGHT = 4.2;
 /** Сколько секунд пехота идёт от входа до замка. */
@@ -105,7 +107,7 @@ export function faults(l: Level, want?: Face): string[] {
     // дорогу, которую не видно ни с одного холма, новичку не удержать; в скалах часть дозора — в тени, за призмой
     const watch = (from: typeof slots) => {
       const seen = from
-        .map(a => road.filter(i => Math.hypot((i % S) - a.x, ((i / S) | 0) - a.z) <= SIGHT + h(a.x, a.z) * RANGE_STEP).length)
+        .map(a => road.filter(i => Math.hypot((i % S) - a.x, ((i / S) | 0) - a.z) <= SIGHT + h(a.x, a.z) * LIFT).length)
         .sort((a, b) => b - a);
       return (seen[0] ?? 0) + (seen[1] ?? 0);
     };

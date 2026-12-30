@@ -1,18 +1,26 @@
 // Волны: бюджет, направления, порядок подхода.
-import { FOE, SINCE, roll } from './numbers';
+import { DIGGER, FOE, SINCE, roll } from './numbers';
 import { roads } from './roads';
-import type { EnemyKind, Level, State, WavePlan } from './schema';
-/** Сначала волны растут быстро (игрок застраивается), потом ровно на 15 %. */
-export const GROWTH = 1.15;
-const RUSH = 0.285;
+import { CASTLE, type EnemyKind, type Level, type State, type WavePlan } from './schema';
+/** Сначала волны растут быстро (игрок застраивается), к одиннадцатой — ещё раз (приходят новые враги, а улучшения уже по карману), потом ровно.
+ * hump — прибавка к росту вокруг волны at, шириной wide; swell — какой частью прибавки растёт число, остальное — сила каждого. */
+export const WAVE = { start: 8, growth: 1.185, rush: 0.33, calm: 0.8, hump: 0.72, at: 6, wide: 1.9, swell: 0.42 };
 export function budget(n: number) {
-  let b = 6.8;
-  for (let i = 1; i < n; i++) b *= GROWTH + RUSH * Math.pow(0.87, i - 1);
+  let b = WAVE.start;
+  for (let i = 1; i < n; i++)
+    b *= WAVE.growth + WAVE.rush * Math.pow(WAVE.calm, i - 1) + WAVE.hump * Math.exp(-(((i - WAVE.at) / WAVE.wide) ** 2));
   return b;
 }
 /** Больше стольких в отряде — дальше растёт в основном сила, а не число. */
-const CROWD = 12;
+const CROWD: Record<EnemyKind, number> = { infantry: 12, pack: 18, armor: 6, flyer: 11, digger: 8, siege: 4, leech: 7, shaman: 4 };
 
+/** Отряд одного вида на столько бюджета. */
+export function squad(kind: EnemyKind, budget: number, gate: number): WavePlan['groups'][number] {
+  const raw = budget / FOE[kind].cost,
+    crowd = CROWD[kind],
+    count = Math.max(1, Math.round(raw <= crowd ? raw : crowd * Math.pow(raw / crowd, WAVE.swell)));
+  return { kind, count, gate, power: Math.max(1, +(raw / count).toFixed(2)) };
+}
 /** Следующая волна. Отряды перечислены в том порядке, в каком они подойдут к замку. */
 export function planWave(s: State, level: Level): WavePlan {
   const n = s.wave + 1,
@@ -33,15 +41,13 @@ export function planWave(s: State, level: Level): WavePlan {
         all = w.reduce((a, b) => a + b, 0);
       let r = roll(s) * all;
       for (let i = 0; i < gates; i++) if ((r -= w[i]) < 0) return i;
-      return w.findIndex(v => v > 0);
+      return Math.max(
+        0,
+        w.findIndex(v => v > 0),
+      );
     },
     groups: WavePlan['groups'] = [],
-    add = (kind: EnemyKind, share: number, gate: number) => {
-      const raw = (share * B) / FOE[kind].cost,
-        crowd = kind === 'armor' ? CROWD / 2 : kind === 'pack' ? CROWD * 1.5 : CROWD,
-        count = Math.max(1, Math.round(raw <= crowd ? raw : crowd * Math.pow(raw / crowd, 0.6)));
-      groups.push({ kind, count, gate, power: Math.max(1, +(raw / count).toFixed(2)) });
-    },
+    add = (kind: EnemyKind, share: number, gate: number) => groups.push(squad(kind, share * B, gate)),
     main = pick(last.length ? [last[0].gate] : []);
   if (n === 1) add('infantry', 1, main);
   else if (n === 2) {
@@ -59,19 +65,22 @@ export function planWave(s: State, level: Level): WavePlan {
     add('infantry', 0.6, main);
     add('armor', 0.27, pick([main]));
   } else {
-    const parts = Math.min(5, 2 + (n > 5 ? 1 : 0) + (n > 11 ? 1 : 0) + (n > 17 ? 1 : 0) - (roll(s) < 0.25 ? 1 : 0)),
+    const parts = Math.min(5, 2 + (n > 5 ? 1 : 0) + (n > 11 ? 1 : 0) + (n > 17 ? 1 : 0)),
       // у волны есть лицо: орда, свора или железо
       face = roll(s),
       kinds: [EnemyKind, number][] = [
         ['infantry', lean('infantry') * (face < 0.4 ? 0.6 : 0.3)],
         ['pack', lean('pack') * (face >= 0.4 && face < 0.7 ? 0.6 : 0.28)],
         ['armor', n < iron ? 0 : lean('armor') * (face >= 0.7 ? 0.6 : 0.28)],
-        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((k): [EnemyKind, number] => [k, n < SINCE[k] ? 0 : want[k] * (k === 'shaman' ? 0.12 : 0.2)]),
+        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((k): [EnemyKind, number] => [
+          k,
+          n < SINCE[k] ? 0 : want[k] * (k === 'shaman' ? 0.12 : 0.2),
+        ]),
       ],
       // первая встреча: новый враг приходит непременно, одним отрядом
       fresh = kinds.map(k => k[0]).find(k => SINCE[k] === n && SINCE[k] > 5),
       total = kinds.reduce((a, k) => a + k[1], 0),
-      share = Array.from({ length: parts }, () => 0.7 + roll(s) * 0.6),
+      share = Array.from({ length: parts }, () => 0.85 + roll(s) * 0.3),
       all = share.reduce((a, b) => a + b, 0);
     let prev = -1,
       was: EnemyKind | null = null;
@@ -86,10 +95,16 @@ export function planWave(s: State, level: Level): WavePlan {
       // до зрелой обороны латники не идут со всех сторон разом: иначе партию решает жребий
       if (kind === 'armor' && groups.filter(g => g.kind === 'armor').length >= 1 + +(want.armor > 1.5) + (n > 12 ? 2 : 0))
         kind = 'infantry';
+      // два отряда одного вида — характер волны, три — уже жребий
+      const many = (k: EnemyKind) => groups.filter(g => g.kind === k).length > 1;
+      if (many(kind)) kind = (['infantry', 'pack', 'armor'] as const).find(k => !many(k))!;
       if (fresh && i === 1) kind = fresh;
       else if (kind === was && parts === 2) kind = kind === 'pack' ? 'infantry' : 'pack';
-      const gate = i ? pick([prev]) : main;
-      add(kind, share[i] / all, gate);
+      // волна обходит все стороны: втрое больше с одной, чем с другой, — тоже жребий
+      const full = level.gates.flatMap((_, g) => (groups.filter(q => q.gate === g).length >= Math.ceil(parts / gates) ? [g] : [])),
+        gate = i ? pick([prev, ...full]) : main;
+      // знакомство с новым врагом — не экзамен: его отряд вдвое меньше
+      add(kind, (share[i] / all) * (kind === fresh ? 0.55 : 1), gate);
       prev = gate;
       was = kind;
     }
@@ -103,12 +118,19 @@ export function schedule(s: State, plan: WavePlan, level: Level): State['queue']
   const ways = roads(level),
     out: State['queue'] = [];
   let arrive = 0,
+    pincer = false,
     first = Infinity;
   for (const [i, g] of plan.groups.entries()) {
     const f = FOE[g.kind];
-    // каждый третий раз отряды сходятся клещами, почти разом
-    if (i) arrive += plan.n > 4 && roll(s) < 0.3 ? 2 : 9 + roll(s) * 4;
-    const start = arrive - ways[g.gate].time / f.speed,
+    // иногда два отряда сходятся клещами, почти разом, но не больше раза за волну
+    const both: boolean = roll(s) < 0.3 && plan.n > 4 && !pincer;
+    if (i) arrive += both ? 2.5 : 10 + roll(s) * 3;
+    pincer ||= both && i > 0;
+    // летуны и землекопы идут напрямик, а землекоп ещё и роет вверх
+    const { cell } = level.gates[g.gate],
+      straight = Math.hypot(cell.x - level.castle.x, cell.z - level.castle.z) - CASTLE / 2,
+      way = f.layer === 'ground' ? ways[g.gate].time : straight + (f.layer === 'under' ? DIGGER.rise * f.speed : 0),
+      start = arrive - way / f.speed,
       gap = Math.min(g.kind === 'pack' ? 0.3 : g.kind === 'armor' ? 1.3 : 0.65, 9 / g.count);
     first = Math.min(first, start);
     for (let k = 0; k < g.count; k++) out.push({ at: start + k * gap, kind: g.kind, gate: g.gate, power: g.power });

@@ -161,6 +161,8 @@ export interface Enemy {
   ward: number;
   /** Секунд лежит оглушённый: летун сбит на землю, землекоп выброшен дрожью. */
   down: number;
+  /** Секунд, пока порыв Вихря его не сдвинет: после толчка враг упирается. */
+  wind: number;
   /** Только землекоп: клетка, где он выйдет, и секунд до выхода, когда уже дошёл и роет вверх (0 — ещё идёт). */
   goal: Cell | null;
   rise: number;
@@ -331,7 +333,8 @@ export type SimEvent =
   | { e: 'built'; tower: number; kind: TowerKind | 'relay' }
   | { e: 'upgraded'; tower: number }
   | { e: 'repaired'; tower: number }
-  | { e: 'gone'; tower: number; cell: Cell; kind: TowerKind | 'relay'; why: 'sold' | 'broken' }
+  /** points — сколько очков вернулось в кошелёк. */
+  | { e: 'gone'; tower: number; cell: Cell; kind: TowerKind | 'relay'; why: 'sold' | 'broken'; points: number }
   | { e: 'aimed'; crystal: number; tower: number | null; auto: boolean }
   /** Путь луча пропал (сломан ретранслятор), кристалл освободился; следом может прийти aimed с auto. */
   | { e: 'cut'; crystal: number; tower: number }

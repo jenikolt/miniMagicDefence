@@ -79,7 +79,7 @@ export class Battle {
     return this.level.layers.height[t.cell.z * this.level.size + t.cell.x];
   }
   range(t: Tower) {
-    return N.reach(t.kind, t.level, this.air.high ? this.heightAt(t) : 0);
+    return N.reach(t.kind, t.level, N.lift(this.level, this.heightAt(t)));
   }
 
   // ——— мана
@@ -93,7 +93,9 @@ export class Battle {
     // доля маны, дошедшая через ретрансляторы
     const keep = (hops: number) => Math.pow(1 - N.RELAY.loss, hops),
       // раздача ретрансляторов: сколько достанется каждой башне и сколько на это уйдёт у источника
-      extra = new Float64Array(towers.length);
+      extra = new Float64Array(towers.length),
+      // сколько маны в секунду башне обещает темя: вместе с лучом замка это уже второй луч
+      peak = new Float64Array(towers.length);
     let want = 0;
     for (const r of s.relays) {
       let power = 0,
@@ -118,7 +120,10 @@ export class Battle {
           was = r.feeds.find(f => f.tower === tower)?.flow ?? 0;
         return { tower, flow: was + ((room[j] * flow) / STEP - was) * 0.2 };
       });
-      idx.forEach((i, j) => (extra[i] += room[j] * k));
+      idx.forEach((i, j) => {
+        extra[i] += room[j] * k;
+        if (gift) peak[i] += N.CREST.gift / idx.length;
+      });
       const spent = Math.max(0, (Math.min(all, power) || 0) - gift) / eff;
       want += spent;
       for (const c of crystals) if (c.tower === r.id) c.flow += ((c.turning > 0 || !rays ? 0 : spent / rays / STEP) - c.flow) * 0.2;
@@ -157,12 +162,17 @@ export class Battle {
       left -= give / eff;
       s.stats.manaSpent += give + extra[i] * k;
       // второй луч: всё, что сверх обычного расхода, — в силу
-      const goal = beams * tide > 1 ? Math.min(1, Math.max(0, ((beams * beam * eff * k) / N.drain(t.kind, t.level) - 1) / N.BOOST.need)) : 0;
+      const goal =
+        beams * tide > 1 || (beams && peak[i])
+          ? Math.min(1, Math.max(0, ((beams * beam * eff * k + peak[i]) / N.drain(t.kind, t.level) - 1) / N.BOOST.need))
+          : 0;
       t.boost += Math.max(-1.5 * STEP, Math.min(1.5 * STEP, goal - t.boost));
       const each = beams ? give / eff / beams / STEP : 0;
       for (const c of crystals) if (c.tower === t.id) c.flow += ((c.turning > 0 ? 0 : each) - c.flow) * 0.2;
     }
     for (const c of crystals) if (c.tower === null) c.flow *= 0.8;
+    // прилив идёт только в лучи: копить его нельзя
+    if (left > 0 && tide > 1) left = Math.max(0, left - s.source.rate * STEP * (tide - 1));
     // 3. в затишье источник понемногу наполняет и башни без лучей
     if (s.phase === 'calm' && left > 0)
       for (const t of towers) {
@@ -210,7 +220,7 @@ export class Battle {
         // Вихрь ждёт летунов, Глубина — тех, кто под землёй, Луч не бросает начатого
         else if (t.kind === 'gale' && e.layer !== 'air') d += 500;
         else if (t.kind === 'depth' && e.layer !== 'under') d += 500;
-        else if (t.kind === 'ray') d = e.id === t.target ? -1 : d - e.hp * 0.2;
+        else if (t.kind === 'ray') d = e.id === t.target ? -Infinity : d - e.hp * 0.2;
         if (d < low) {
           low = d;
           best = e;
@@ -245,7 +255,7 @@ export class Battle {
     ev.push({ e: 'hurt', enemy: e.id, by, amount });
     if (e.hp > 0) return;
     const { s } = this,
-      points = t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.sqrt(e.power)) : 0, // за погибших о стену не платят
+      points = t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.pow(e.power, N.BOUNTY.grow)) : 0, // за погибших о стену не платят
       rep = s.stats.reports.at(-1);
     s.points += points;
     s.score += points;
@@ -292,7 +302,9 @@ export class Battle {
     return this.level.layers.ground[this.field.cell(x, z)] > 2;
   }
   speed(e: Enemy) {
-    return N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * (e.layer === 'ground' ? this.wade(e) : 1) * (0.94 + 0.12 * N.own(e.id * 7));
+    return (
+      N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * (e.layer === 'ground' ? this.wade(e) : 1) * (0.94 + 0.12 * N.own(e.id * 7))
+    );
   }
   spawn(kind: Enemy['kind'], gate: number, power: number, ev: SimEvent[]) {
     const { s, level } = this,
@@ -353,6 +365,7 @@ export class Battle {
       const f = N.FOE[e.kind];
       if (e.chill > 0) e.chill = Math.max(0, e.chill - STEP);
       if (e.burn > 0) e.burn = Math.max(0, e.burn - STEP);
+      if (e.wind > 0) e.wind = Math.max(0, e.wind - STEP);
       if (e.down > 0) {
         // лежит оглушённый; летун потом поднимется
         e.act = 'walk';
@@ -408,8 +421,12 @@ export class Battle {
     }
     const broke = this.broke;
     if (broke) {
-      for (const t of s.towers) if (!this.byId.has(t.id)) ev.push({ e: 'gone', tower: t.id, cell: t.cell, kind: t.kind, why: 'broken' });
-      for (const r of s.relays) if (!this.posts.has(r.id)) ev.push({ e: 'gone', tower: r.id, cell: r.cell, kind: 'relay', why: 'broken' });
+      for (const p of [...s.towers, ...s.relays]) {
+        if (this.posts.has(p.id)) continue;
+        const points = Math.round(p.spent * (p.hill ? N.WRECK.back : N.WRECK.field));
+        s.points += points;
+        ev.push({ e: 'gone', tower: p.id, cell: p.cell, kind: 'kind' in p ? p.kind : 'relay', why: 'broken', points });
+      }
       s.towers = s.towers.filter(t => this.posts.has(t.id));
       s.relays = s.relays.filter(r => this.posts.has(r.id));
       this.rebuild();
@@ -433,9 +450,10 @@ export class Battle {
     e.reload -= STEP * (e.chill > 0 ? 0.6 : 1);
     if (e.reload > 0) return;
     e.reload += f.every;
-    const amount = f.hit * Math.pow(e.power, t ? 0.9 : 0.5);
-    if (e.kind === 'siege') return lob(this, e, amount, ev);
-    if (this.land(e.id, e.kind, e.prey as number | 'castle', amount, e.x, e.z, ev)) this.broke = true;
+    const amount = f.hit * (t ? Math.pow(e.power, 0.9) : Math.sqrt(e.power) * N.WALL.k);
+    if (e.kind === 'siege') lob(this, e, amount, ev);
+    else if (this.land(e.id, e.kind, e.prey as number | 'castle', amount, e.x, e.z, ev)) this.broke = true;
+    // замок огрызается на каждого, кто бьёт стену, хоть издали: осада не бывает вечной
     if (!t && this.s.castle.hp > 0) this.hurt(e, N.WALL_BITE * f.every, undefined, 'spark', ev);
   }
   /** Удар дошёл до постройки или стены, если его не принял купол. true — постройка сломана. */

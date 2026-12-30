@@ -1,8 +1,8 @@
 // Где призма полезна: места на свету, откуда видно закрытые утёсами площадки. Считается один раз на карту, без построек.
-import { lift, reach, RELAY } from './numbers';
+import { CREST, lift, reach, RELAY } from './numbers';
 import { roads } from './roads';
 import { Sight } from './sight';
-import type { Cell, Level, Sim } from './schema';
+import type { Cell, Level, Sim, State } from './schema';
 interface Shade {
   /** Площадки, куда луч замка не доходит. */
   dark: Cell[];
@@ -37,8 +37,20 @@ export function shade(l: Level): Shade {
   known.set(l, (r = { dark, sees, masts }));
   return r;
 }
-/** Есть ли на карте закрытые площадки, ради которых стоит ставить призму. */
-export const worthy = (l: Level) => shade(l).masts.some(m => m.lights.some(i => shade(l).sees[i]));
+/** Пора ли вести игрока на темя утёса: рядом с ним уже есть кого кормить. Призму внизу предложит обычный совет. */
+export const promising = (s: State, l: Level) =>
+  l.hills.some(h => h.crest && s.towers.filter(t => far(t.cell, h.crest!) <= CREST.reach).length > 1);
+/** Лучшее свободное темя: чем больше башен оно накормит, тем лучше. */
+function bestCrest(sim: Sim, least: number) {
+  const { relays } = sim.state;
+  let best: { cell: Cell; lights: number; feeds: number } | null = null;
+  for (const { crest } of sim.level.hills) {
+    if (!crest || relays.some(r => r.cell.x === crest.x && r.cell.z === crest.z)) continue;
+    const feeds = sim.relayAt(crest).feeds.filter(id => !relays.some(r => r.crest && r.feeds.some(f => f.tower === id))).length;
+    if (feeds >= least && feeds > (best?.feeds ?? 0)) best = { cell: crest, lights: 0, feeds };
+  }
+  return best;
+}
 /** Призма стоит, а в тени ещё ни одной башни: площадка у дороги, которую она осветила. */
 export function litSlot(sim: Sim): Cell | null {
   if (!sim.state.relays.length) return null;
@@ -46,8 +58,10 @@ export function litSlot(sim: Sim): Cell | null {
     used = (q: Cell) => sim.state.towers.some(t => t.cell.x === q.x && t.cell.z === q.z);
   return dark.some(used) ? null : (dark.find((q, i) => sees[i] && sim.route(q)) ?? null);
 }
-/** Лучшее место призмы сейчас: освещает больше свободных или замолчавших площадок, ближе к замку. need — непременно эту. */
-export function bestMast(sim: Sim, need?: Cell): { cell: Cell; lights: number } | null {
+/** Лучшее место призмы сейчас: темя, если накормит хотя бы две башни, иначе — откуда видно больше закрытых площадок. need — осветить непременно эту. */
+export function bestMast(sim: Sim, need?: Cell): { cell: Cell; lights: number; feeds?: number } | null {
+  const peak = need ? null : bestCrest(sim, 2);
+  if (peak) return peak;
   const { dark, sees, masts } = shade(sim.level),
     { towers, relays } = sim.state,
     same = (a: Cell, b: Cell) => a.x === b.x && a.z === b.z,

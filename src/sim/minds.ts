@@ -56,7 +56,16 @@ function target(b: Battle, e: Enemy): Cell {
     // крюк до башни против прямой дороги к замку
     const extra = near(e, p.cell) + Math.hypot(p.cell.x - c.x, p.cell.z - c.z) - straight - (p.hill ? 3 : 0) + N.own(e.id * 11) * 4;
     if (extra >= low) continue;
-    for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+    for (const [dx, dz] of [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+      [1, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+    ]) {
       const q = { x: p.cell.x + dx, z: p.cell.z + dz };
       if (!burrow.leads(q, e.x, e.z) || level.layers.ground[q.z * level.size + q.x] === 2) continue;
       low = extra;
@@ -116,7 +125,10 @@ export function aimSiege(b: Battle, e: Enemy) {
   const c = b.level.castle,
     r = N.SIEGE.range;
   if (typeof e.prey === 'number' && (!b.posts.has(e.prey) || near(e, b.posts.get(e.prey)!.cell) > r + 1)) e.prey = null;
-  if (e.prey === null) e.prey = (closest(b, e, r, p => p.hill) ?? closest(b, e, r))?.id ?? null;
+  // затянувшаяся осада кончается: через две с половиной минуты боя башни его больше не держат
+  const late = (b.s.stats.reports.at(-1)?.seconds ?? 0) > N.SIEGE.patience;
+  if (late && e.prey !== 'castle') e.prey = null;
+  if (e.prey === null && !late) e.prey = (closest(b, e, r, p => p.hill) ?? closest(b, e, r))?.id ?? null;
   if (e.prey === null && Math.hypot(c.x + 0.5 - e.x, c.z + 0.5 - e.z) < r - 1) e.prey = 'castle';
 }
 export function lob(b: Battle, e: Enemy, amount: number, ev: SimEvent[]) {
@@ -125,8 +137,16 @@ export function lob(b: Battle, e: Enemy, amount: number, ev: SimEvent[]) {
     c = p ? p.cell : level.castle,
     id = s.nextId++;
   s.lobs.push({
-    id, x0: e.x, z0: e.z, x: c.x + 0.5 + (p ? 0 : (e.x - c.x) * 0.25), z: c.z + 0.5 + (p ? 0 : (e.z - c.z) * 0.25),
-    time: N.SIEGE.fly, left: N.SIEGE.fly, prey: e.prey as number | 'castle', amount, enemy: e.id,
+    id,
+    x0: e.x,
+    z0: e.z,
+    x: c.x + 0.5 + (p ? 0 : (e.x - c.x) * 0.25),
+    z: c.z + 0.5 + (p ? 0 : (e.z - c.z) * 0.25),
+    time: N.SIEGE.fly,
+    left: N.SIEGE.fly,
+    prey: e.prey as number | 'castle',
+    amount,
+    enemy: e.id,
   });
   ev.push({ e: 'lob', enemy: e.id, lob: id });
 }
@@ -136,7 +156,8 @@ function beamNear(b: Battle, e: Enemy, r: number) {
   const m = b.level.castle;
   let best: { crystal: number; x: number; z: number; d: number } | null = null;
   for (const k of b.s.crystals) {
-    if (k.tower === null || k.turning > 0 || k.flow < 0.3) continue;
+    // присосавшийся держится своего луча, даже если выпил его почти досуха
+    if (k.tower === null || k.turning > 0 || (k.flow < 0.3 && !(e.prey === 'beam' && e.beam === k.id))) continue;
     let a: Cell = m;
     for (const id of [...k.via, k.tower]) {
       const p = b.posts.get(id);

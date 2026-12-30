@@ -26,18 +26,18 @@ export function cast(b: Battle, kind: SpellKind, to: { x: number; z: number } | 
   s.cool[kind] = cool;
   s.stats.casts[kind]++;
   ev.push({ e: 'cast', spell: kind, at, r });
-  if (kind === 'meteor')
-    s.meteors.push({ id: s.nextId++, ...at, r, left: N.METEOR.fly, damage: N.meteorDamage(s.source.level) });
+  if (kind === 'meteor') s.meteors.push({ id: s.nextId++, ...at, r, left: N.METEOR.fly, damage: N.meteorDamage(s.source.level) });
   else if (kind === 'dome') s.domes.push({ id: s.nextId++, ...at, r, left: N.DOME.left });
   else if (kind === 'tide') s.tide = N.TIDE.left;
   else
     for (const e of s.enemies) {
       if (e.hp <= 0 || e.layer === 'air' || Math.hypot(e.x - at.x, e.z - at.z) > r) continue;
-      if (e.layer === 'under') {
+      const under = e.layer === 'under';
+      if (under) {
         surface(b, e, true, ev);
         e.down = N.QUAKE.down;
       } else e.down = Math.max(e.down, N.QUAKE.stun);
-      b.hurt(e, N.QUAKE.damage, undefined, 'quake', ev);
+      b.hurt(e, N.quakeDamage(s.source.level, under), undefined, 'quake', ev);
     }
 }
 /** Ход всего, что летит и стоит. true — что-то сломано осадным снарядом. */

@@ -28,8 +28,8 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
         hits.push(cur.id);
         const f = N.FOE[cur.kind].spark,
           wet = cur.layer === 'ground' && b.wet(cur.x, cur.z) ? N.WET.spark : 1;
-        b.hurt(cur, base * k * b.air.spark * wet * (f + (1 - f) * 0.6 * t.boost), t, 'spark', ev);
-        k *= N.CHAIN_FADE;
+        b.hurt(cur, base * k * b.air.spark * wet * (f + (1 - f) * N.BOOST.pierce * t.boost), t, 'spark', ev);
+        k *= N.CHAIN.fade;
         let best: Enemy | null = null,
           low = N.CHAIN_JUMP * N.CHAIN_JUMP;
         for (const e of s.enemies) {
@@ -56,7 +56,15 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
         }
       }
       shot.r = N.FIRE.r + N.FIRE.rStep * lv;
-      s.fires.push({ id: s.nextId++, x: at.x, z: at.z, r: shot.r, left: N.FIRE.left * b.air.fire * (b.wet(at.x, at.z) ? N.WET.fire : 1), dps: base, tower: t.id });
+      s.fires.push({
+        id: s.nextId++,
+        x: at.x,
+        z: at.z,
+        r: shot.r,
+        left: N.FIRE.left * b.air.fire * (b.wet(at.x, at.z) ? N.WET.fire : 1),
+        dps: base,
+        tower: t.id,
+      });
       around(shot.r, () => {});
       return;
     }
@@ -74,17 +82,22 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
       const x = t.cell.x + 0.5,
         z = t.cell.z + 0.5;
       around(shot.r, e => {
-        const airborne = e.layer === 'air',
-          dx = e.x - x,
-          dz = e.z - z,
-          l = Math.hypot(dx, dz) || 1,
-          push = N.GALE.push * (1 + 0.25 * lv + 0.4 * t.boost) * (1 - N.FOE[e.kind].weight);
-        b.shove(e, (dx / l) * push, (dz / l) * push);
-        if (airborne) {
-          e.layer = 'ground';
-          e.prey = null;
-          e.down = N.GALE.down + N.GALE.downStep * lv;
-          ev.push({ e: 'down', enemy: e.id });
+        const airborne = e.layer === 'air';
+        // кого порыв только что сдвинул, тот какое-то время упирается: ветром толпу не удержать
+        if (e.wind <= 0) {
+          const dx = e.x - x,
+            dz = e.z - z,
+            l = Math.hypot(dx, dz) || 1,
+            push = N.GALE.push * (1 + 0.25 * lv + 0.4 * t.boost) * (1 - N.FOE[e.kind].weight);
+          e.wind = N.GALE.brace;
+          b.shove(e, (dx / l) * push, (dz / l) * push);
+          if (airborne) {
+            e.layer = 'ground';
+            e.prey = null;
+            e.down = N.GALE.down + N.GALE.downStep * lv;
+            e.wind += e.down;
+            ev.push({ e: 'down', enemy: e.id });
+          }
         }
         b.hurt(e, base * (airborne ? N.GALE.air : 1), t, 'gale', ev);
       });

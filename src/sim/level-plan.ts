@@ -43,6 +43,14 @@ export function faceOfSeed(R: () => number): Face {
   for (const [f, w] of FACES) if ((r -= w) < 0) return f;
   return 'open';
 }
+/** Какая земля — такие и гости: кто из новых врагов на ней дома, а кому там неудобно. */
+export const NATIVE: Record<Face, Partial<Mission['enemyWeights']>> = {
+  river: { digger: 2.5, flyer: 0.4 },
+  lakes: { flyer: 4, digger: 0.3 },
+  swamp: { leech: 2.5, siege: 0.3, digger: 0.3 },
+  crags: { flyer: 3, digger: 0.3 },
+  open: { digger: 4, flyer: 0.4 },
+};
 export function missionOf(R: () => number, face: Face, lesson: boolean): Mission {
   const m: Mission = {
       lesson,
@@ -50,8 +58,8 @@ export function missionOf(R: () => number, face: Face, lesson: boolean): Mission
       startCrystals: START.crystals,
       source: 1,
       // поправка по замерам ботов: болото задерживает врагов, в открытой долине спрятаться не за что
-      waves: lesson ? 1 : face === 'swamp' ? 1.12 : face === 'open' ? 0.95 : 1,
-      enemyWeights: evenly(),
+      waves: lesson ? 1 : face === 'swamp' ? 1.12 : face === 'open' ? 0.95 : face === 'crags' ? 1.1 : 1,
+      enemyWeights: lesson ? evenly() : { ...evenly(), ...NATIVE[face] },
       modifiers: [],
     },
     [a, b, pickA, pickB] = [R(), R(), R(), R()];
@@ -63,9 +71,9 @@ export function missionOf(R: () => number, face: Face, lesson: boolean): Mission
     if (id === 'drought') {
       m.source = DROUGHT.source;
       m.startPoints += DROUGHT.points;
-    } else if (id === 'swarm') m.enemyWeights = { ...evenly(), infantry: 0.5, pack: 4, armor: 0.5 };
-    else if (id === 'iron') m.enemyWeights = { ...evenly(), infantry: 0.5, pack: 0.4, armor: 4 };
-    m.waves *= { drought: 0.95, storm: 0.95, fog: 0.9, swarm: 1, iron: 0.92 }[id];
+    } else if (id === 'swarm') m.enemyWeights = { ...m.enemyWeights, infantry: 0.5, pack: 4, armor: 0.5 };
+    else if (id === 'iron') m.enemyWeights = { ...m.enemyWeights, infantry: 0.5, pack: 0.4, armor: 4 };
+    m.waves *= { drought: 0.95, storm: 0.95, fog: 0.8, swarm: 1, iron: 0.92 }[id];
   }
   return m;
 }

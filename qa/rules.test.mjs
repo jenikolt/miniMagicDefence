@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { pool, rules, rnd, play, probe } from './bots.mjs';
 const file = await rules(`gd-test-${process.pid}`),
   M = await import(pathToFileURL(file).href),
-  KINDS = ['spark', 'flame', 'frost'];
+  KINDS = M.TOWER_KINDS;
 after(() => rmSync(file, { force: true }));
 
 test('карты: 1000 зёрен подряд годны или честно заменены, все лица встречаются', () => {
@@ -32,6 +32,22 @@ test('карты: 1000 зёрен подряд годны или честно з
   assert.deepEqual(M.faults(M.spare(1)), []);
   assert.deepEqual(M.makeLevel(5), M.makeLevel(5));
 });
+test('у каждой земли свои гости, но новые враги есть везде, и карточка называет частого', () => {
+  const said = {};
+  for (let seed = 1; seed <= 120; seed++) {
+    const l = M.makeLevel(seed), w = l.mission.enemyWeights, often = ['flyer', 'digger', 'leech'].find(k => w[k] >= 2);
+    for (const k of M.ENEMY_KINDS) assert.ok(w[k] >= 0.25, `${k} на карте ${seed}`);
+    const note = M.mapNotes(l).find(n => /зачастят/.test(n.text));
+    assert.ok(note && note.text.length < 70 && { flyer: /летуны/, digger: /землекопы/, leech: /пожиратели/ }[often].test(note.text));
+    said[often] = 1;
+  }
+  assert.equal(Object.keys(said).length, 3);
+  // первая встреча с каждым — в свою волну и заранее объявлена, какая бы ни была земля
+  for (const seed of [2, 5, 8, 11, 14, 17]) {
+    const sim = M.createSim(M.makeLevel(seed)), s = sim.state;
+    for (const [k, n] of Object.entries(M.SINCE)) if (n > 5) { s.wave = n - 1; assert.ok(M.planWave(s, sim.level).groups.some(g => g.kind === k), `${k} на волне ${n}, карта ${seed}`); }
+  }
+});
 test('учебная карта: ровная, без условий, четыре входа', () => {
   for (let seed = 1; seed <= 60; seed++) {
     const l = M.makeLevel(seed, true), t = M.traits(l);
@@ -47,16 +63,23 @@ function shady(seed = 1) {
     if (sh.dark.length > 1 && sh.masts.length) return { l, sh, sim: M.createSim(l) };
   }
 }
-test('призму советуют только ради площадки, с которой видно дорогу', () => {
-  let worthy = 0, blind = 0;
+test('призму советуют на темя, где есть кого кормить, а внизу — только ради площадки с видом на дорогу', () => {
+  let peaks = 0, low = 0;
   for (let seed = 1; seed <= 60; seed++) {
-    const l = M.makeLevel(seed), sh = M.shade(l), m = M.bestMast(M.createSim(l));
-    assert.equal(!!m, M.worthy(l));
-    if (!m) { if (sh.masts.length) blind++; continue; }
-    worthy++;
-    assert.ok(sh.masts.find(q => q.cell === m.cell).lights.some(i => sh.sees[i]));
+    const l = M.makeLevel(seed), sh = M.shade(l), sim = M.createSim(l), m = M.bestMast(sim);
+    if (m) { low++; assert.ok(!m.feeds && sh.masts.find(q => q.cell === m.cell).lights.some(i => sh.sees[i]), 'внизу'); }
+    if (!l.hills.some(h => h.crest)) continue;
+    sim.state.points = 1e5;
+    for (let k = 0; k < 8; k++) sim.act({ do: 'build', kind: 'spark', cell: M.bestSlot(sim) });
+    const top = M.bestMast(sim);
+    if (!top?.feeds) continue;
+    peaks++;
+    const r = sim.act({ do: 'relay', cell: top.cell });
+    assert.ok(r.ok, r.why);
+    run(sim, 0.1);
+    assert.ok(sim.state.relays[0].crest && sim.state.relays[0].feeds.length >= 2, 'кормит хотя бы двоих');
   }
-  assert.ok(worthy && blind, 'встретились карты обоих видов');
+  assert.ok(peaks > 8 && low, `темя ${peaks}, внизу ${low}`);
 });
 const run = (sim, t) => { const ev = [...sim.drain()]; for (let k = 0; k < t * 30; k++) ev.push(...sim.step()); return ev; };
 test('утёс закрывает луч, призма обводит, поломка гасит', () => {
@@ -143,7 +166,7 @@ function mess(sim, R) {
     slots = sim.level.hills.flatMap(h => h.slots),
     cell = R() < 0.5 ? pick(slots) : { x: Math.floor(R() * 52) - 2, z: Math.floor(R() * 52) - 2 };
   return pick([
-    { do: 'relay', cell }, { do: 'build', kind: pick(KINDS), cell }, { do: 'build', kind: pick(KINDS), cell }, { do: 'aim', crystal: Math.floor(R() * 9), tower: R() < 0.1 ? null : tower },
+    { do: 'cast', spell: pick(M.SPELL_KINDS), at: { x: R() * sim.level.size, z: R() * sim.level.size } }, { do: 'relay', cell }, { do: 'build', kind: pick(KINDS), cell }, { do: 'build', kind: pick(KINDS), cell }, { do: 'aim', crystal: Math.floor(R() * 9), tower: R() < 0.1 ? null : tower },
     { do: 'upgrade', tower }, { do: 'repair', tower }, { do: 'source' }, { do: 'crystal' }, { do: 'wave' }, R() < 0.2 ? { do: 'sell', tower } : { do: 'aim', crystal: 0, tower },
   ]);
 }
@@ -284,16 +307,59 @@ test('обучение: каждый шаг наступает и выполня
     assert.deepEqual(seen, ['build', 'three', 'last', 'wave', 'beam', 'source'], `зерно ${seed}`);
   }
 });
-test('урок призмы приходит на карте с тенью, и только на ней', () => {
-  const l = M.LESSONS.find(q => q.id === 'prism'), { sim, l: level } = shady(), s = sim.state;
-  s.wave = 2;
-  s.points = 1000;
-  for (let k = 0; k < 4; k++) sim.act({ do: 'build', kind: 'spark', cell: M.bestSlot(sim) });
-  assert.ok(l.ready(s, level) && !l.done(s, level));
-  assert.ok(!l.ready(s, M.makeLevel(1, true)));
-  assert.ok(!M.LESSONS.some(q => q.id !== 'prism' && q.ready(s, level)), 'на обычной карте учебных шагов нет');
-  sim.act({ do: 'relay', cell: M.bestMast(sim).cell });
-  assert.ok(l.done(s, level));
+test('урок призмы приходит, только когда её есть куда поставить', () => {
+  const l = M.LESSONS.find(q => q.id === 'prism');
+  let came = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const level = M.makeLevel(seed), sim = M.createSim(level), s = sim.state;
+    s.wave = 2;
+    s.points = 1e4;
+    for (let k = 0; k < 6; k++) sim.act({ do: 'build', kind: 'spark', cell: M.bestSlot(sim) });
+    assert.ok(!M.LESSONS.some(q => q.id !== 'prism' && q.ready(s, level)), 'на обычной карте учебных шагов нет');
+    if (!l.ready(s, level)) continue;
+    came++;
+    const m = M.bestMast(sim);
+    assert.ok(m?.feeds >= 2, `зерно ${seed}: урок зовёт на темя, а совет — нет`);
+    assert.ok(sim.act({ do: 'relay', cell: m.cell }).ok && l.done(s, level));
+  }
+  assert.ok(came > 8, `пришёл на ${came} картах`);
+  assert.ok(!l.ready(M.createSim(M.makeLevel(1, true)).state, M.makeLevel(1, true)));
+});
+test('урок заклинания: приходит в бою, и подсказка тут же даёт, что и куда колдовать', () => {
+  const l = M.LESSONS.find(q => q.id === 'spell');
+  let came = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const sim = M.createSim(M.makeLevel(seed)), s = sim.state;
+    for (let k = 0; s.phase !== 'over' && s.wave < 9; k++) {
+      sim.step();
+      if (k % 30) continue;
+      const h = M.hint(sim);
+      if (l.ready(s, sim.level) && !l.done(s)) {
+        assert.equal(h?.why, 'cast', `зерно ${seed} волна ${s.wave}`);
+        assert.ok(sim.act(h.command).ok && l.done(s));
+        came++;
+        break;
+      }
+      if (h?.command && h.command.do !== 'cast') sim.act(h.command);
+      else if (s.phase === 'calm') sim.act({ do: 'wave' });
+    }
+  }
+  assert.ok(came >= 12, `пришёл на ${came} картах из 16`);
+});
+test('итог называет виновника и чем его бить', () => {
+  const sim = M.createSim(M.makeLevel(5)), s = sim.state;
+  for (let k = 0; k < 5; k++) { s.points = 1000; sim.act({ do: 'build', kind: 'spark', cell: M.bestSlot(sim) }); }
+  s.wave = 12;
+  s.phase = 'over';
+  s.stats.breach.n = 90;
+  const words = { digger: [/землекоп/i, /Глубин|Дрожь/], flyer: [/летун/i, /Вихр/], siege: [/осадн/i, /Луч/], armor: [/панцирник/i, /Пламя|Луч/], leech: [/пожирател/i, /луч/], shaman: [/шаман/i, /Метеор/] };
+  for (const [kind, [who, what]] of Object.entries(words)) {
+    for (const k of M.ENEMY_KINDS) s.stats.harm[k] = k === kind ? 90 : 2;
+    const e = M.epilogue(s, sim.level);
+    assert.match(e.why, who);
+    assert.match(e.advice, what);
+    for (const t of [e.why, e.advice, ...e.lines]) assert.ok(!/undefined|NaN/.test(t) && t.length < 190, t);
+  }
 });
 test('враги у стены: подсказка строит то, что их достаёт, иначе даёт луч, иначе только показывает место', () => {
   for (let seed = 1; seed <= 25; seed++) {
@@ -302,6 +368,7 @@ test('враги у стены: подсказка строит то, что и�
     s.points = 0;
     sim.act({ do: 'wave' });
     while (s.enemies.filter(e => e.prey === 'castle').length < 4 && s.time < 200) sim.step();
+    s.store.mana = 0; // иначе первым советом было бы заклинание
     const empty = M.hint(sim);
     assert.equal(empty.why, 'wall');
     assert.equal(empty.command, null, 'ни очков, ни башен');

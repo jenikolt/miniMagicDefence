@@ -5,20 +5,22 @@
 import { rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { pool, rules } from './bots.mjs';
-const ровно = { spark: 4, flame: 4, frost: 2 }, искра = { spark: 6, flame: 1.5, frost: 2 }, огонь = { spark: 1, flame: 5, frost: 4 };
+// Доли видов постоянны: бот, который сам подбирает башни под идущих врагов, везде играл бы одинаково хорошо и карт не различил бы.
+const нужное = { ray: 1.5, gale: 1.5, depth: 1 }, ровно = { spark: 3, flame: 3, frost: 2, ...нужное }, искра = { spark: 5, flame: 1, frost: 2, ...нужное }, огонь = { spark: 1, flame: 4, frost: 3, ...нужное },
+  небо = { spark: 2, flame: 2, frost: 1.5, ray: 1.5, gale: 4, depth: 0.5 }, недра = { spark: 2.5, flame: 2.5, frost: 1.5, ray: 1.5, gale: 0.5, depth: 3 };
 export const STYLES = {
-  ровно: { kinds: ровно, prisms: 0 },
-  искра: { kinds: искра, prisms: 0 },
-  огонь: { kinds: огонь, prisms: 0 },
-  'искра холмы': { kinds: искра, place: 'hill', prisms: 0 },
-  'огонь холмы': { kinds: огонь, place: 'hill', prisms: 0 },
-  'искра поле': { kinds: искра, place: 'field', prisms: 0 },
-  'огонь поле': { kinds: огонь, place: 'field', prisms: 0 },
-  'искра далеко': { kinds: искра, zone: 'far', prisms: 0 },
-  'огонь далеко': { kinds: огонь, zone: 'far', prisms: 0 },
-  'ровно призмы': { kinds: ровно, prisms: 2 },
-  'искра призмы': { kinds: искра, prisms: 2 },
-  'огонь призмы': { kinds: огонь, prisms: 2 },
+  ровно: { mix: ровно, prisms: 0 },
+  искра: { mix: искра, prisms: 0 },
+  огонь: { mix: огонь, prisms: 0 },
+  небо: { mix: небо, prisms: 0 },
+  недра: { mix: недра, prisms: 0 },
+  'огонь поле': { mix: огонь, place: 'field', prisms: 0 },
+  'огонь далеко': { mix: огонь, zone: 'far', prisms: 0 },
+  'ровно призмы': { mix: ровно, prisms: 2 },
+  'искра призмы': { mix: искра, prisms: 2 },
+  'огонь призмы': { mix: огонь, prisms: 2 },
+  'небо призмы': { mix: небо, prisms: 2 },
+  'недра призмы': { mix: недра, prisms: 2 },
 };
 const a = Object.fromEntries(process.argv.slice(2).map(s => s.replace(/^--/, '').split('=')).map(([k, v]) => [k, v ?? '1'])),
   file = await rules(`gd-styles-${process.pid}`), M = await import(pathToFileURL(file).href);

@@ -26,7 +26,7 @@ export function liftLevel(l: Level): Level | null {
   return { ...l, mission: { ...m, enemyWeights: { ...evenly(), ...m.enemyWeights } }, hills: l.hills.map(hill) };
 }
 /** Поля врага, которых не было до третьей итерации. */
-export const plainFoe = () => ({ layer: 'ground' as const, ward: 0, down: 0, goal: null, rise: 0, beam: null, fed: 0 });
+export const plainFoe = () => ({ layer: 'ground' as const, ward: 0, down: 0, wind: 0, goal: null, rise: 0, beam: null, fed: 0 });
 export const noFoes = () => ({ infantry: 0, pack: 0, armor: 0, flyer: 0, digger: 0, siege: 0, leech: 0, shaman: 0 });
 export const noSpells = () => ({ meteor: 0, quake: 0, dome: 0, tide: 0 });
 /** null — партия устарела: карту можно сыграть заново. */

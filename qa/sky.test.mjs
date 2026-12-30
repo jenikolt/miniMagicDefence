@@ -76,6 +76,33 @@ test('Вихрь роняет летуна, тот лежит и снова вз
   s.towers[0].mana = 0;
   assert.ok(run(5).some(q => q.e === 'takeoff') && e.layer === 'air');
 });
+test('пять Вихрей не держат пехоту на месте вечно', () => {
+  const { sim, s, c, level, put, run } = stage(), slots = level.hills.flatMap(h => h.slots).filter(q => sim.route(q)).sort((a, b) => far(a, c) - far(b, c)).slice(0, 5);
+  for (const cell of slots) assert.ok(sim.act({ do: 'build', kind: 'gale', cell }).ok);
+  for (const t of s.towers) t.level = 3;
+  s.store.max = s.store.mana = 1e6;
+  const e = put('infantry', gate(level).x, gate(level).z, { hp: 1e9, maxHp: 1e9 }), hp = s.castle.hp, hits = run(120).filter(q => q.e === 'castle').length;
+  assert.ok(hits > 0 || s.castle.hp < hp || e.prey !== null, 'дошёл до стены или до башни');
+});
+test('обломки возвращают часть вложенного, но только на холме', () => {
+  const back = hill => {
+    const { sim, s, level, put, run } = stage();
+    let cell = level.hills.flatMap(h => h.slots).find(q => sim.route(q));
+    if (!hill) for (let z = 2; z < level.size - 2 && (!cell || hill === false); z++) for (let x = 2; x < level.size - 2; x++) if (!level.layers.height[z * level.size + x] && sim.can({ do: 'build', kind: 'spark', cell: { x, z } }).ok) { cell = { x, z }; hill = null; }
+    assert.ok(sim.act({ do: 'build', kind: 'spark', cell }).ok);
+    const t = s.towers[0], spent = t.spent, was = s.points;
+    t.hp = 0.1;
+    t.reload = 1e9;
+    put('siege', cell.x + 2, cell.z + 2, { hp: 1e9, maxHp: 1e9, prey: t.id });
+    const gone = run(20).find(q => q.e === 'gone');
+    assert.equal(gone?.why, 'broken');
+    assert.equal(gone.points, s.points - was, 'сколько показали, столько и дали');
+    return gone.points / spent;
+  };
+  const up = back(true), down = back(false);
+  assert.equal(down, 0);
+  assert.ok(up > 0.5 && up < 0.7, `${up}`);
+});
 test('Луч разогревается на одной цели', () => {
   const { sim, s, c, put, run } = stage(), cell = { x: c.x + 8, z: c.z };
   for (let k = 0; !sim.act({ do: 'build', kind: 'ray', cell }).ok; k++) cell.z = c.z + (k % 2 ? k : -k);
@@ -83,6 +110,19 @@ test('Луч разогревается на одной цели', () => {
   put('armor', cell.x + 1.5, cell.z + 0.5, { hp: 1e6, maxHp: 1e6 });
   const h = run(5).filter(q => q.e === 'hurt').map(q => q.amount);
   assert.ok(h.at(-1) > h[0] * 1.8, `${h[0]} → ${h.at(-1)}`);
+});
+test('Луч держит начатую цель, даже если рядом сосед впятеро крепче', () => {
+  const { sim, s, c, put, run } = stage(), cell = { x: c.x + 8, z: c.z };
+  for (let k = 0; !sim.act({ do: 'build', kind: 'ray', cell }).ok; k++) cell.z = c.z + (k % 2 ? k : -k);
+  s.towers[0].mana = s.towers[0].maxMana = 1e6;
+  const a = put('armor', cell.x + 1.5, cell.z + 0.5, { hp: 1e5, maxHp: 1e5, chill: 1e9 });
+  run(1);
+  assert.equal(s.towers[0].target, a.id);
+  put('armor', cell.x + 1.2, cell.z + 1, { hp: 5e5, maxHp: 5e5, chill: 1e9 });
+  const heat = s.towers[0].heat;
+  run(1);
+  assert.equal(s.towers[0].target, a.id);
+  assert.ok(s.towers[0].heat > heat);
 });
 test('купол принимает удары, метеор бьёт после полёта, прилив удваивает лучи, отказы понятны', () => {
   const { sim, s, c, put, run } = stage();
@@ -122,6 +162,16 @@ test('осадный бьёт башню на холме издали, пожи�
   const w = stage(), i = w.put('infantry', w.c.x + 10, w.c.z + 1);
   w.put('shaman', w.c.x + 10.5, w.c.z + 1);
   assert.ok(w.run(6).some(k => k.e === 'shield' && k.hits.includes(i.id)) && i.ward > 0);
+});
+test('пожиратель не бросает слабый луч: присосался — пьёт', () => {
+  const { sim, s, c, put, run } = stage(), cell = { x: c.x + 8, z: c.z };
+  for (let k = 0; !sim.act({ do: 'build', kind: 'spark', cell }).ok; k++) cell.z = c.z + (k % 2 ? k : -k);
+  s.source.rate = 0.8;
+  s.store.mana = 0;
+  Object.assign(s.towers[0], { mana: 0, maxMana: 1e6, reload: 1e9 });
+  run(1.5);
+  const e = put('leech', c.x + 6, c.z + 1.5, { hp: 1e6, maxHp: 1e6 }), n = run(10).filter(q => q.e === 'drink' && q.enemy === e.id).length;
+  assert.ok(n >= 1 && n <= 2, `drink ${n} раз за 10 с`);
 });
 test('призма на темени утёса светит сама и дальше, башню туда не поставить, в поле — как раньше', () => {
   let seed = 1, l;

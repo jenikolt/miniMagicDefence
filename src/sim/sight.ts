@@ -73,13 +73,28 @@ export class Sight {
       for (let x = 0; x < S; x++) if (layers.height[z * S + x] < CRAG && !this.route({ x, z })) out[z * S + x] = 1;
     return (this.shade = out);
   }
-  /** Башни, которым раздаёт ретранслятор на этой клетке: ближайшие видимые. */
+  /** Башни, которым раздаёт ретранслятор на этой клетке: ближайшие видимые. Темя сперва берёт тех, кого не кормит другое темя. */
   feeds(cell: Cell, towers: readonly Tower[]) {
-    return towers
-      .filter(t => this.near(cell, t.cell) && this.clear(cell, t.cell))
-      .sort((a, b) => Math.hypot(a.cell.x - cell.x, a.cell.z - cell.z) - Math.hypot(b.cell.x - cell.x, b.cell.z - cell.z) || a.id - b.id)
-      .slice(0, this.crest(cell) ? CREST.split : RELAY.split)
-      .map(t => t.id);
+    const busy = new Set<number>(),
+      take = (c: Cell) => {
+        const crest = this.crest(c);
+        return towers
+          .filter(t => this.near(c, t.cell) && this.clear(c, t.cell))
+          .sort(
+            (a, b) =>
+              (crest ? +busy.has(a.id) - +busy.has(b.id) : 0) ||
+              Math.hypot(a.cell.x - c.x, a.cell.z - c.z) - Math.hypot(b.cell.x - c.x, b.cell.z - c.z) ||
+              a.id - b.id,
+          )
+          .slice(0, crest ? CREST.split : RELAY.split)
+          .map(t => t.id);
+      };
+    if (this.crest(cell))
+      for (const r of this.relays) {
+        if (r.cell.x === cell.x && r.cell.z === cell.z) break;
+        if (r.crest) for (const id of take(r.cell)) busy.add(id);
+      }
+    return take(cell);
   }
   /** Сколько строительных клеток выйдет из тени, если поставить здесь ретранслятор. */
   lights(cell: Cell) {
