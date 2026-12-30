@@ -3,43 +3,52 @@ import * as N from './numbers';
 import { Field } from './field';
 import { Sight } from './sight';
 import { wade } from './roads';
+import { Burrow } from './burrow';
+import { cool, shoot } from './shots';
+import { aimSiege, atWall, dig, fly, leech, lob, sink, ward } from './minds';
+import { spells } from './spells';
+import { plainFoe } from './migrate';
 import {
-  CASTLE,
   STEP,
   type Enemy,
   type Fire,
   type Level,
   type Relay,
+  type EnemyKind,
   type SimEvent,
+  type SpellKind,
   type State,
   type Tower,
   type TowerKind,
 } from './schema';
 
-const WALL = CASTLE / 2;
 /** Сколько врагов сразу бьют одну башню: остальные проходят мимо. */
 const MOB = 6;
 
 export class Battle {
   readonly field: Field;
   readonly sight: Sight;
+  readonly burrow: Burrow;
   private head: Int16Array;
   private link = new Int16Array(1024);
   private mob = new Map<number, number>();
   private byId = new Map<number, Tower>();
   /** Всё, что можно сломать: башни и ретрансляторы. */
-  private posts = new Map<number, Tower | Relay>();
+  readonly posts = new Map<number, Tower | Relay>();
   private feed: number[] = [];
   private effs: number[] = [];
   /** Раздача призмы: места башен в State.towers, ближние первыми. */
   private hand = new Map<number, number[]>();
-  private readonly air: N.Climate;
+  readonly air: N.Climate;
+  /** Сколько маны в секунду пожиратели тянут из каждого луча. */
+  private sip = new Float64Array(16);
   constructor(
     readonly level: Level,
     readonly s: State,
   ) {
     this.field = new Field(level);
     this.sight = new Sight(level);
+    this.burrow = new Burrow(level);
     this.air = N.climate(level);
     this.head = new Int16Array(level.size * level.size);
     this.rebuild();
@@ -75,8 +84,12 @@ export class Battle {
 
   // ——— мана
   mana() {
-    const { s, feed, effs } = this,
-      { towers, crystals, store } = s;
+    const { s, feed, effs, sip } = this,
+      { towers, crystals, store } = s,
+      tide = s.tide > 0 ? N.TIDE.k : 1,
+      beam = N.BEAM * tide;
+    sip.fill(0);
+    for (const e of s.enemies) if (e.beam !== null && e.prey === 'beam') sip[e.beam] = Math.min(beam, sip[e.beam] + N.LEECH.drink);
     // доля маны, дошедшая через ретрансляторы
     const keep = (hops: number) => Math.pow(1 - N.RELAY.loss, hops),
       // раздача ретрансляторов: сколько достанется каждой башне и сколько на это уйдёт у источника
@@ -86,24 +99,27 @@ export class Battle {
       let power = 0,
         eff = 1,
         rays = 0;
+      // темя утёса: своя мана, источник её не тратит
+      const gift = r.crest ? N.CREST.gift * STEP : 0;
+      power += gift;
       for (const c of crystals)
         if (c.tower === r.id && c.turning <= 0) {
           eff = keep(c.via.length + 1);
-          power += N.BEAM * N.RELAY.draw * STEP * eff;
+          power += (beam - sip[c.id]) * N.RELAY.draw * STEP * eff;
           rays++;
         }
-      const idx = rays ? this.hand.get(r.id)! : [],
+      const idx = rays || gift ? this.hand.get(r.id)! : [],
         room = idx.map(i => Math.min(power, Math.max(0, towers[i].maxMana - towers[i].mana - extra[i]))),
         all = room.reduce((a, b) => a + b, 0),
         k = all > power ? power / all : 1,
-        flow = (s.source.rate * STEP + store.mana > 0 ? 1 : 0) * k;
+        flow = (gift || s.source.rate * STEP + store.mana > 0 ? 1 : 0) * k;
       r.feeds = idx.map((i, j) => {
         const tower = towers[i].id,
           was = r.feeds.find(f => f.tower === tower)?.flow ?? 0;
         return { tower, flow: was + ((room[j] * flow) / STEP - was) * 0.2 };
       });
       idx.forEach((i, j) => (extra[i] += room[j] * k));
-      const spent = (Math.min(all, power) || 0) / eff;
+      const spent = Math.max(0, (Math.min(all, power) || 0) - gift) / eff;
       want += spent;
       for (const c of crystals) if (c.tower === r.id) c.flow += ((c.turning > 0 || !rays ? 0 : spent / rays / STEP) - c.flow) * 0.2;
     }
@@ -115,29 +131,33 @@ export class Battle {
         eff = 1;
       for (const c of crystals)
         if (c.tower === t.id && c.turning <= 0) {
-          beams++;
+          beams += 1 - sip[c.id] / beam;
           eff = keep(c.via.length);
         }
       feed.push(beams);
       effs.push(eff);
-      want += Math.min(beams * N.BEAM * STEP * eff, Math.max(0, t.maxMana - t.mana - extra[effs.length - 1])) / eff;
+      want += Math.min(beams * beam * STEP * eff, Math.max(0, t.maxMana - t.mana - extra[effs.length - 1])) / eff;
     }
     for (const c of crystals) if (c.turning > 0) c.turning = Math.max(0, c.turning - STEP);
+    // выпитое пожирателями источник тоже отдаёт
+    let drunk = 0;
+    for (const c of crystals) if (c.tower !== null && c.turning <= 0) drunk += sip[c.id] * STEP;
+    want += drunk;
     // 2. источник, потом хранилище, потом все слабеют поровну
-    let left = s.source.rate * STEP;
+    let left = s.source.rate * STEP * tide;
     const have = left + store.mana,
       k = want > have ? have / want : 1;
-    left -= passed * k;
+    left -= (passed + drunk) * k;
     for (let i = 0; i < towers.length; i++) {
       const t = towers[i],
         beams = feed[i],
         eff = effs[i],
-        give = Math.min(beams * N.BEAM * STEP * eff, Math.max(0, t.maxMana - t.mana - extra[i])) * k;
+        give = Math.min(beams * beam * STEP * eff, Math.max(0, t.maxMana - t.mana - extra[i])) * k;
       t.mana = Math.min(t.maxMana, t.mana + give + extra[i] * k);
       left -= give / eff;
       s.stats.manaSpent += give + extra[i] * k;
       // второй луч: всё, что сверх обычного расхода, — в силу
-      const goal = beams > 1 ? Math.min(1, Math.max(0, ((beams * N.BEAM * eff * k) / N.drain(t.kind, t.level) - 1) / N.BOOST.need)) : 0;
+      const goal = beams * tide > 1 ? Math.min(1, Math.max(0, ((beams * beam * eff * k) / N.drain(t.kind, t.level) - 1) / N.BOOST.need)) : 0;
       t.boost += Math.max(-1.5 * STEP, Math.min(1.5 * STEP, goal - t.boost));
       const each = beams ? give / eff / beams / STEP : 0;
       for (const c of crystals) if (c.tower === t.id) c.flow += ((c.turning > 0 ? 0 : each) - c.flow) * 0.2;
@@ -165,7 +185,9 @@ export class Battle {
   // ——— башни
   towers(ev: SimEvent[]) {
     const { s, field } = this,
-      { enemies } = s;
+      { enemies } = s,
+      cx = this.level.castle.x + 0.5,
+      cz = this.level.castle.z + 0.5;
     for (const t of s.towers) {
       t.reload = Math.max(0, t.reload - STEP * (1 + N.BOOST.rate * t.boost));
       if (t.reload > 0) continue;
@@ -174,16 +196,21 @@ export class Battle {
         r2 = r * r,
         x = t.cell.x + 0.5,
         z = t.cell.z + 0.5;
+      const can = N.REACHES[t.kind];
       let best: Enemy | null = null,
         low = Infinity;
       for (const e of enemies) {
-        if (e.hp <= 0) continue;
+        if (e.hp <= 0 || !can.includes(e.layer)) continue;
         const dx = e.x - x,
           dz = e.z - z;
         if (dx * dx + dz * dz > r2) continue;
         const i = field.cell(e.x, e.z);
-        let d = i < 0 ? 1e4 : field.dist[i];
+        let d = i < 0 || !isFinite(field.dist[i]) ? 4 * Math.hypot(e.x - cx, e.z - cz) : field.dist[i];
         if (t.kind === 'frost') d += e.chill * 200;
+        // Вихрь ждёт летунов, Глубина — тех, кто под землёй, Луч не бросает начатого
+        else if (t.kind === 'gale' && e.layer !== 'air') d += 500;
+        else if (t.kind === 'depth' && e.layer !== 'under') d += 500;
+        else if (t.kind === 'ray') d = e.id === t.target ? -1 : d - e.hp * 0.2;
         if (d < low) {
           low = d;
           best = e;
@@ -191,6 +218,7 @@ export class Battle {
       }
       if (!best) {
         t.hungry = false;
+        cool(t);
         continue;
       }
       const cost = N.shotCost(t);
@@ -201,83 +229,23 @@ export class Battle {
       t.hungry = false;
       t.mana -= cost;
       t.reload = 1 / N.KIND[t.kind].rate;
-      this.shoot(t, best, ev);
+      shoot(this, t, best, ev);
     }
   }
-  private shoot(t: Tower, target: Enemy, ev: SimEvent[]) {
-    const { s } = this,
-      dmg = N.KIND[t.kind].damage * (t.kind === 'frost' ? N.frostK(t.level) : N.damageK(t.level)) * (1 + N.BOOST.damage * t.boost),
-      lv = Math.min(t.level, 3) - 1,
-      hits: number[] = [],
-      at = { x: target.x, z: target.z },
-      shot: SimEvent = { e: 'shot', tower: t.id, kind: t.kind, level: t.level, boost: t.boost, hits, at, r: 0.4 };
-    ev.push(shot);
-    if (t.kind === 'spark') {
-      let cur: Enemy | null = target,
-        k = 1;
-      for (let n = N.chain(t.level); n > 0 && cur; n--) {
-        hits.push(cur.id);
-        const f = N.FOE[cur.kind].spark;
-        this.hurt(
-          cur,
-          dmg * k * this.air.spark * (this.wet(cur.x, cur.z) ? N.WET.spark : 1) * (f + (1 - f) * 0.6 * t.boost),
-          t,
-          'spark',
-          ev,
-        );
-        k *= N.CHAIN_FADE;
-        let best: Enemy | null = null,
-          low = N.CHAIN_JUMP * N.CHAIN_JUMP;
-        for (const e of s.enemies) {
-          if (e.hp <= 0 || hits.includes(e.id)) continue;
-          const d = (e.x - cur.x) ** 2 + (e.z - cur.z) ** 2;
-          if (d < low) {
-            low = d;
-            best = e;
-          }
-        }
-        cur = best;
-      }
-    } else if (t.kind === 'flame') {
-      // огонь ложится чуть впереди идущего
-      if (target.act === 'walk') {
-        const lead = this.speed(target) * 0.7,
-          x = at.x + Math.sin(target.dir) * lead,
-          z = at.z + Math.cos(target.dir) * lead;
-        if (this.field.stand(x, z)) {
-          at.x = x;
-          at.z = z;
-        }
-      }
-      shot.r = N.FIRE.r + N.FIRE.rStep * lv;
-      s.fires.push({
-        id: s.nextId++,
-        x: at.x,
-        z: at.z,
-        r: shot.r,
-        left: N.FIRE.left * this.air.fire * (this.wet(at.x, at.z) ? N.WET.fire : 1),
-        dps: dmg,
-        tower: t.id,
-      });
-      for (const e of s.enemies) if (e.hp > 0 && (e.x - at.x) ** 2 + (e.z - at.z) ** 2 < shot.r * shot.r) hits.push(e.id);
-    } else {
-      shot.r = N.FROST.r + N.FROST.rStep * lv + 0.4 * t.boost;
-      const chill = N.FROST.chill + N.FROST.chillStep * lv + 0.6 * t.boost;
-      for (const e of s.enemies) {
-        if (e.hp <= 0 || (e.x - at.x) ** 2 + (e.z - at.z) ** 2 > shot.r * shot.r) continue;
-        hits.push(e.id);
-        e.chill = Math.max(e.chill, chill * (this.wet(e.x, e.z) ? N.WET.chill : 1));
-        this.hurt(e, dmg, t, 'frost', ev);
-      }
-    }
-  }
-  private hurt(e: Enemy, amount: number, t: Tower | undefined, by: TowerKind, ev: SimEvent[]) {
+  hurt(e: Enemy, amount: number, t: Tower | undefined, by: TowerKind | SpellKind, ev: SimEvent[]) {
     if (e.hp <= 0) return;
+    if (e.ward > 0) {
+      const took = Math.min(e.ward, amount);
+      e.ward -= took;
+      amount -= took;
+      ev.push({ e: 'ward', enemy: e.id, broken: e.ward <= 0 });
+      if (amount <= 0) return;
+    }
     e.hp -= amount;
     ev.push({ e: 'hurt', enemy: e.id, by, amount });
     if (e.hp > 0) return;
     const { s } = this,
-      points = t || by === 'flame' ? Math.round(N.FOE[e.kind].points * Math.sqrt(e.power)) : 0, // за погибших о стену не платят
+      points = t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.sqrt(e.power)) : 0, // за погибших о стену не платят
       rep = s.stats.reports.at(-1);
     s.points += points;
     s.score += points;
@@ -287,7 +255,7 @@ export class Battle {
       rep.kills++;
       rep.points += points;
     }
-    ev.push({ e: 'death', enemy: e.id, kind: e.kind, x: e.x, z: e.z, dir: e.dir, power: e.power, by, points });
+    ev.push({ e: 'death', enemy: e.id, kind: e.kind, x: e.x, z: e.z, dir: e.dir, power: e.power, by, points, layer: e.layer });
   }
 
   // ——— пожары: урон каждому раз в пять шагов
@@ -299,7 +267,7 @@ export class Battle {
     fires.length = n;
     if (!n) return;
     for (const e of s.enemies) {
-      if ((e.id + s.tick) % 5 || e.hp <= 0) continue;
+      if ((e.id + s.tick) % 5 || e.hp <= 0 || e.layer !== 'ground') continue;
       let top: Fire | null = null,
         sum = 0;
       for (const f of fires) {
@@ -317,14 +285,14 @@ export class Battle {
 
   // ——— враги
   /** Болото и брод замедляют. */
-  private wade(e: Enemy) {
+  wade(e: Enemy) {
     return wade(this.level.layers.ground[this.field.cell(e.x, e.z)]);
   }
-  private wet(x: number, z: number) {
+  wet(x: number, z: number) {
     return this.level.layers.ground[this.field.cell(x, z)] > 2;
   }
   speed(e: Enemy) {
-    return N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * this.wade(e) * (0.94 + 0.12 * N.own(e.id * 7));
+    return N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * (e.layer === 'ground' ? this.wade(e) : 1) * (0.94 + 0.12 * N.own(e.id * 7));
   }
   spawn(kind: Enemy['kind'], gate: number, power: number, ev: SimEvent[]) {
     const { s, level } = this,
@@ -334,11 +302,13 @@ export class Battle {
       flat = side === 'n' || side === 's',
       x = cell.x + 0.5 + (flat ? along : 0),
       z = cell.z + 0.5 + (flat ? 0 : along),
-      ok = this.field.stand(x, z),
+      ok = f.layer === 'air' || this.field.stand(x, z),
       hp = f.hp * power,
       e: Enemy = {
         id: s.nextId++,
         kind,
+        ...plainFoe(),
+        layer: f.layer,
         x: ok ? x : cell.x + 0.5,
         z: ok ? z : cell.z + 0.5,
         dir: Math.atan2(level.castle.x - cell.x, level.castle.z - cell.z),
@@ -368,68 +338,58 @@ export class Battle {
       const e = enemies[i],
         c = field.cell(e.x, e.z);
       if (typeof e.prey === 'number') mob.set(e.prey, (mob.get(e.prey) ?? 0) + 1);
-      if (c < 0) {
+      // толкаются только те, кто идёт по земле
+      if (c < 0 || e.layer !== 'ground') {
         link[i] = -1;
         continue;
       }
       link[i] = head[c];
       head[c] = i;
     }
-    let broke = false;
+    this.broke = spells(this, ev);
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.hp <= 0) continue;
-      const f = N.FOE[e.kind],
-        slow = e.chill > 0 ? 0.6 : 1;
+      const f = N.FOE[e.kind];
       if (e.chill > 0) e.chill = Math.max(0, e.chill - STEP);
       if (e.burn > 0) e.burn = Math.max(0, e.burn - STEP);
+      if (e.down > 0) {
+        // лежит оглушённый; летун потом поднимется
+        e.act = 'walk';
+        if ((e.down = Math.max(0, e.down - STEP)) === 0 && e.kind === 'flyer') {
+          e.layer = 'air';
+          ev.push({ e: 'takeoff', enemy: e.id });
+        }
+        continue;
+      }
+      if (e.kind === 'shaman') ward(this, e, ev);
+      if (e.layer === 'air') {
+        fly(this, e, ev);
+        continue;
+      }
+      if (e.layer === 'under') {
+        dig(this, e, ev);
+        continue;
+      }
       const c = field.cell(e.x, e.z);
       if (typeof e.prey === 'number' && !this.posts.has(e.prey)) e.prey = null;
       // кого бить: стену, башню на дороге, башню рядом (стая мимо не задерживается)
-      const far = Math.max(Math.abs(e.x - cx), Math.abs(e.z - cz));
-      if (far <= WALL + 0.5 + N.own(e.id) * 0.8) e.prey = 'castle';
+      if (e.kind === 'siege') aimSiege(this, e);
+      else if (atWall(this, e)) e.prey = 'castle';
       else if (e.prey === 'castle') e.prey = null;
+      if (e.kind === 'digger' && sink(this, e, ev)) continue;
+      if (e.kind === 'leech' && e.prey !== 'castle' && typeof e.prey !== 'number' && leech(this, e, ev)) continue;
       if (e.prey === null && c >= 0) {
         const way = field.next[c] >= 0 ? field.tower[field.next[c]] : 0,
           side = e.kind === 'pack' || !this.air.alert ? 0 : field.near[c],
-          id = way || (side && (mob.get(side) ?? 0) < MOB ? side : 0);
+          id = way || (side && e.kind !== 'siege' && (mob.get(side) ?? 0) < MOB ? side : 0);
         if (id) {
           e.prey = id;
           mob.set(id, (mob.get(id) ?? 0) + 1);
         }
       }
       if (e.prey !== null) {
-        const t = e.prey === 'castle' ? null : this.posts.get(e.prey)!,
-          dx = (t ? t.cell.x + 0.5 : cx) - e.x,
-          dz = (t ? t.cell.z + 0.5 : cz) - e.z;
-        if (e.act === 'walk') {
-          e.act = 'hit';
-          e.reload = f.every * 0.5;
-        }
-        this.turn(e, dx, dz);
-        e.reload -= STEP * slow;
-        if (e.reload <= 0) {
-          e.reload += f.every;
-          const amount = f.hit * Math.pow(e.power, t ? 0.9 : 0.5),
-            rep = s.stats.reports.at(-1);
-          ev.push({ e: 'strike', enemy: e.id, prey: e.prey, amount });
-          if (t) {
-            t.hp -= amount;
-            if (t.hp <= 0) {
-              s.stats.lost++;
-              if (rep) rep.towersLost++;
-              this.byId.delete(t.id);
-              this.posts.delete(t.id);
-              broke = true;
-            }
-          } else if (s.castle.hp > 0) {
-            const lost = Math.min(amount, s.castle.hp);
-            s.castle.hp -= lost;
-            if (rep) rep.castleLost += lost;
-            this.hurt(e, N.WALL_BITE * f.every, undefined, 'spark', ev);
-            s.stats.breach[Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n'] += lost;
-          }
-        }
+        this.strike(e, ev);
       } else {
         e.act = 'walk';
         const to = c >= 0 ? field.aim[c] : -1;
@@ -446,6 +406,7 @@ export class Battle {
       }
       if (((e.id + s.tick) & 1) === 0 && c >= 0) this.spread(e, i, head, link, f.size);
     }
+    const broke = this.broke;
     if (broke) {
       for (const t of s.towers) if (!this.byId.has(t.id)) ev.push({ e: 'gone', tower: t.id, cell: t.cell, kind: t.kind, why: 'broken' });
       for (const r of s.relays) if (!this.posts.has(r.id)) ev.push({ e: 'gone', tower: r.id, cell: r.cell, kind: 'relay', why: 'broken' });
@@ -458,7 +419,77 @@ export class Battle {
     enemies.length = n;
     return broke;
   }
-  private turn(e: Enemy, dx: number, dz: number) {
+  private broke = false;
+  /** Стоит и бьёт того, кого выбрал (prey). */
+  strike(e: Enemy, ev: SimEvent[]) {
+    const { castle } = this.level,
+      f = N.FOE[e.kind],
+      t = typeof e.prey === 'number' ? this.posts.get(e.prey)! : null;
+    if (e.act === 'walk') {
+      e.act = 'hit';
+      e.reload = f.every * 0.5;
+    }
+    this.turn(e, (t ? t.cell.x : castle.x) + 0.5 - e.x, (t ? t.cell.z : castle.z) + 0.5 - e.z);
+    e.reload -= STEP * (e.chill > 0 ? 0.6 : 1);
+    if (e.reload > 0) return;
+    e.reload += f.every;
+    const amount = f.hit * Math.pow(e.power, t ? 0.9 : 0.5);
+    if (e.kind === 'siege') return lob(this, e, amount, ev);
+    if (this.land(e.id, e.kind, e.prey as number | 'castle', amount, e.x, e.z, ev)) this.broke = true;
+    if (!t && this.s.castle.hp > 0) this.hurt(e, N.WALL_BITE * f.every, undefined, 'spark', ev);
+  }
+  /** Удар дошёл до постройки или стены, если его не принял купол. true — постройка сломана. */
+  land(enemy: number, kind: EnemyKind, prey: number | 'castle', amount: number, x: number, z: number, ev: SimEvent[]) {
+    const { s, level } = this,
+      rep = s.stats.reports.at(-1),
+      t = prey === 'castle' ? null : this.posts.get(prey),
+      cx = level.castle.x + 0.5,
+      cz = level.castle.z + 0.5;
+    if (prey !== 'castle' && !t) return false;
+    const px = t ? t.cell.x + 0.5 : x,
+      pz = t ? t.cell.z + 0.5 : z,
+      dome = s.domes.find(d => Math.hypot(d.x - px, d.z - pz) <= d.r);
+    if (dome) {
+      ev.push({ e: 'blocked', dome: dome.id, x: px, z: pz });
+      return false;
+    }
+    ev.push({ e: 'strike', enemy, prey, amount });
+    if (t) {
+      t.hp -= amount;
+      if (t.hp > 0) return false;
+      s.stats.lost++;
+      s.stats.broke[kind]++;
+      if (rep) rep.towersLost++;
+      this.byId.delete(t.id);
+      this.posts.delete(t.id);
+      return true;
+    }
+    const lost = Math.min(amount, s.castle.hp),
+      dx = cx - x,
+      dz = cz - z;
+    s.castle.hp -= lost;
+    if (rep) rep.castleLost += lost;
+    s.stats.harm[kind] += lost;
+    s.stats.breach[Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n'] += lost;
+    return false;
+  }
+  /** Сдвинуть, если там можно стоять: летуна — всегда. */
+  shove(e: Enemy, dx: number, dz: number) {
+    const S = this.level.size - 1;
+    if (e.layer === 'air') {
+      e.x = Math.max(1, Math.min(S, e.x + dx));
+      e.z = Math.max(1, Math.min(S, e.z + dz));
+      return;
+    }
+    for (const k of [1, 0.6, 0.3])
+      if (this.field.stand(e.x + dx * k, e.z + dz * k)) {
+        e.x += dx * k;
+        e.z += dz * k;
+        if (e.prey !== null) e.prey = e.beam = null;
+        return;
+      }
+  }
+  turn(e: Enemy, dx: number, dz: number) {
     let d = Math.atan2(dx, dz) - e.dir;
     if (d > Math.PI) d -= Math.PI * 2;
     else if (d < -Math.PI) d += Math.PI * 2;

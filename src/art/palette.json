@@ -1,7 +1,7 @@
 {
   "stone": "#8d8a94", "stoneDark": "#5c5a6b", "stoneLight": "#b9b3ab", "roof": "#3d5a8c", "wood": "#8a6242", "woodDark": "#553a2c",
   "iron": "#5a6270", "gold": "#d9a441", "cloth": "#a83246", "leaf": "#4a6b3c", "leafDark": "#2f4a38", "bark": "#4a382e",
-  "rock": "#6f6d74", "moss": "#54663f", "window": "#ffc46b", "mana": "#4fe3d0", "spark": "#b78bff", "flame": "#ff8a3c", "frost": "#8fd8ff",
+  "rock": "#6f6d74", "moss": "#54663f", "window": "#ffc46b", "mana": "#4fe3d0", "spark": "#b78bff", "flame": "#ff8a3c", "frost": "#8fd8ff", "gale": "#a8f0b0", "ray": "#ffe680", "depth": "#d08a3a", "ward": "#ff7ad0",
   "grey": "#808080",
   "grassDark": "#334637", "grass": "#41553a", "grassMid": "#4d6039", "grassLight": "#667341", "sky": "#0e131d",
   "dirtDark": "#3d372d", "dirt": "#534838", "dirtLight": "#695b45", "site": "#8d7c62",

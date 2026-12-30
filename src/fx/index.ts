@@ -3,7 +3,9 @@ import type { Ctx, Fx } from '../core/types';
 import { rng } from '../core/anim';
 import { Attacks, FIRES } from './attacks';
 import { Beams } from './beams';
+import { FoeFx } from './foes';
 import { Ghost } from './ghost';
+import { Magic } from './magic';
 import { NODES, Prisms } from './prisms';
 import { DROPS, RIPPLES, Rain } from './rain';
 import { Wire } from './wire';
@@ -34,6 +36,8 @@ export function createFx(ctx: Ctx): Fx {
     rain = new Rain(ctx, sp, rnd),
     attacks = new Attacks(ctx, sp, lines, spots, later, clock, rnd, rich),
     scenes = new Scenes(ctx, sp, lines, spots, beams, clock, rnd, rich),
+    magic = new Magic(ctx, sp, lines, spots, later, clock, rnd, rich),
+    foeFx = new FoeFx(ctx, sp, lines, spots, later, clock, rnd, rich),
     pools = [sp.pool, lines.pool, spots.pool];
   return {
     level(l) {
@@ -47,11 +51,15 @@ export function createFx(ctx: Ctx): Fx {
       prisms.reset();
       attacks.reset();
       scenes.reset();
+      magic.reset();
+      foeFx.reset();
     },
     ghostBeam: (path, ok) => ghost.show(path, ok),
     on(events) {
       for (const e of events) {
         if (e.e === 'aimed' || e.e === 'built' || e.e === 'gone') prisms.replan();
+        magic.on(e);
+        foeFx.on(e);
         switch (e.e) {
           case 'shot':
             attacks.shot(e);
@@ -104,6 +112,8 @@ export function createFx(ctx: Ctx): Fx {
       rain.update();
       attacks.update(game, ctx.sim.state);
       scenes.update(dt, game);
+      magic.update(dt, game, ctx.sim.state);
+      foeFx.update(dt, game, ctx.sim.state);
       for (const p of pools) p.flush(clock);
     },
   };

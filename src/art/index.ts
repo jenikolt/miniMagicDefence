@@ -37,7 +37,7 @@ export function createArt(ctx: Ctx): Art {
   sun.position.set(24 - 30, 42, 24 + 12); // слева-сверху на экране, как в спрайтах
   scene.add(sun, sun.target, hemi);
   shared.tMarks.value = marks.rt.texture;
-  const glow = { mana: color('mana'), spark: color('spark'), flame: color('flame'), frost: color('frost') },
+  const glow = { mana: color('mana'), spark: color('spark'), flame: color('flame'), frost: color('frost'), gale: color('gale'), ray: color('ray'), depth: color('depth') },
     limit = [5, 9, LAMPS][ctx.quality.level],
     warm = new Map<number, number>();
   let fresh = true; // новая карта: свет сразу свой, без перехода

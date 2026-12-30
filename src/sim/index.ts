@@ -2,6 +2,8 @@
 import * as N from './numbers';
 import { Battle } from './battle';
 import { planWave, schedule } from './waves';
+import { cast } from './spells';
+import { noFoes, noSpells, plainFoe } from './migrate';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
   STATE_V,
@@ -46,16 +48,24 @@ function fresh(level: Level): State {
       relays: [],
       enemies: [],
       fires: [],
+      domes: [],
+      meteors: [],
+      lobs: [],
+      tide: 0,
+      cool: noSpells(),
       queue: [],
       next: { n: 1, groups: [] },
       stats: {
-        kills: { infantry: 0, pack: 0, armor: 0 },
+        kills: noFoes(),
         built: 0,
         relays: 0,
         lost: 0,
         aims: 0,
         manaSpent: 0,
         breach: { n: 0, e: 0, s: 0, w: 0 },
+        harm: noFoes(),
+        broke: noFoes(),
+        casts: noSpells(),
         reports: [],
       },
       nextId: 1,
@@ -129,7 +139,9 @@ export function createSim(level: Level, saved?: State): Sim {
           S = level.size;
         if (x < 0 || z < 0 || x >= S || z >= S) return no('Это уже за краем долины');
         if (level.layers.ground[z * S + x] > 1) return no('Здесь мокро: ни башня, ни призма не устоят');
-        if (!level.layers.build[z * S + x])
+        const crest = b.sight.crest(k.cell);
+        if (crest && k.do === 'build') return no('На темени утёса удержится только призма');
+        if (!crest && !level.layers.build[z * S + x])
           return no(
             level.layers.height[z * S + x] ? 'На склоне башня не устоит. Ищите ровную площадку' : 'Слишком близко к замку или к краю',
           );
@@ -165,6 +177,14 @@ export function createSim(level: Level, saved?: State): Sim {
         return s.crystals.length >= MAX_CRYSTALS ? no('На стенах больше нет места') : pay();
       case 'wave':
         return s.phase === 'calm' ? YES : no('Волна уже идёт');
+      case 'cast': {
+        const c = N.SPELL[k.spell];
+        if (s.phase !== 'wave') return no('Заклинания берегут для боя');
+        if (s.cool[k.spell] > 0) return no(`Ещё не готово: ${Math.ceil(s.cool[k.spell])} с`);
+        if (s.store.mana < c.cost) return no(`Мало маны в хранилище: нужно ${c.cost}, есть ${Math.floor(s.store.mana)}`);
+        if (k.spell !== 'tide' && (!k.at || k.at.x < 0 || k.at.z < 0 || k.at.x >= level.size || k.at.z >= level.size)) return no('Выберите место в долине');
+        return YES;
+      }
     }
   }
   function price(k: Command): number {
@@ -215,6 +235,8 @@ export function createSim(level: Level, saved?: State): Sim {
           hungry: false,
           spent: cost,
           kills: 0,
+          target: null,
+          heat: 0,
         });
         s.stats.built++;
         pend.push({ e: 'built', tower: id, kind: k.kind });
@@ -230,7 +252,8 @@ export function createSim(level: Level, saved?: State): Sim {
         s.relays.push({
           id,
           cell,
-          hill: level.layers.build[cell.z * level.size + cell.x] === 2,
+          hill: b.sight.crest(cell) || level.layers.build[cell.z * level.size + cell.x] === 2,
+          crest: b.sight.crest(cell),
           hp: N.RELAY.hp,
           maxHp: N.RELAY.hp,
           spent: cost,
@@ -293,6 +316,9 @@ export function createSim(level: Level, saved?: State): Sim {
         if (t) aim(id, t.id, true, pend);
         return { ok: true, id };
       }
+      case 'cast':
+        cast(b, k.spell, k.at, pend);
+        return YES;
       case 'wave':
         wave(pend);
         return YES;
@@ -354,25 +380,28 @@ export function createSim(level: Level, saved?: State): Sim {
     sourceRate: lv => N.sourceRate(lv) * level.mission.source,
     route: cell => b.sight.route(cell),
     shadow: () => b.sight.shadow(),
-    relayAt: cell => ({ feeds: b.sight.feeds(cell, s.towers), lights: b.sight.lights(cell) }),
+    relayAt: cell => ({ feeds: b.sight.feeds(cell, s.towers), lights: b.sight.lights(cell), crest: b.sight.crest(cell) }),
     relay: N.RELAY,
+    crest: N.CREST,
+    spell: N.spell,
     snapshot: () => structuredClone(s),
   };
 }
 
 /** Толпа для проб и снимков: n врагов вокруг замка, волна считается идущей. */
-export function crowd(s: State, level: Level, n: number, r0 = 6, r1 = 17) {
-  const kinds: EnemyKind[] = ['infantry', 'pack', 'armor'];
+export function crowd(s: State, level: Level, n: number, r0 = 6, r1 = 17, kinds: readonly EnemyKind[] = ['infantry', 'pack', 'armor']) {
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996,
       r = r0 + ((i * 0.618) % 1) * (r1 - r0),
-      kind = kinds[i % 3],
+      kind = kinds[i % kinds.length],
       hp = N.FOE[kind].hp,
       x = level.castle.x + 0.5 + Math.cos(a) * r,
       z = level.castle.z + 0.5 + Math.sin(a) * r,
       e: Enemy = {
         id: s.nextId++,
         kind,
+        ...plainFoe(),
+        layer: N.FOE[kind].layer,
         x,
         z,
         dir: Math.atan2(-Math.cos(a), -Math.sin(a)),

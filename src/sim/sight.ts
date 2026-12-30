@@ -1,14 +1,22 @@
 // Дорога луча: утёсы закрывают, ретрансляторы обводят. Считается от середины замка, для всех кристаллов одинаково.
-import { RELAY } from './numbers';
+import { CREST, RELAY } from './numbers';
 import { CRAG, type Cell, type Level, type Relay, type Tower } from './schema';
 export class Sight {
   /** Ретрансляторы, до которых мана доходит: путь к каждому, сам он в пути последний. */
   private net = new Map<number, number[]>();
   private relays: readonly Relay[] = [];
   private shade: Uint8Array | null = null;
-  constructor(readonly level: Level) {}
+  private crests = new Set<number>();
+  constructor(readonly level: Level) {
+    for (const h of level.hills) if (h.crest) this.crests.add(h.crest.z * level.size + h.crest.x);
+  }
+  /** Темя утёса: призма здесь выше всех скал. */
+  crest(c: Cell) {
+    return this.crests.has(c.z * this.level.size + c.x);
+  }
   /** Свободна ли прямая между серединами клеток: ни одной клетки утёса на ней. */
   clear(a: Cell, b: Cell) {
+    if (this.crest(a) || this.crest(b)) return true;
     const { size: S, layers } = this.level,
       dx = b.x - a.x,
       dz = b.z - a.z,
@@ -42,7 +50,7 @@ export class Sight {
       edge = next;
     }
   }
-  private near = (a: Cell, b: Cell) => Math.hypot(a.x - b.x, a.z - b.z) <= RELAY.reach;
+  private near = (a: Cell, b: Cell) => Math.hypot(a.x - b.x, a.z - b.z) <= (this.crest(a) ? CREST.reach : RELAY.reach);
   route(cell: Cell): number[] | null {
     if (this.clear(this.level.castle, cell)) return [];
     let best: number[] | null = null,
@@ -70,7 +78,7 @@ export class Sight {
     return towers
       .filter(t => this.near(cell, t.cell) && this.clear(cell, t.cell))
       .sort((a, b) => Math.hypot(a.cell.x - cell.x, a.cell.z - cell.z) - Math.hypot(b.cell.x - cell.x, b.cell.z - cell.z) || a.id - b.id)
-      .slice(0, RELAY.split)
+      .slice(0, this.crest(cell) ? CREST.split : RELAY.split)
       .map(t => t.id);
   }
   /** Сколько строительных клеток выйдет из тени, если поставить здесь ретранслятор. */
@@ -78,7 +86,7 @@ export class Sight {
     if (!this.route(cell)) return 0;
     const S = this.level.size,
       sh = this.shadow(),
-      R = RELAY.reach;
+      R = this.crest(cell) ? CREST.reach : RELAY.reach;
     let n = 0;
     for (let z = Math.max(0, cell.z - R); z <= Math.min(S - 1, cell.z + R); z++)
       for (let x = Math.max(0, cell.x - R); x <= Math.min(S - 1, cell.x + R); x++) {

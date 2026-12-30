@@ -1,28 +1,56 @@
 // Старые сохранения: карта и партия первой итерации переводятся в нынешний вид. Правила карты при этом не меняются.
 import { START } from './numbers';
-import { LEVEL_V, STATE_V, type Level, type Mission, type State } from './schema';
+import { CRAG, LEVEL_V, STATE_V, type Cell, type Hill, type Level, type Mission, type State } from './schema';
+export const evenly = (): Mission['enemyWeights'] => ({ infantry: 1, pack: 1, armor: 1, flyer: 1, digger: 1, siege: 1, leech: 1, shaman: 1 });
+/** Темя утёса: клетка вершины, ближе всех к её середине. */
+export function crestOf(cells: Cell[], height: Uint8Array, size: number): Cell | null {
+  const top = cells.filter(c => height[c.z * size + c.x] >= CRAG),
+    x = top.reduce((n, c) => n + c.x, 0) / top.length,
+    z = top.reduce((n, c) => n + c.z, 0) / top.length;
+  return top.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] ?? null;
+}
 export const plainMission = (): Mission => ({
   lesson: false,
   startPoints: START.points,
   startCrystals: START.crystals,
   source: 1,
   waves: 1,
-  enemyWeights: { infantry: 1, pack: 1, armor: 1 },
+  enemyWeights: evenly(),
   modifiers: [],
 });
 /** null — карта новее игры или испорчена. */
 export function liftLevel(l: Level): Level | null {
   if (!l?.layers?.height || !(l.version <= LEVEL_V)) return null;
-  return { ...l, mission: l.mission ?? plainMission(), hills: l.hills.map(h => ({ ...h, crag: h.crag ?? false })) };
+  const m = l.mission ?? plainMission(),
+    hill = (h: Hill): Hill => ({ ...h, crag: h.crag ?? false, crest: h.crest ?? (h.crag ? crestOf(h.cells, l.layers.height, l.size) : null) });
+  return { ...l, mission: { ...m, enemyWeights: { ...evenly(), ...m.enemyWeights } }, hills: l.hills.map(hill) };
 }
+/** Поля врага, которых не было до третьей итерации. */
+export const plainFoe = () => ({ layer: 'ground' as const, ward: 0, down: 0, goal: null, rise: 0, beam: null, fed: 0 });
+export const noFoes = () => ({ infantry: 0, pack: 0, armor: 0, flyer: 0, digger: 0, siege: 0, leech: 0, shaman: 0 });
+export const noSpells = () => ({ meteor: 0, quake: 0, dome: 0, tide: 0 });
 /** null — партия устарела: карту можно сыграть заново. */
 export function liftState(s: State): State | null {
   if (!s?.towers || !(s.v <= STATE_V)) return null;
   return {
     ...s,
     v: STATE_V,
-    relays: s.relays ?? [],
-    stats: { ...s.stats, relays: s.stats.relays ?? 0 },
+    towers: s.towers.map(t => ({ ...t, target: t.target ?? null, heat: t.heat ?? 0 })),
+    relays: (s.relays ?? []).map(r => ({ ...r, crest: r.crest ?? false })),
+    enemies: s.enemies.map(e => ({ ...e, ...plainFoe(), ...e })),
+    domes: s.domes ?? [],
+    meteors: s.meteors ?? [],
+    lobs: s.lobs ?? [],
+    tide: s.tide ?? 0,
+    cool: s.cool ?? noSpells(),
+    stats: {
+      ...s.stats,
+      relays: s.stats.relays ?? 0,
+      kills: { ...noFoes(), ...s.stats.kills },
+      harm: s.stats.harm ?? noFoes(),
+      broke: s.stats.broke ?? noFoes(),
+      casts: s.stats.casts ?? noSpells(),
+    },
     crystals: s.crystals.map(c => ({ ...c, via: c.via ?? [] })),
   };
 }

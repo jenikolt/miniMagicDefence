@@ -4,10 +4,10 @@ import pal from './palette.json';
 import type { MatName, Mats } from '../core/types';
 import type { Look } from './glsl-model';
 import { ArtMaterial } from './shade';
-const GLOW: Partial<Record<MatName, number>> = { window: 1.15, mana: 1.15, spark: 1.2, flame: 1.3, frost: 1.05 };
+const GLOW: Partial<Record<MatName, number>> = { window: 1.15, mana: 1.15, spark: 1.2, flame: 1.3, frost: 1.05, gale: 1.05, ray: 1.25, depth: 1.2 };
 const LOOKS: Partial<Record<MatName | 'brick', Look>> = {
   stone: 'masonry', stoneDark: 'masonry', stoneLight: 'masonry', brick: 'masonry', roof: 'roof', wood: 'wood', woodDark: 'wood', bark: 'wood', iron: 'metal', gold: 'metal',
-  cloth: 'cloth', leaf: 'foliage', leafDark: 'foliage', moss: 'foliage', rock: 'rock', mana: 'gem', spark: 'gem', flame: 'gem', frost: 'gem',
+  cloth: 'cloth', leaf: 'foliage', leafDark: 'foliage', moss: 'foliage', rock: 'rock', mana: 'gem', spark: 'gem', flame: 'gem', frost: 'gem', gale: 'gem', ray: 'gem', depth: 'gem',
 };
 export const color = (n: keyof typeof pal) => new THREE.Color(pal[n]);
 export function createMats(): Mats {

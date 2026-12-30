@@ -3,7 +3,7 @@ import { traits } from './face';
 import { bestMast } from './masts';
 import { roads } from './roads';
 import { BEAM, FOE, lift, reach } from './numbers';
-import type { Cell, Command, Level, Sim, Tower, TowerKind } from './schema';
+import { TOWER_KINDS, type Cell, type Command, type Level, type Sim, type Tower, type TowerKind } from './schema';
 export interface Hint {
   /** relay — призма осветит закрытые места; dark — башня в тени утёса без луча: призму не ставили или её сломали. */
   why: 'relay' | 'dark' | 'free' | 'repair' | 'cover' | 'source' | 'crystal' | 'upgrade' | 'hungry' | 'double' | 'dry' | 'wall';
@@ -78,9 +78,13 @@ export function bestKind(sim: Sim): TowerKind {
       spark: 1.2 * (m.includes('storm') ? 1.8 : 1) * (m.includes('swarm') ? 1.4 : 1) * (wet ? 1.4 : 1),
       flame: (iron ? 1.5 : 1.1) * (m.includes('storm') ? 0.7 : 1) * (m.includes('swarm') ? 0.7 : 1),
       frost: 0.6,
-    },
+      // черновик: ответ на новых врагов, когда они близко
+      ray: next.n > 4 ? 0.6 : 0,
+      gale: next.groups.some(g => g.kind === 'flyer') || next.n > 7 ? 0.7 : 0,
+      depth: next.groups.some(g => g.kind === 'digger') || next.n > 9 ? 0.6 : 0,
+    } as Record<TowerKind, number>,
     lack = (k: TowerKind) => (towers.filter(t => t.kind === k).length + (k === 'frost' ? 0.6 : 0.5)) / part[k];
-  return (['spark', 'flame', 'frost'] as TowerKind[]).sort((a, b) => lack(a) - lack(b))[0];
+  return TOWER_KINDS.filter(k => part[k] > 0).sort((a, b) => lack(a) - lack(b))[0];
 }
 
 /** Отряд, который бьёт стену: с какой стороны сильнее всего и где его середина. Одиночку замок сожжёт сам. */

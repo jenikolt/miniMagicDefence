@@ -1,5 +1,5 @@
 // Волны: бюджет, направления, порядок подхода.
-import { FOE, roll } from './numbers';
+import { FOE, SINCE, roll } from './numbers';
 import { roads } from './roads';
 import type { EnemyKind, Level, State, WavePlan } from './schema';
 /** Сначала волны растут быстро (игрок застраивается), потом ровно на 15 %. */
@@ -66,7 +66,10 @@ export function planWave(s: State, level: Level): WavePlan {
         ['infantry', lean('infantry') * (face < 0.4 ? 0.6 : 0.3)],
         ['pack', lean('pack') * (face >= 0.4 && face < 0.7 ? 0.6 : 0.28)],
         ['armor', n < iron ? 0 : lean('armor') * (face >= 0.7 ? 0.6 : 0.28)],
+        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((k): [EnemyKind, number] => [k, n < SINCE[k] ? 0 : want[k] * (k === 'shaman' ? 0.12 : 0.2)]),
       ],
+      // первая встреча: новый враг приходит непременно, одним отрядом
+      fresh = kinds.map(k => k[0]).find(k => SINCE[k] === n && SINCE[k] > 5),
       total = kinds.reduce((a, k) => a + k[1], 0),
       share = Array.from({ length: parts }, () => 0.7 + roll(s) * 0.6),
       all = share.reduce((a, b) => a + b, 0);
@@ -83,7 +86,8 @@ export function planWave(s: State, level: Level): WavePlan {
       // до зрелой обороны латники не идут со всех сторон разом: иначе партию решает жребий
       if (kind === 'armor' && groups.filter(g => g.kind === 'armor').length >= 1 + +(want.armor > 1.5) + (n > 12 ? 2 : 0))
         kind = 'infantry';
-      if (kind === was && parts === 2) kind = kind === 'pack' ? 'infantry' : 'pack';
+      if (fresh && i === 1) kind = fresh;
+      else if (kind === was && parts === 2) kind = kind === 'pack' ? 'infantry' : 'pack';
       const gate = i ? pick([prev]) : main;
       add(kind, share[i] / all, gate);
       prev = gate;

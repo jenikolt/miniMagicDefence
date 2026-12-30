@@ -19,10 +19,12 @@ export const UP = [-s30 * c, c30, -s30 * c] as const;
 export const BACK = [c30 * c, s30, c30 * c] as const;
 
 /** Точки на моделях, единицы от середины основания. */
-export const TOWER_TOP = { spark: 1.95, flame: 1.7, frost: 1.9 } as const; // отсюда вылетает магия, сюда приходит луч
+export const TOWER_TOP = { spark: 1.95, flame: 1.7, frost: 1.9, gale: 1.9, ray: 2.05, depth: 1.45 } as const; // отсюда вылетает магия, сюда приходит луч
 export const RELAY_TOP = 1.75; // сюда приходит луч у ретранслятора и отсюда расходится
 /** Камни на утёсе (height 4, верх клетки 2.8) поднимаются до этой высоты: видно, что лучу не пройти. */
 export const CRAG_TOP = 3.9;
+/** Летуны держатся на этой высоте над землёй (над холмом — над его верхом, перепад сглажен). */
+export const FLY_Y = 1.7;
 export const CRYSTAL_RING = { r: 1.75, y: 2.7 } as const; // кристаллы стоят по кругу на стенах замка
 export const SOURCE_TOP = 4.6; // верх источника в донжоне
 export const MAX_CRYSTALS = 8;

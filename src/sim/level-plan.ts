@@ -1,5 +1,6 @@
 // Замысел карты: лицо, условия, входы, земля. Рисуется формулами, в матрицы переводит level-carve.ts.
 import { DROUGHT, START } from './numbers';
+import { evenly } from './migrate';
 import type { Face } from './face';
 import type { Gate, Ground, Mission, ModifierId, Side } from './schema';
 export const SIZE = 48;
@@ -50,7 +51,7 @@ export function missionOf(R: () => number, face: Face, lesson: boolean): Mission
       source: 1,
       // поправка по замерам ботов: болото задерживает врагов, в открытой долине спрятаться не за что
       waves: lesson ? 1 : face === 'swamp' ? 1.12 : face === 'open' ? 0.95 : 1,
-      enemyWeights: { infantry: 1, pack: 1, armor: 1 },
+      enemyWeights: evenly(),
       modifiers: [],
     },
     [a, b, pickA, pickB] = [R(), R(), R(), R()];
@@ -62,8 +63,8 @@ export function missionOf(R: () => number, face: Face, lesson: boolean): Mission
     if (id === 'drought') {
       m.source = DROUGHT.source;
       m.startPoints += DROUGHT.points;
-    } else if (id === 'swarm') m.enemyWeights = { infantry: 0.5, pack: 4, armor: 0.5 };
-    else if (id === 'iron') m.enemyWeights = { infantry: 0.5, pack: 0.4, armor: 4 };
+    } else if (id === 'swarm') m.enemyWeights = { ...evenly(), infantry: 0.5, pack: 4, armor: 0.5 };
+    else if (id === 'iron') m.enemyWeights = { ...evenly(), infantry: 0.5, pack: 0.4, armor: 4 };
     m.waves *= { drought: 0.95, storm: 0.95, fog: 0.9, swarm: 1, iron: 0.92 }[id];
   }
   return m;

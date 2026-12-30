@@ -1,6 +1,6 @@
 // Все числа баланса и формулы цен. Проверяются ботами: node qa/bots.mjs, выводы — docs/GAME.md.
-import { TOWERS } from '../game/content';
-import type { EnemyKind, Level, State, Tower, TowerInfo, TowerKind } from './schema';
+import { SPELLS, TOWERS } from '../game/content';
+import type { EnemyKind, Layer, Level, SpellInfo, SpellKind, State, Tower, TowerInfo, TowerKind } from './schema';
 
 /** Мана в секунду через один кристалл. */
 export const BEAM = 4;
@@ -31,6 +31,9 @@ export const KIND: Record<TowerKind, Kind> = {
   spark: { cost: 60, range: 4.5, damage: 9.5, rate: 1, shot: 3 },
   flame: { cost: 70, range: 4.2, damage: 6, rate: 0.5, shot: 6 }, // damage — урон огня в секунду
   frost: { cost: 50, range: 4.1, damage: 3, rate: 0.7, shot: 4 },
+  gale: { cost: 60, range: 4.8, damage: 5, rate: 0.6, shot: 4.5 },
+  ray: { cost: 85, range: 5.2, damage: 2.6, rate: 5, shot: 0.65 }, // непрерывный: пять ударов в секунду
+  depth: { cost: 65, range: 4.6, damage: 16, rate: 0.5, shot: 5.5 },
 };
 /** Дальность за ступень холма и за уровень. */
 export const RANGE_STEP = 0.7;
@@ -48,6 +51,21 @@ export const CHAIN_FADE = 0.85;
 export const CHAIN_JUMP = 2.2;
 export const FIRE = { r: 1.15, rStep: 0.12, left: 3.2, rest: 0.3 }; // rest — доля урона от второго и следующих пожаров
 export const FROST = { r: 1.5, rStep: 0.3, chill: 1.9, chillStep: 0.45, slow: 0.5 };
+/** Вихрь: r — порыв, push — на сколько клеток отбрасывает лёгкого, down — сколько секунд сбитый летун лежит, air — во столько раз больнее летунам. */
+export const GALE = { r: 1.5, rStep: 0.2, push: 1.1, down: 3.2, downStep: 0.6, air: 2.5 };
+/** Луч: warm — за сколько секунд разогревается до hot-кратного урона; turn — пауза при смене цели. */
+export const RAY = { warm: 3, hot: 2.2, turn: 0.35 };
+/** Глубина: ground — доля урона по тем, кто на поверхности. */
+export const DEPTH = { ground: 0.3 };
+/** Кого башня вообще достаёт. */
+export const REACHES: Record<TowerKind, readonly Layer[]> = {
+  spark: ['ground', 'air'],
+  flame: ['ground'],
+  frost: ['ground', 'air'],
+  gale: ['ground', 'air'],
+  ray: ['ground', 'air'],
+  depth: ['ground', 'under'],
+};
 /** Два луча: чаще, сильнее, но мана тратится быстрее, чем растёт урон. */
 export const BOOST = { rate: 0.35, damage: 0.5, shot: 0.9, need: 1.2 };
 
@@ -61,6 +79,8 @@ export const maxMana = (kind: TowerKind, level: number) => Math.round(drain(kind
 /** Ретранслятор: reach — докуда светит, split — на сколько башен делит, loss — доля маны, теряемая на каждом,
  * draw — во сколько раз больше обычного берёт у источника луч, наведённый на саму призму: кристаллы бережёт, источник нет. */
 export const RELAY = { cost: 30, grow: 1.4, reach: 8, split: 3, loss: 0.15, draw: 2, hp: 14 };
+/** Призма на темени утёса ловит ману неба: светит сама (gift маны в секунду), дальше и на большее число башен, ничего не теряя. */
+export const CREST = { reach: 14, split: 4, gift: 10 };
 export const maxHp = (level: number) => 30 + 14 * (level - 1);
 
 // ——— цены
@@ -87,12 +107,45 @@ export interface Foe {
   /** Доля урона от огня: быстрые проскакивают. */
   flame: number;
   size: number;
+  layer: Layer;
+  /** 0 — Вихрь отбрасывает как пушинку, 1 — не сдвинуть. */
+  weight: number;
 }
 export const FOE: Record<EnemyKind, Foe> = {
-  infantry: { hp: 34, speed: 0.95, hit: 1.5, every: 1.2, points: 5, cost: 1, spark: 1, flame: 1, size: 0.5 },
-  pack: { hp: 15, speed: 1.75, hit: 0.8, every: 0.8, points: 2, cost: 0.5, spark: 1, flame: 0.35, size: 0.45 },
-  armor: { hp: 110, speed: 0.68, hit: 5, every: 1.8, points: 15, cost: 3, spark: 0.3, flame: 1, size: 0.7 },
+  infantry: { hp: 34, speed: 0.95, hit: 1.5, every: 1.2, points: 5, cost: 1, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.2 },
+  pack: { hp: 15, speed: 1.75, hit: 0.8, every: 0.8, points: 2, cost: 0.5, spark: 1, flame: 0.35, size: 0.45, layer: 'ground', weight: 0 },
+  armor: { hp: 110, speed: 0.68, hit: 5, every: 1.8, points: 15, cost: 3, spark: 0.3, flame: 1, size: 0.7, layer: 'ground', weight: 0.8 },
+  flyer: { hp: 24, speed: 1.25, hit: 1.3, every: 1.1, points: 7, cost: 1.2, spark: 1, flame: 1, size: 0.5, layer: 'air', weight: 0 },
+  digger: { hp: 46, speed: 0.8, hit: 3, every: 1.3, points: 9, cost: 1.8, spark: 1, flame: 1, size: 0.5, layer: 'under', weight: 0.4 },
+  siege: { hp: 85, speed: 0.55, hit: 7, every: 4, points: 18, cost: 3.2, spark: 0.6, flame: 1, size: 0.8, layer: 'ground', weight: 0.9 },
+  leech: { hp: 42, speed: 1, hit: 1.5, every: 1.2, points: 10, cost: 1.8, spark: 1, flame: 1, size: 0.55, layer: 'ground', weight: 0.3 },
+  shaman: { hp: 55, speed: 0.85, hit: 1, every: 1.5, points: 14, cost: 2.6, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.3 },
 };
+/** С какой волны приходит. */
+export const SINCE: Record<EnemyKind, number> = { infantry: 1, pack: 3, armor: 5, flyer: 7, digger: 9, siege: 12, leech: 14, shaman: 16 };
+/** Летун: hunts — доля тех, кто сворачивает к башням рядом (ближе near клеток), остальные летят к замку. */
+export const FLYER = { hunts: 0.45, near: 3 };
+/** Землекоп: rise — секунд роет вверх на месте выхода. За это время выход видно. */
+export const DIGGER = { rise: 3 };
+/** Осадный: с какого расстояния бьёт и сколько летит снаряд. */
+export const SIEGE = { range: 6.5, fly: 1.3 };
+/** Пожиратель: senses — с какого расстояния чует луч, drink — маны в секунду, full — насытился и пошёл дальше. */
+export const LEECH = { senses: 3.5, drink: 2.5, full: 28 };
+/** Шаман: раз в every секунд даёт щит (доля здоровья) соседям не дальше r, не больше many. */
+export const SHAMAN = { every: 5, r: 2.4, part: 0.45, many: 6 };
+
+// ——— заклинания
+export const SPELL: Record<SpellKind, { cost: number; cool: number; r: number }> = {
+  meteor: { cost: 28, cool: 10, r: 2.1 },
+  quake: { cost: 20, cool: 12, r: 4.5 },
+  dome: { cost: 22, cool: 14, r: 2.4 },
+  tide: { cost: 30, cool: 20, r: 0 },
+};
+export const METEOR = { damage: 45, step: 0.3, fly: 0.9 }; // step — прибавка за уровень источника
+export const QUAKE = { damage: 8, down: 1.6, stun: 0.9 };
+export const DOME = { left: 8 };
+export const TIDE = { left: 6, k: 2 };
+export const spell = (kind: SpellKind): SpellInfo => ({ ...SPELLS[kind], ...SPELL[kind] });
 
 /** Во сколько раз медленнее идут по болоту и броду. */
 export const WADE = { swamp: 0.55, ford: 0.75 };

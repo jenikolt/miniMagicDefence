@@ -1,6 +1,7 @@
 // Из замысла в матрицы: земля → утёсы → ближние холмы → дальние у настоящих дорог → тропы → украшения.
 import { Field } from './field';
 import { SIZE, type Mound, type Plan } from './level-plan';
+import { crestOf } from './migrate';
 import { CASTLE, CRAG, LEVEL_V, type Cell, type Hill, type LayerName, type Level } from './schema';
 export const LAYERS: LayerName[] = ['height', 'ground', 'moveCost', 'rock', 'build', 'decor'];
 /** moveCost: 2 тропа, 3 трава, 4 брод, 6 болото, 255 — холм, вода, замок. */
@@ -122,7 +123,7 @@ export function carve(seed: number, plan: Plan, R: () => number): Level {
       for (const t of tops)
         if (slots.length < p.slots && !slots.some(q => Math.max(Math.abs(q.x - t.x), Math.abs(q.z - t.z)) < 2)) slots.push(t);
       mounds.push(p);
-      if (cells.length) hills.push({ cells, slots, height: p.height, crag: p.crag });
+      if (cells.length) hills.push({ cells, slots, height: p.height, crag: p.crag, crest: p.crag ? crestOf(cells, height, S) : null });
     },
     roads = () => {
       for (let i = 0; i < S * S; i++) {
@@ -285,6 +286,8 @@ function dress(l: Level, R: () => number) {
         r2 = R(),
         round = [k - 1, k + 1, k - S, k + S];
       if (height[k] === CRAG) {
+        // темя утёса ровное: туда встаёт призма
+        if (l.hills.some(h => h.crest && h.crest.x === x && h.crest.z === z)) continue;
         if (r < 0.25 || round.some(i => (height[i] ?? 0) < CRAG)) decor[k] = 6;
         continue;
       }

@@ -1,6 +1,7 @@
 // Снимок игры в Chrome на видеокарте. Цикл не крутится: кадры считает step(). Очередь — два браузера на проект.
 // node tools/shot.mjs --name=art-hall --size=1280x720 [--dpr=1] [--touch] [--quality=0..2] [--px=2 игровой пиксель] [--at=x,z середина кадра]
 //   --seed=7 — карта; --crowd=250 — толпа врагов; --towers=spark:20,20;flame:28,18 — башни; без них --set=1 ставит по башне на ближние места
+//   --kinds=flyer,digger — кто в толпе (по умолчанию первые трое; all — все восемь); --mana=99 — запас хранилища для заклинаний
 //   --wave=N — пропустить время до волны N; --t=1 — сколько секунд прожить до снимка (правила идут); --paused — правила стоят
 //   --frames="0.4;1.2" — серия через столько секунд; --hud — показать интерфейс игры; --only=world,fx — остальные части заменить пустышками
 //   --js=код до съёмки (async; P=__mmd, c=ctx, s=sim); --after=код перед каждым кадром; --eval=выражение — напечатать; --crop=x,y,w,h; --zoom=3 — увеличить вырезку
@@ -50,7 +51,8 @@ try {
       if (!r.ok) console.warn('башня не встала', kind, x, z, r.why);
     }
     c.flush();
-    if (a.crowd) P.crowd(s, +a.crowd);
+    if (a.mana) s.state.store.max = s.state.store.mana = +a.mana;
+    if (a.crowd) P.crowd(s, +a.crowd, a.kinds === 'all' ? ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman'] : a.kinds?.split(','));
     if (a.wave) for (let i = 0; i < 3e5 && s.state.wave < +a.wave && s.state.phase !== 'over'; i++) { if (s.state.phase === 'calm') s.act({ do: 'wave' }); s.step(); }
     if (a.crowd || a.wave) c.use(s);
     c.run.paused = !!a.paused || (!a.crowd && !a.wave && !a.run);

@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import meta from '../../assets/sprites/enemies.json';
 import type { Ctx } from '../core/types';
 import type { Enemy, EnemyKind } from '../sim/schema';
-import { PPU, PPU_Y, groundY } from '../core/layout';
+import { FLY_Y, PPU, PPU_Y, groundY } from '../core/layout';
 import { clamp, damp } from '../core/anim';
 const MAX = 420, // 250 живых и лежащие
   LIE = 1.6, // секунд лежит и рассыпается
   /** Клеток за полный круг шага: столько проходит стоящая ступня, иначе ноги скользят. */
-  STRIDE: Record<EnemyKind, number> = { infantry: 1.16, pack: 1.05, armor: 0.8 },
+  STRIDE: Record<EnemyKind, number> = { infantry: 1.16, pack: 1.05, armor: 0.8, flyer: 1.4, digger: 1.1, siege: 0.9, leech: 1, shaman: 1.1 },
   /** Плавность на глаз: правила расталкивают толпу рывками, картинка догоняет их с этой скоростью, 1/с. */
   FOLLOW = 11,
   { walk: WALK, hit: HIT, die: DIE } = meta;
@@ -42,6 +42,7 @@ interface Foe {
   dead: number;
   seen: boolean;
   act: Enemy['act'];
+  layer: Enemy['layer'];
   h: number;
 }
 const VERT = `
@@ -140,7 +141,7 @@ export class Foes {
   }
   private add(e: Enemy) {
     const h = kindOf(e.kind).h,
-      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, hit: -1, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h };
+      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, hit: -1, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, layer: e.layer, h };
     this.map.set(e.id, f);
     this.list.push(f);
     return f;
@@ -154,6 +155,7 @@ export class Foes {
       f.nx = e.x;
       f.nz = e.z;
       f.act = e.act;
+      f.layer = e.layer;
       f.chill = e.chill;
       f.burn = e.burn;
       f.hp = e.hp / e.maxHp;
@@ -191,12 +193,13 @@ export class Foes {
         if (f.act === 'walk') f.walk = (f.walk + Math.hypot(x - f.x, z - f.z) / STRIDE[f.kind]) % 1;
         f.x = x;
         f.z = z;
-        f.y = damp(f.y, groundY(sim.level, x, z), 14, dt);
+        f.y = damp(f.y, groundY(sim.level, x, z) + (f.layer === 'air' ? FLY_Y : 0), f.layer === 'air' ? 3 : 14, dt);
         if (Math.abs(turn(f.dir - Math.PI / 4 - (f.face * Math.PI) / 4)) > Math.PI / 8 + 0.14) f.face = sector(f.dir);
       }
       f.flash = Math.max(0, f.flash - dt * 6);
       if (f.hit >= 0 && (f.hit += game * 1.9) >= 1) f.hit = -1;
-      if (n >= MAX || !stage.sees(f.x, f.z, 1.5)) continue;
+      // под землёй спрайта нет: бугор рисуют эффекты
+      if (n >= MAX || (f.layer === 'under' && f.dead < 0) || !stage.sees(f.x, f.z, 1.5)) continue;
       const k = f.dead >= 0 ? WALK + HIT + Math.min(DIE - 1, Math.floor(f.dead * 18)) : f.hit >= 0 ? WALK + Math.min(HIT - 1, Math.floor(f.hit * HIT)) : Math.floor(f.walk * WALK) % WALK,
         fade = f.dead > 0.7 ? clamp((f.dead - 0.7) / (LIE - 0.7), 0.02, 0.97) : 0,
         cold = Math.min(1, f.chill * 2),

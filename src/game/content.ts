@@ -3,11 +3,14 @@ import { mapStory } from './content-map';
 export { MODIFIERS, mapName, mapNotes, type MapNote } from './content-map';
 import { RELAY as MAST, sourceCost } from '../sim/numbers';
 import { worthy } from '../sim/masts';
-import type { EnemyKind, Level, Side, State, TowerKind } from '../sim/schema';
+import type { EnemyKind, Level, Side, SpellKind, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
   spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая и мокрые враги', bad: 'латники' },
   flame: { name: 'Пламя', about: 'Поджигает землю под ногами', good: 'пехота и латники', bad: 'быстрые, болото и брод' },
   frost: { name: 'Стужа', about: 'Замедляет вдвое всех в круге', good: 'рядом с другой башней', bad: 'почти не ранит' },
+  ray: { name: 'Луч', about: 'Жжёт одного врага, и чем дольше, тем сильнее', good: 'латники, осадные', bad: 'стаи: пока переведёт, добегут' },
+  gale: { name: 'Вихрь', about: 'Сбивает летунов на землю и отбрасывает лёгких', good: 'летуны', bad: 'тяжёлые, урон мал' },
+  depth: { name: 'Глубина', about: 'Бьёт под землёй всех, кто рядом', good: 'землекопы', bad: 'летуны, остальных едва тревожит' },
 };
 /** Ретранслятор: about — что делает, how — куда ставить. */
 export const RELAY = {
@@ -22,8 +25,13 @@ export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: str
     name: 'Панцирник',
     many: 'Панцирники',
     about: 'Идёт медленно: торопиться в таких латах незачем',
-    answer: 'Пламя или Искра с двумя лучами',
+    answer: 'Пламя, Луч или Искра с двумя лучами',
   },
+  flyer: { name: 'Летун', many: 'Летуны', about: 'Летит прямо к замку: холмы ему не помеха, огонь на земле не достаёт', answer: 'Вихрь или Искра' },
+  digger: { name: 'Землекоп', many: 'Землекопы', about: 'Идёт под холмами и выходит у башни или у стены. Бугор показывает, где он сейчас, трещины — где выйдет', answer: 'Глубина или Дрожь земли' },
+  siege: { name: 'Осадный', many: 'Осадные', about: 'Встаёт поодаль и бьёт башни даже на холмах', answer: 'Луч или Метеор, а башню закроет Купол' },
+  leech: { name: 'Пожиратель маны', many: 'Пожиратели маны', about: 'Идёт на луч и пьёт из него ману', answer: 'переведите луч или бейте Искрой' },
+  shaman: { name: 'Шаман', many: 'Шаманы', about: 'Закрывает соседей щитом', answer: 'Луч или Метеор' },
 };
 
 /** Шаг обучения: goal виден всегда, hint — после паузы без действия. ready и done знают партию и карту; без карты шаги идут везде. */
@@ -189,3 +197,9 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
     advice,
   };
 }
+export const SPELLS: Record<SpellKind, { name: string; about: string; good: string }> = {
+  meteor: { name: 'Метеор', about: 'Падает с неба и бьёт всех в круге', good: 'толпа, осадные и шаманы' },
+  quake: { name: 'Дрожь земли', about: 'Выбрасывает землекопов наружу и сбивает с ног идущих', good: 'землекопы' },
+  dome: { name: 'Купол', about: 'Восемь секунд не пропускает удары по башне или стене', good: 'осадные и прорыв у стены' },
+  tide: { name: 'Прилив', about: 'Шесть секунд все лучи несут вдвое больше маны', good: 'когда горячо везде' },
+};

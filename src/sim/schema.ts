@@ -4,8 +4,17 @@
 /** Шаг правил, секунды. Картинка сама сглаживает движение между шагами. */
 export const STEP = 1 / 30;
 
-export type TowerKind = 'spark' | 'flame' | 'frost';
-export type EnemyKind = 'infantry' | 'pack' | 'armor';
+/** gale — Вихрь, ray — Луч (башня; луч маны из замка — beam), depth — Глубина. */
+export type TowerKind = 'spark' | 'flame' | 'frost' | 'gale' | 'ray' | 'depth';
+export const TOWER_KINDS: readonly TowerKind[] = ['spark', 'flame', 'frost', 'ray', 'gale', 'depth'];
+/** flyer — летун, digger — землекоп, siege — осадный, leech — пожиратель маны, shaman — шаман. */
+export type EnemyKind = 'infantry' | 'pack' | 'armor' | 'flyer' | 'digger' | 'siege' | 'leech' | 'shaman';
+export const ENEMY_KINDS: readonly EnemyKind[] = ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman'];
+/** Заклинания замка тратят ману хранилища: метеор, дрожь земли, купол, прилив. */
+export type SpellKind = 'meteor' | 'quake' | 'dome' | 'tide';
+export const SPELL_KINDS: readonly SpellKind[] = ['meteor', 'quake', 'dome', 'tide'];
+/** Где враг сейчас. Летун — 'air', сбитый Вихрем — 'ground', пока e.down > 0. Землекоп — 'under', пока не вышел. */
+export type Layer = 'ground' | 'air' | 'under';
 /** 0 трава, 1 камень, 2 вода (не пройти и не построить), 3 болото (идут медленно, не построить), 4 брод (идут чуть медленнее, не построить). */
 export type Ground = 0 | 1 | 2 | 3 | 4;
 export type Side = 'n' | 'e' | 's' | 'w';
@@ -24,6 +33,8 @@ export interface Hill {
   height: number;
   /** Утёс: вершина закрывает лучи маны, мест для башен на ней нет (slots могут быть на уступе ниже). */
   crag: boolean;
+  /** Темя утёса: ровная клетка наверху, куда встаёт только призма. Луч к ней и от неё утёсы не закрывают. У холмов null. */
+  crest: Cell | null;
 }
 /** Высота утёса. Правило одно и простое: луч не проходит над клеткой такой высоты. Остальные холмы лучу не мешают. */
 export const CRAG = 4;
@@ -70,9 +81,9 @@ export interface Level {
   /** Запасная карта: генератор не справился с зерном. */
   fallback: boolean;
 }
-export const LEVEL_V = 2;
+export const LEVEL_V = 3;
 /** Версия состояния партии. */
-export const STATE_V = 2;
+export const STATE_V = 3;
 /** Сторона квадрата замка в клетках (нечётная). */
 export const CASTLE = 5;
 
@@ -108,6 +119,9 @@ export interface Tower {
   hungry: boolean;
   spent: number;
   kills: number;
+  /** Только Луч: кого жжёт (id) и как разогрелся, 0..1. Смена цели остужает. */
+  target: number | null;
+  heat: number;
 }
 /** Ретранслятор: кристалл на мачте. Две службы. Проводит луч мимо утёса: любой луч к закрытой башне сам идёт через него.
  * Делит луч: если навести кристалл на сам ретранслятор, мана расходится по видимым ему башням рядом. Хрупкий. */
@@ -115,6 +129,8 @@ export interface Relay {
   id: number;
   cell: Cell;
   hill: boolean;
+  /** Стоит на темени утёса: светит сама, без луча замка, дальше и на большее число башен. */
+  crest: boolean;
   hp: number;
   maxHp: number;
   spent: number;
@@ -124,6 +140,7 @@ export interface Relay {
 export interface Enemy {
   id: number;
   kind: EnemyKind;
+  layer: Layer;
   x: number;
   z: number;
   /** Направление движения или удара, радианы: atan2(dx, dz). */
@@ -136,10 +153,20 @@ export interface Enemy {
   chill: number;
   burn: number;
   act: 'walk' | 'hit';
-  /** Кого бьёт: id башни или ретранслятора, 'castle' или null. */
-  prey: number | 'castle' | null;
+  /** Кого бьёт: id башни или ретранслятора, 'castle', 'beam' — пожиратель пьёт луч кристалла beam, или null. */
+  prey: number | 'castle' | 'beam' | null;
   /** Секунд до следующего удара. */
   reload: number;
+  /** Щит шамана: столько урона примет вместо врага. */
+  ward: number;
+  /** Секунд лежит оглушённый: летун сбит на землю, землекоп выброшен дрожью. */
+  down: number;
+  /** Только землекоп: клетка, где он выйдет, и секунд до выхода, когда уже дошёл и роет вверх (0 — ещё идёт). */
+  goal: Cell | null;
+  rise: number;
+  /** Только пожиратель: чей луч пьёт (номер кристалла) и сколько маны уже выпил. */
+  beam: number | null;
+  fed: number;
 }
 /** Горящий участок земли. */
 export interface Fire {
@@ -150,6 +177,37 @@ export interface Fire {
   left: number;
   dps: number;
   tower: number;
+}
+/** Купол: удары по постройкам и стене под ним не доходят. */
+export interface Dome {
+  id: number;
+  x: number;
+  z: number;
+  r: number;
+  left: number;
+}
+/** Метеор в полёте: ударит через left секунд. */
+export interface Meteor {
+  id: number;
+  x: number;
+  z: number;
+  r: number;
+  left: number;
+  damage: number;
+}
+/** Снаряд осадного: летит из (x0, z0) в (x, z), всего time секунд, осталось left. */
+export interface Lob {
+  id: number;
+  x0: number;
+  z0: number;
+  x: number;
+  z: number;
+  time: number;
+  left: number;
+  prey: number | 'castle';
+  amount: number;
+  /** Кто бросил: вид важен для летописи. */
+  enemy: number;
 }
 export interface WavePlan {
   n: number;
@@ -174,8 +232,13 @@ export interface Stats {
   /** Сколько раз игрок переставил луч сам. */
   aims: number;
   manaSpent: number;
-  /** Урон замку по сторонам света: где прорвались. */
+  /** Урон замку по сторонам света и по видам врагов: где прорвались и кто. */
   breach: Record<Side, number>;
+  harm: Record<EnemyKind, number>;
+  /** Кто сломал постройки. */
+  broke: Record<EnemyKind, number>;
+  /** Сколько раз сотворено каждое заклинание. */
+  casts: Record<SpellKind, number>;
   reports: WaveReport[];
 }
 export interface State {
@@ -202,6 +265,13 @@ export interface State {
   relays: Relay[];
   enemies: Enemy[];
   fires: Fire[];
+  domes: Dome[];
+  meteors: Meteor[];
+  lobs: Lob[];
+  /** Сколько секунд ещё действует прилив; 0 — нет. */
+  tide: number;
+  /** Секунд до готовности каждого заклинания; 0 — готово. */
+  cool: Record<SpellKind, number>;
   /** Ещё не вышедшие враги идущей волны. */
   queue: { at: number; kind: EnemyKind; gate: number; power: number }[];
   next: WavePlan;
@@ -220,18 +290,44 @@ export type Command =
   | { do: 'aim'; crystal: number; tower: number | null }
   | { do: 'source' }
   | { do: 'crystal' }
+  /** at — точка карты; приливу не нужна. Купол сам притягивается к ближней постройке или стене. */
+  | { do: 'cast'; spell: SpellKind; at?: { x: number; z: number } }
   | { do: 'wave' };
 /** Отказ объясняет себя игроку: короткая фраза по-русски. */
 export type Result = { ok: true; id?: number } | { ok: false; why: string };
 
 // ——— события шага: их читают эффекты, звук, существа и интерфейс
 export type SimEvent =
-  /** spark: hits — цепь целей по порядку; flame: at — середина нового пожара; frost: at, r — круг холода. */
+  /** spark: hits — цепь целей по порядку; flame: at — середина нового пожара; frost: at, r — круг холода;
+   * gale: at, r — порыв, hits — кого задел (сбитым летунам придёт down); ray: hits — одна цель, пять раз в секунду, накал — tower.heat;
+   * depth: at — сама башня, r — волна по земле, hits — кого достала. */
   | { e: 'shot'; tower: number; kind: TowerKind; level: number; boost: number; hits: number[]; at: { x: number; z: number }; r: number }
-  | { e: 'hurt'; enemy: number; by: TowerKind; amount: number }
-  | { e: 'death'; enemy: number; kind: EnemyKind; x: number; z: number; dir: number; power: number; by: TowerKind; points: number }
+  | { e: 'hurt'; enemy: number; by: TowerKind | SpellKind; amount: number }
+  /** Щит шамана принял удар; broken — лопнул. */
+  | { e: 'ward'; enemy: number; broken: boolean }
+  | { e: 'death'; enemy: number; kind: EnemyKind; x: number; z: number; dir: number; power: number; by: TowerKind | SpellKind; points: number; layer: Layer }
   | { e: 'spawn'; enemy: number; gate: number }
+  /** Удар дошёл; у осадного — снаряд упал. */
   | { e: 'strike'; enemy: number; prey: number | 'castle'; amount: number }
+  /** Удар принял купол. */
+  | { e: 'blocked'; dome: number; x: number; z: number }
+  /** Осадный бросил снаряд (State.lobs). */
+  | { e: 'lob'; enemy: number; lob: number }
+  /** Землекоп вышел на поверхность: сам или его выбросили. */
+  | { e: 'surface'; enemy: number; x: number; z: number; forced: boolean }
+  /** Землекоп снова ушёл под землю. */
+  | { e: 'burrow'; enemy: number; x: number; z: number }
+  /** Летун сбит на землю или поднялся. */
+  | { e: 'down'; enemy: number }
+  | { e: 'takeoff'; enemy: number }
+  /** Шаман закрыл щитом соседей. */
+  | { e: 'shield'; enemy: number; hits: number[] }
+  /** Пожиратель присосался к лучу кристалла; насытился и пошёл дальше. */
+  | { e: 'drink'; enemy: number; crystal: number }
+  | { e: 'sated'; enemy: number }
+  /** Заклинание сотворено; метеор ещё летит, его удар — impact. */
+  | { e: 'cast'; spell: SpellKind; at: { x: number; z: number }; r: number }
+  | { e: 'impact'; at: { x: number; z: number }; r: number; hits: number[] }
   | { e: 'built'; tower: number; kind: TowerKind | 'relay' }
   | { e: 'upgraded'; tower: number }
   | { e: 'repaired'; tower: number }
@@ -260,6 +356,14 @@ export interface TowerInfo {
   rate: number;
   drain: number;
 }
+export interface SpellInfo {
+  name: string;
+  about: string;
+  /** Маны из хранилища, секунд до следующего раза, радиус (0 — действует везде). */
+  cost: number;
+  cool: number;
+  r: number;
+}
 export interface Sim {
   readonly level: Level;
   readonly state: State;
@@ -280,8 +384,12 @@ export interface Sim {
   /** Матрица size×size: 0 — луч доходит, 1 — тень утёса. Готовые ретрансляторы её уменьшают. Один и тот же массив, пока сеть не изменилась. */
   shadow(): Uint8Array;
   /** Каким башням раздал бы ману ретранслятор на этой клетке (id, не больше RELAY.split) и какие клетки он осветит в тени. */
-  relayAt(cell: Cell): { feeds: number[]; lights: number };
+  relayAt(cell: Cell): { feeds: number[]; lights: number; crest: boolean };
   readonly relay: { reach: number; split: number; loss: number; draw: number };
+  /** Призма на темени утёса: докуда светит, на сколько башен делит, сколько маны в секунду даёт сама. */
+  readonly crest: { reach: number; split: number; gift: number };
+  /** Цена в мане, перезарядка, радиус. Готовность — state.cool, можно ли сейчас — can({ do: 'cast' }). */
+  spell(kind: SpellKind): SpellInfo;
   /** Источник: сейчас и после улучшения, мана в секунду. */
   sourceRate(level: number): number;
   /** Предельная мощность луча одного кристалла, мана в секунду. */

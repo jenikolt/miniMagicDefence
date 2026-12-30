@@ -1,6 +1,6 @@
 // Режиссёр звука: события правил и состояние боя → голоса, петли, музыка.
 import type { Audio, Ctx, Events, Level, SimEvent } from '../core/types';
-import type { Crystal, State, Tower } from '../sim/schema';
+import type { Crystal, EnemyKind, State, Tower } from '../sim/schema';
 import { groundY } from '../core/layout';
 import { Bank } from './bank';
 import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
@@ -12,7 +12,10 @@ const span = (a: number, b: number) => a + Math.random() * (b - a);
 const STEPS = [1, 1, 0.8909, 1.1225];
 /** Секунд тишины у голодной башни между жалобами: всей обороны и одной башни. */
 const HUNGER = { wait: 0.7, all: 3.2, one: 7 };
-const WEIGHT = { infantry: 1, pack: 0.6, armor: 2.5 };
+const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2 };
+/** Пока у новых башен и врагов нет своих голосов, говорят похожие. */
+const LIKE = { gale: 'frost', ray: 'spark', depth: 'flame' } as const,
+  DIES = { flyer: 'die_pack', digger: 'die_infantry', siege: 'die_armor', leech: 'die_pack', shaman: 'die_infantry' } as const;
 /** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
 export function threatOf(s: State, level: Level) {
   if (s.phase !== 'wave') return 0;
@@ -225,7 +228,8 @@ export class Sound implements Audio {
           // старшая башня бьёт ниже и весомее, напитанная двумя лучами — ярче
           grow = Math.min(4, e.level - 1),
           rate = (e.kind === 'frost' ? step : span(0.93, 1.07)) * (1 - 0.03 * grow) * (1 + 0.1 * e.boost);
-        this.play(e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
+        if (e.kind === 'ray' && Math.random() > 0.15) break;
+        this.play(e.kind === 'gale' || e.kind === 'ray' || e.kind === 'depth' ? LIKE[e.kind] : e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
         break;
       }
       case 'death':
@@ -233,7 +237,7 @@ export class Sound implements Audio {
         if (this.clock - this.died < 0.085) break;
         if (
           this.play(
-            `die_${e.kind}`,
+            e.kind in DIES ? DIES[e.kind as keyof typeof DIES] : `die_${e.kind as 'infantry' | 'pack' | 'armor'}`,
             'mob',
             Math.min(1.3, 0.85 + 0.15 * e.power),
             span(0.94, 1.06) / Math.min(1.2, 0.9 + 0.1 * e.power),

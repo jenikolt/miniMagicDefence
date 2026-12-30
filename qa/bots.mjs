@@ -272,7 +272,7 @@ export function play(M, name, seed, { cap = 60, rep = 0, opt = BOTS[name], level
     for (const e of sim.step()) if (e.e === 'calm') log.push([s.wave, Math.round(s.castle.hp), s.towers.length, s.crystals.length, s.source.level, +(s.towers.reduce((a, t) => a + t.level, 0) / (s.towers.length || 1)).toFixed(1), s.points, Math.round(e.report.seconds)]);
     if (s.phase === 'wave' && s.tick % 15 === 0) for (const t of s.towers) if (t.hungry || t.reload > 0) { fight++; hungry += +t.hungry; boosted += +(t.boost > 0.4); }
   }
-  return { name, seed, rep, wave: s.wave, prisms: s.stats.relays, time: s.time, aims: s.stats.aims, score: s.score, built: s.stats.built, lost: s.stats.lost, hungry: hungry / (fight || 1), boosted: boosted / (fight || 1), over: s.phase === 'over', log, end: M.epilogue(s, level) };
+  return { name, seed, rep, p: opt?.prisms, wave: s.wave, prisms: s.stats.relays, time: s.time, aims: s.stats.aims, score: s.score, built: s.stats.built, lost: s.stats.lost, hungry: hungry / (fight || 1), boosted: boosted / (fight || 1), over: s.phase === 'over', log, end: M.epilogue(s, level) };
 }
 /** Волна-спор: разумный бот играет до волны n, дальше она разыгрывается дважды — с переброской лучей и без неё. */
 export function probe(M, seed, cap = 40) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Ctx, Events, Part, Sim, SimEvent } from './types';
-import { STEP } from '../sim/schema';
+import { STEP, type EnemyKind } from '../sim/schema';
 import { Emitter } from './events';
 import { Stage, pickQuality } from './stage';
 import { Assets } from './assets';
@@ -168,7 +168,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     THREE,
     makeLevel,
     createSim,
-    crowd: (s: Sim, n: number) => crowd(s.state, s.level, n),
+    crowd: (s: Sim, n: number, kinds?: EnemyKind[]) => crowd(s.state, s.level, n, 6, 17, kinds),
     tick: step,
     /** n шагов по dt и один кадр. */
     step(dt = 1 / 30, n = 1, shade = true) {
