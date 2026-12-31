@@ -67,6 +67,7 @@ async function run(width, height, touch) {
       'нет слоя': [edit(q => delete q.level.layers.height), /повреждён/], 'слой короче': [edit(q => (q.level.layers.build = 'AAAA')), /повреждён/],
       'неизвестная башня': [edit(q => (q.state.towers[0].kind = '<img src=x onerror=alert(1)>')), /повреждён/], 'башня вне карты': [edit(q => (q.state.towers[0].cell.x = 900)), /повреждён/],
       'число пропало': [edit(q => (q.state.points = null)), /повреждён/], 'нет кристаллов': [edit(q => (q.state.crystals = [])), /повреждён/],
+      'неизвестный враг в очереди': [edit(q => q.state.queue.push({ at: 1, kind: 'dragon', gate: 0, power: 1 })), /повреждён/],
     };
     for (const [n, [text, want]] of Object.entries(cases)) {
       writeFileSync(tag + 'bad.txt', text);

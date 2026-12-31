@@ -102,6 +102,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark > span { flex: none; display: flex; align-items: center; background: #141828e6; padding: 2px 8px 2px 2px; font-size: 21px; clip-path: var(--px); }
 .mark.gate { flex-direction: column; gap: 2px; width: max-content; margin: -20px 0 0 0; translate: -50% 0; }
 .mark.gate:not(.squad) > span { min-width: 68px; min-height: 44px; }
+.mark.gate > span.lead { background: #5c1f2b; box-shadow: inset 0 0 0 2px var(--bad, #ff7a66); font-size: 17px; }
 .mark.alarm > span, .mark.hungry > span { padding: 2px; font-size: 18px; line-height: 1; background: #7d2430; animation: blink 0.5s steps(2) infinite; }
 .mark.hungry > span { background: #14494c; }
 .mark.alarm.off > span { padding: 5px; }
@@ -325,10 +326,10 @@ details.about .notes { margin: 8px 0 0; }
 @media (min-width: 1100px) and (min-height: 481px) {
   #tray .t-spells { display: none; }
   #spells { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); clip-path: var(--px); padding: 6px; align-content: center; }
-  #spells .card { min-width: 78px; min-height: 44px; padding: 4px 8px; column-gap: 6px; grid-template-columns: auto 1fr; }
+  #spells .card { min-width: 78px; min-height: 44px; padding: 4px 6px; column-gap: 4px; grid-template-columns: auto 1fr; }
   #spells .card b { display: none; }
   #spells .card .ico { width: 26px; height: 26px; grid-row: auto; }
-  #spells .card small { font-size: 14px; white-space: nowrap; }
+  #spells .card small { font-size: 13px; white-space: nowrap; }
   #tray.shelf[data-n='8'] .card { min-width: 102px; padding: 7px 9px; }
 }
 /* больше пяти карточек: на узком экране и на низком — в два ряда по четыре */
@@ -460,3 +461,7 @@ details.about .notes { margin: 8px 0 0; }
   .rows li > .x:not(.f) { grid-column: 4; grid-row: 2; }
 }
 .end .story { margin: 8px 0 0; line-height: 1.35; }
+@media (max-width: 430px) {
+  #starts .links { gap: 2px; }
+  #starts button.link { font-size: 19px; padding: 12px 6px; white-space: nowrap; }
+}

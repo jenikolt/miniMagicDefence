@@ -9,7 +9,7 @@ import { aimSiege, atWall, dig, fly, leech, lob, sink, ward } from './minds';
 import { spells } from './spells';
 import { plainFoe } from './migrate';
 import { balk, isBoss, trick } from './bosses';
-import { oldWaves } from './waves';
+import { climateOf } from './waves';
 import {
   STEP,
   type Enemy,
@@ -53,9 +53,7 @@ export class Battle {
     this.field = new Field(level);
     this.sight = new Sight(level);
     this.burrow = new Burrow(level);
-    this.air = N.climate(level);
-    // в партии прошлой версии чужая земля башен не ослабляет: их ставили, не зная о ней
-    if (oldWaves(s)) this.air = { ...this.air, power: Object.fromEntries(Object.entries(this.air.power).map(([k, v]) => [k, Math.max(1, v)])) as N.Climate['power'] };
+    this.air = climateOf(level, s);
     this.head = new Int16Array(level.size * level.size);
     this.rebuild();
   }
@@ -543,7 +541,10 @@ export class Battle {
     s.stats.harm[kind] += lost;
     const tale = isBoss(kind) && s.stats.bosses.find(q => q.id === enemy);
     if (tale) tale.harm += lost;
-    s.stats.breach[Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n'] += lost;
+    s.stats.last.harm[kind] += lost;
+    const side = Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n';
+    s.stats.breach[side] += lost;
+    s.stats.last.breach[side] += lost;
     return false;
   }
   /** Сдвинуть до ближайшей преграды: через воду, обрыв и башню по земле не перебросить. Летуна — всегда. */

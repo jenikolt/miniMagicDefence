@@ -4,7 +4,7 @@ import type { Play } from '../game/play';
 import type { Cell, EnemyKind, SimEvent, TowerKind } from '../sim/schema';
 import { isBoss } from '../sim/bosses';
 import { bestPath } from '../sim/aid';
-import { COMBOS, ENEMIES, FROM, LESSONS, RELAY, forked, TOWERS, type Lesson } from '../game/content';
+import { BOSSES, COMBOS, ENEMIES, FROM, LESSONS, RELAY, forked, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
 import { btn, el, flag, fmt, html, text } from './dom';
@@ -195,7 +195,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         x = gate.cell.x + Math.sign(n - gate.cell.x) * 2.5 * +(Math.abs(n - gate.cell.x) > 3) + 0.5,
         z = gate.cell.z + Math.sign(n - gate.cell.z) * 2.5 * +(Math.abs(n - gate.cell.z) > 3) + 0.5;
       // касание отряда: кто это и чем его бить
-      mark('gate' + g, 'gate', () => [...m].map(([k, c]) => el('span', '', thumb(ctx, k), el('b', '', '×' + c))), x, 0.6, z);
+      mark('gate' + g, 'gate', () => [...m].sort((a, b) => +isBoss(b[0]) - +isBoss(a[0])).map(([k, c]) => el('span', isBoss(k) ? 'lead' : '', thumb(ctx, k), el('b', '', isBoss(k) ? BOSSES[k].short : '×' + c))), x, 0.6, z);
       squad.set('gate' + g, [...m.keys()]);
     }
   }
@@ -374,7 +374,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       a = w.goal;
       if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = w.hint;
     } else if (kind && s.next.n > 1 && (fresh || !tip?.next)) {
-      a = isBoss(kind) ? `Вожак ведёт волну: ${ENEMIES[kind].name}` : `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
+      a = isBoss(kind) ? `Вожак идёт ${FROM[level.gates[s.next.groups.find(g => g.kind === kind)!.gate].side]}: ${ENEMIES[kind].name}` : `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
       b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer}.`;
     } else if (s.phase === 'calm') {
       a = tip?.goal ?? 'Всё готово к волне';

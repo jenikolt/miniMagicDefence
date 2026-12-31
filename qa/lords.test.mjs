@@ -299,6 +299,10 @@ test('партии версии 3 переводятся и играются: б
     assert.deepEqual([t.level, t.path, s.points, t.spent], [was.level, 'a', was.points, was.spent]);
     assert.ok(sim.price({ do: 'upgrade', tower: t.id, path: 'b' }) > 0, 'второй раз не даром');
     assert.ok(M.epilogue(s, level).title);
+    // чужая земля старую партию не ослабляет: ни в бою, ни на карточке
+    const fresh = M.createSim(level);
+    assert.ok(M.TOWER_KINDS.some(k => fresh.power(k) < 1), `${name}: на этой карте нет чужой башни, проверять нечем`);
+    for (const k of M.TOWER_KINDS) assert.ok(sim.power(k) >= 1 && sim.info(k, 3).damage >= fresh.info(k, 3).damage, k);
     const n = j.state.wave;
     assert.ok(M.oldWaves(s) >= n - 1 && M.budgetOf(s, n + 1) < 1.35 * M.budgetOf(s, n), 'после перевода волна не прыгает');
     assert.equal(M.budgetOf(s, n + 16), M.budget(n + 16), 'через пятнадцать волн всё как у всех');

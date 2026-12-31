@@ -12,7 +12,7 @@ interface Reply {
   text: string;
 }
 /** Виновник: кто проломил стену, чем его встречать, если нечем было (replies), и что ещё сделать, если было: первое из few, чего у игрока нет; последнее годится всегда. */
-const CULPRIT: Record<EnemyKind, { broke: string; ruined: string; replies: Reply[]; few: Reply[] }> = {
+export const CULPRIT: Record<EnemyKind, { broke: string; ruined: string; replies: Reply[]; few: Reply[] }> = {
   infantry: {
     broke: 'Стену проломила пехота',
     ruined: 'ломала пехота',
@@ -197,7 +197,10 @@ export const partial = (s: State) => s.stats.reports.some(r => r.hp < 0) || s.to
 /** Заголовок, почему пал замок, строки о партии, совет на следующую. С картой — и о ней. */
 export function epilogue(s: State, l?: Level): { title: string; why: string; lines: string[]; advice: string } {
   const { stats, towers, crystals } = s,
-    { reports, breach } = stats,
+    { reports } = stats,
+    sum = (o: Record<string, number>) => Object.values(o).reduce((n, v) => n + v, 0),
+    // замок добила последняя волна: судим по ней, а не по всей партии; в партии из старой версии по волнам не записано
+    { harm: blows, breach } = sum(stats.last.harm) ? stats.last : stats,
     held = Math.max(0, s.wave - 1),
     sides = (Object.entries(breach) as [Side, number][]).sort((a, b) => b[1] - a[1]),
     [side, most] = sides[0],
@@ -211,14 +214,17 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
       return towers.filter(t => fed.includes(t.id)).every(bored);
     }).length,
     left = s.enemies.length + s.queue.length,
-    harm = Object.values(stats.harm).reduce((n, v) => n + v, 0),
-    [foe, hurt] = chief(stats.harm),
+    harm = sum(blows),
+    [foe, hurt] = chief(blows),
     { place, weak } = l ? homeOf(l) : { place: '', weak: [] as TowerKind[] },
     fits = (k: TowerKind | null) => !k || !weak.includes(k),
     // виновник назван, только если он и правда выделяется
     guilty = harm && hurt > harm * 0.35 ? CULPRIT[foe] : null,
     /** Было ли чем ответить: обещанный путь считается, только если его выбрали. */
-    armed = (k: EnemyKind) => towers.some(t => CULPRIT[k].replies.some(r => r.use === t.kind && (!r.path || r.path === t.path))),
+    suits = (k: EnemyKind, t: { kind: TowerKind; path: Path | null }) => CULPRIT[k].replies.some(r => r.use === t.kind && (!r.path || r.path === t.path)),
+    armed = (k: EnemyKind) => towers.some(t => suits(k, t)),
+    /** Подходящая башня была, но её сломали в этой волне или в прошлой: последняя из таких. */
+    gone = (k: EnemyKind) => (armed(k) ? undefined : stats.fallen.filter(t => t.end === 'broken' && t.until >= s.wave - 1 && suits(k, t)).at(-1)),
     /** Лучшие ответы, которым земля не мешает: два коротких или один. */
     reply = (k: EnemyKind) => {
       const good = CULPRIT[k].replies.filter(r => fits(r.use)),
@@ -232,6 +238,8 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
     /** Что ещё не пробовали; всё есть — общий совет. */
     few = (k: EnemyKind) => (CULPRIT[k].few.find(r => r.use && fits(r.use) && !towers.some(t => t.kind === r.use && (!r.path || t.path === r.path))) ?? CULPRIT[k].few.at(-1)!).text,
     ready = guilty && armed(foe),
+    ruin = guilty ? gone(foe) : undefined,
+    them = isBoss(foe) ? (BOSSES[foe].he === 'Он' ? 'него' : 'неё') : 'них',
     aims = stats.aims / Math.max(1, s.wave),
     story = l && !l.mission.lesson ? mapStory(l, s) : null,
     old = partial(s),
@@ -251,7 +259,9 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
   const cause = !towers.length
     ? 'Башен не было, и врагов это устроило.'
     : guilty && !ready
-      ? `Подходящей башни против ${isBoss(foe) ? (BOSSES[foe].he === 'Он' ? 'него' : 'неё') : 'них'} не нашлось.`
+      ? ruin
+        ? `Башню против ${them} («${TOWERS[ruin.kind].name}») сломали на ${ruin.until}-й волне.`
+        : `Подходящей башни против ${them} не нашлось.`
       : lord
         ? `${foe === lord.kind && guilty ? BOSSES[lord.kind].he : ENEMIES[lord.kind].name} ${BOSSES[lord.kind].he === 'Он' ? 'дожил' : 'дожила'} до конца${lord.tricks ? ` и ${BOSSES[lord.kind].did} ${count(lord.tricks, 'раз', 'раза', 'раз')}` : ''}.`
         : story && story.blind > 1
@@ -300,7 +310,9 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
     towers.length < 3
       ? 'Поставьте хотя бы три башни с разных сторон: у замка сразу три кристалла.'
       : guilty && !ready
-        ? reply(foe)
+        ? ruin
+          ? `Башня «${TOWERS[ruin.kind].name}» против ${them} годилась, но не устояла. Раненую башню чините сразу, а в опасную минуту закройте её Куполом.`
+          : reply(foe)
         : lord && !armed(lord.kind)
           ? reply(lord.kind)
           : guilty && foe !== 'infantry' && hurt > harm / 2

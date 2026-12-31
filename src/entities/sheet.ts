@@ -27,13 +27,15 @@ void main(){
   float sunk=iMore.x;vec2 at=vec2(position.x,max(position.y,(foot.y*min(1.,sunk*.3)+sunk)/size*step(.5,sunk)));
   vec4 c=projectionMatrix*viewMatrix*vec4(iPos,1.);
   vec2 e=(c.xy*.5+.5)*res,o=floor(e+.5),px=o+at*size-foot-vec2(0.,sunk);vShift=e-o;
+  // вожак рисуется ближе к зрителю, чем стоит, на свободное место перед ним (near, клетки): толпа его не закрывает
+  float near=floor(iMore.z)*.1;
   // выше ступней спрайт стоит, ниже — лежит на земле в сторону зрителя: ступни не проваливаются
   float dy=at.y*size-foot.y-sunk,up=max(dy,0.)/${PPU_Y.toFixed(5)},fw=max(-dy,0.)/${(PPU * 0.5).toFixed(5)}+.08;
-  vec4 q=projectionMatrix*viewMatrix*vec4(iPos+vec3(fw*.70711,up+.03,fw*.70711),1.);
+  vec4 q=projectionMatrix*viewMatrix*vec4(iPos+vec3(fw*.70711+near,up+.03,fw*.70711+near),1.);
   gl_Position=vec4(px/res*2.-1.,q.z,1.);
   float f=floor(iFrame),row=floor((f+.5)/cols),col=f-row*cols;
   vUv=vec2((col+position.x)*size/sheet.x,1.-(row+1.-at.y)*size/sheet.y);
-  vRear=iMore.z;vMad=vec2(floor(iMore.w)/16.,fract(iMore.w));vBack=iPos.x+iPos.z;vKin=kin[int(row/8.)];vPx=at*size;vGlow=iMore.y;vTint=iTint;vFade=fract(iFrame)*1.02;
+  vRear=fract(iMore.z);vMad=vec2(floor(iMore.w)/16.,fract(iMore.w));vBack=iPos.x+iPos.z;vKin=kin[int(row/8.)];vPx=at*size;vGlow=iMore.y;vTint=iTint;vFade=fract(iFrame)*1.02;
   vLit=vec3(0.);
   for(int i=0;i<6;i++){float d=distance(lp[i],iPos+vec3(0.,.5,0.));vLit+=lc[i]/(1.+d*d*.9)*step(d,7.);}
 }`;
@@ -136,7 +138,7 @@ export class Sheet {
     // лист едет в видеокарту на загрузке, а не с первым врагом посреди боя
     if (map) ctx.stage.renderer.initTexture(map);
   }
-  /** mad — ярость 0..1, crack — расколотые латы 0..1. */
+  /** rear — задний ряд 0..1, целая часть — на сколько десятых клетки фигура нарисована ближе; mad — ярость 0..1, crack — расколотые латы 0..1. */
   put(x: number, y: number, z: number, frame: number, tone: number, cold: number, hot: number, flash: number, sunk: number, glow: number, rear: number, mad: number, crack: number) {
     const i = this.n++,
       { pos, frame: f, tint, more } = this.a;

@@ -1,6 +1,7 @@
 // Кто кому страшен и какое заклинание сейчас к месту. Чистая логика: ею пользуются подсказки, итог и боты.
 import * as N from './numbers';
 import { traits } from './face';
+import { climateOf } from './waves';
 import {
   ALL_KINDS,
   ENEMY_KINDS,
@@ -76,7 +77,7 @@ export function threat(sim: Sim): Record<EnemyKind, number> {
 }
 /** Цена вида на этой карте: стихия земли, погода и болото. */
 function weigh(sim: Sim) {
-  const air = N.climate(sim.level),
+  const air = climateOf(sim.level, sim.state),
     bog = traits(sim.level).face === 'swamp';
   return (t: TowerKind) => Math.pow(air.power[t], CARE.home) * (t === 'spark' ? Math.sqrt(air.spark) * (bog ? 1.2 : 1) : t === 'flame' ? air.fire * (bog ? 0.8 : 1) : 1);
 }

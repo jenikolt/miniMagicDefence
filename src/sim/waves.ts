@@ -1,5 +1,5 @@
 // Волны: бюджет, направления, порядок подхода.
-import { BOSS, DIGGER, FOE, SINCE, roll } from './numbers';
+import { BOSS, DIGGER, FOE, SINCE, climate, roll, type Climate } from './numbers';
 import { bossesOf, isBoss } from './bosses';
 import { roads } from './roads';
 import { CASTLE, type EnemyKind, type Level, type State, type TroopKind, type WavePlan } from './schema';
@@ -15,6 +15,11 @@ export function budget(n: number, W = WAVE) {
 const WAVE_3 = { ...WAVE, growth: 1.17, hump: 0.78, at: 6, wide: 1.9 };
 /** Последняя волна, сыгранная по старым правилам: здоровье замка тогда не записывали (−1). 0 — партия новая. */
 export const oldWaves = (s: State) => s.stats.reports.reduce((n, r) => (r.hp < 0 ? r.n : n), 0);
+/** Погода и стихия земли для этой партии. Партии прошлой версии чужая земля башен не ослабляет: их ставили, не зная о ней. */
+export function climateOf(l: Level, s: State): Climate {
+  const c = climate(l);
+  return oldWaves(s) ? { ...c, power: Object.fromEntries(Object.entries(c.power).map(([k, v]) => [k, Math.max(1, v)])) as Climate['power'] } : c;
+}
 /** Партия прошлой версии не должна пасть на первой же волне: новые волны набирают силу за EASE волн. */
 const EASE = 15;
 export function budgetOf(s: State, n: number) {

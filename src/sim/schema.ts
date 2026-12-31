@@ -299,6 +299,8 @@ export interface Stats {
   /** Урон замку по сторонам света и по видам врагов: где прорвались и кто. */
   breach: Record<Side, number>;
   harm: Record<EnemyKind, number>;
+  /** То же, но только за идущую волну: кто и откуда добил замок. */
+  last: { harm: Record<EnemyKind, number>; breach: Record<Side, number> };
   /** Кто сломал постройки. */
   broke: Record<EnemyKind, number>;
   /** Сколько раз сотворено каждое заклинание. */
@@ -455,6 +457,8 @@ export interface Sim {
   /** Цена команды сейчас; для продажи — сколько вернётся. */
   price(c: Command): number;
   /** Свойства башни вида kind уровня level на холме высотой height (0 — в поле), с третьего уровня — на пути path. */
+  /** Во сколько раз эта земля усиливает или ослабляет башню; в партии прошлой версии не ослабляет. */
+  power(kind: TowerKind): number;
   info(kind: TowerKind, level?: number, height?: number, path?: Path | null): TowerInfo;
   /** Вожаки волны n на этой карте (пусто — волна без вожака). */
   bosses(n: number): BossKind[];

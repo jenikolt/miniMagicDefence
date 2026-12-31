@@ -67,7 +67,8 @@ const goodState = (s: State, n: number) =>
   s.crystals.length > 0 &&
   s.towers.every(t => TOWER_KINDS.includes(t.kind) && int(t.cell.x, 0, n - 1) && int(t.cell.z, 0, n - 1) && TOWER.every(k => num(t[k])) && [null, 'a', 'b'].includes(t.path)) &&
   s.enemies.every(e => ALL_KINDS.includes(e.kind) && FOE.every(k => num(e[k])) && e.x > -4 && e.z > -4 && e.x < n + 4 && e.z < n + 4) &&
-  s.next.groups.every(g => ALL_KINDS.includes(g.kind));
+  s.next.groups.every(g => ALL_KINDS.includes(g.kind)) &&
+  s.queue.every(q => ALL_KINDS.includes(q.kind));
 const no = (why: string): Opened => ({ ok: false, why }),
   BROKEN = 'Файл повреждён: прочитать его не удалось. Попросите прислать его ещё раз.';
 /** Разобрать файл. Ничего не сохраняет и не меняет. */

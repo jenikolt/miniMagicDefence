@@ -308,9 +308,8 @@ export const BOUNTY = { grow: 0.7 };
 export const wavePoints = (n: number) => 25 + 6 * n;
 export const earlyPoints = (n: number, calm: number) => Math.round(calm * (1 + n * 0.15));
 
-export function info(l: Level, kind: TowerKind, level = 1, height = 0, standing = 0, path: Path | null = null): TowerInfo {
+export function info(l: Level, kind: TowerKind, level = 1, height = 0, standing = 0, path: Path | null = null, c = climate(l)): TowerInfo {
   const k = KIND[kind],
-    c = climate(l),
     w = wayOf(kind, path),
     d =
       k.damage *

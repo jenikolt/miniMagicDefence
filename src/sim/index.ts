@@ -3,7 +3,7 @@ import * as N from './numbers';
 import { Battle } from './battle';
 import { planWave, schedule } from './waves';
 import { cast, settle } from './spells';
-import { noCombos, noFoes, noSpells, plainFoe, plainTower } from './migrate';
+import { noCombos, noFoes, noLast, noSpells, plainFoe, plainTower } from './migrate';
 import { bossesOf } from './bosses';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
@@ -68,6 +68,7 @@ function fresh(level: Level): State {
         manaSpent: 0,
         breach: { n: 0, e: 0, s: 0, w: 0 },
         harm: noFoes(),
+        last: noLast(),
         broke: noFoes(),
         casts: noSpells(),
         combos: noCombos(),
@@ -130,6 +131,7 @@ export function createSim(level: Level, saved?: State): Sim {
       s.points += early;
       s.score += early;
       s.queue = schedule(s, s.next, level);
+      s.stats.last = noLast();
       s.stats.reports.push({ n: s.wave, kills: 0, points: early, castleLost: 0, towersLost: 0, early, seconds: 0, hp: s.castle.hp });
       out.push({ e: 'wave', n: s.wave });
     };
@@ -398,7 +400,8 @@ export function createSim(level: Level, saved?: State): Sim {
       pend = [];
       return p;
     },
-    info: (kind, lv = 1, h = 0, path = null) => N.info(level, kind, lv, h, s.towers.length, path),
+    info: (kind, lv = 1, h = 0, path = null) => N.info(level, kind, lv, h, s.towers.length, path, b.air),
+    power: kind => b.air.power[kind],
     bosses: n => bossesOf(level, n),
     sourceRate: lv => N.sourceRate(lv) * level.mission.source,
     route: cell => b.sight.route(cell),

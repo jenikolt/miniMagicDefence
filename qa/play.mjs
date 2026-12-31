@@ -135,6 +135,11 @@ async function game(size, touch) {
     check('касание вожака подводит к нему камеру', await p.evaluate(() => { const P = __mmd, e = P.ctx.sim.state.enemies.find(e => e.kind === 'warlord'), v = P.stage.project(e.x, 0.6, e.z); return v.x > 20 && v.x < innerWidth - 20 && v.y > 60 && v.y < innerHeight - 100; }));
     await p.evaluate(() => { const s = __mmd.ctx.sim.state, m = __mmd.ctx.sim.level.castle; s.enemies = s.enemies.filter(e => e.kind !== 'warlord').slice(0, -6); __mmd.stage.look(m.x + 0.5, m.z + 0.5, 1); });
     await tick(0.3);
+    // цены заклинаний видны целиком при любой карточке
+    if (!touch) {
+      const fit = await p.evaluate(() => { const P = __mmd, s = P.ctx.sim.state, out = []; for (const t of s.towers.slice(0, 6)) { P.game.play.select({ tower: t.id }); P.step(1 / 30, 3); for (const q of document.querySelectorAll('#spells .card small')) if (q.offsetParent && q.getBoundingClientRect().right > q.closest('.card').getBoundingClientRect().right - 2) out.push(q.textContent); } P.game.play.select(null); return out; });
+      check('цены заклинаний не обрезаны', !fit.length, fit);
+    }
     check('вожака нет — полоска ушла', !(await p.locator('.lord').count()));
     // заклинания: пальцем через полку, мышью с сетки, клавишей; цена, отказ, перезарядка, отмена
     await p.evaluate(() => { const s = __mmd.ctx.sim.state; s.store.mana = s.store.max = 200; s.castle.hp = s.castle.maxHp; });

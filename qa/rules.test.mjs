@@ -272,10 +272,10 @@ test('итог называет виновника и чем его бить', (
   for (let k = 0; k < 5; k++) { s.points = 1000; sim.act({ do: 'build', kind: 'spark', cell: M.bestSlot(sim) }); }
   s.wave = 12;
   s.phase = 'over';
-  s.stats.breach.n = 90;
+  s.stats.breach.n = s.stats.last.breach.n = 90;
   const words = { digger: [/землекоп/i, /Глубин|Дрожь/], flyer: [/летун/i, /Вихр/], siege: [/осадн/i, /Луч/], armor: [/панцирник/i, /Пламя|Луч/], leech: [/пожирател/i, /луч/], shaman: [/шаман/i, /Метеор/] };
   for (const [kind, [who, what]] of Object.entries(words)) {
-    for (const k of M.ENEMY_KINDS) s.stats.harm[k] = k === kind ? 90 : 2;
+    for (const k of M.ENEMY_KINDS) s.stats.harm[k] = s.stats.last.harm[k] = k === kind ? 90 : 2;
     const e = M.epilogue(s, sim.level);
     assert.match(e.why, who);
     assert.match(e.advice, what);

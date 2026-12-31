@@ -96,6 +96,8 @@ interface Foe {
   /** Свой оттенок: соседи не сливаются. */
   tone: number;
 }
+/** Насколько ближе к зрителю рисуется вожак, клетки по x и z: столько рядов толпы перед ним его не закрывают. */
+const NEAR = 1.5;
 export class Foes {
   private map = new Map<number, Foe>();
   private list: Foe[] = [];
@@ -319,7 +321,7 @@ export class Foes {
         f.flash * blink * (f.big ? 0.6 : 1),
         m.sink > 0 ? Math.round(ease.in(m.sink) * f.h * PPU_Y) : 0,
         m.glow,
-        f.big ? 0 : clamp((f.over - 2.5) / 3, 0, 1),
+        f.big ? Math.round(this.roofs.room(f.x, f.z, NEAR) * 10) : clamp((f.over - 2.5) / 3, 0, 0.98),
         f.fury * (0.8 + 0.2 * Math.sin(f.walk * Math.PI * 4)),
         f.crack,
       );

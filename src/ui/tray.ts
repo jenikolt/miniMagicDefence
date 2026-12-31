@@ -2,7 +2,6 @@
 import type { Ctx } from '../core/types';
 import { forks, type Play, type Tool } from '../game/play';
 import { PATH_IDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type Path, type SpellKind, type TowerKind } from '../sim/schema';
-import { climate } from '../sim/numbers';
 import { PATHS, RELAY, SPELLS, TOWERS } from '../game/content';
 import { known } from '../game/vault';
 import { btn, el, flag, fmt, html, plural, text } from './dom';
@@ -52,7 +51,7 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
         const c = card('t-' + k, k, TOWERS[k].name, '', () => play.pickTool(k), `${TOWERS[k].about}. Клавиша ${KEY[k]}`);
         c.dataset.kind = k;
         // стихия земли: стрелка вверх или вниз, слова — на карточке карты и при постройке
-        const q = climate(ctx.sim.level).power[k];
+        const q = ctx.sim.power(k);
         flag(c, 'home', q > 1.05);
         flag(c, 'alien', q < 0.95);
         return c;
@@ -118,7 +117,7 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
   }
   /** Что эта земля делает с башней. */
   const ground = (k: TowerKind) => {
-    const q = climate(ctx.sim.level).power[k];
+    const q = ctx.sim.power(k);
     return q > 1.05 ? ' Здесь её земля: бьёт сильнее.' : q < 0.95 ? ' Эта земля ей чужая: бьёт слабее.' : '';
   };
   /** Развилка третьего уровня: две кнопки вместо «Улучшить», выбор навсегда. */

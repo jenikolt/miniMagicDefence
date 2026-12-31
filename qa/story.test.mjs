@@ -12,7 +12,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 /** Правила вместе с летописью и советником. */
 async function words(outfile) {
-  const contents = ['sim/index', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint', 'sim/face', 'sim/masts', 'sim/aid', 'sim/bosses', 'sim/sight', 'sim/field', 'game/chronicle', 'game/advice'].map(f => `export * from './src/${f}.ts';`).join('') + `export { partial } from './src/game/content-end.ts';`;
+  const contents = ['sim/index', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint', 'sim/face', 'sim/masts', 'sim/aid', 'sim/bosses', 'sim/sight', 'sim/field', 'game/chronicle', 'game/advice'].map(f => `export * from './src/${f}.ts';`).join('') + `export { partial, CULPRIT } from './src/game/content-end.ts';`;
   await esbuild.build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, outfile, bundle: true, format: 'esm', platform: 'node', logLevel: 'error' });
 }
 const near = (a, b, eps = 1e-3) => Math.abs(a - b) <= eps + 1e-6 * Math.abs(b);
@@ -33,17 +33,18 @@ function ledger(M, sim) {
       let wall = 0, mine = false;
       const now = waves.at(-1);
       for (const e of ev) {
-        if (e.e === 'wave') { wave = e.n; calm = false; waves.push({ n: e.n, lost: 0, towers: 0, hp: null, kills: 0 }); }
+        if (e.e === 'wave') { wave = e.n; calm = false; waves.push({ n: e.n, lost: 0, towers: 0, hp: null, kills: 0, by: {} }); }
         else if (e.e === 'calm') { calm = true; waves.at(-1).hp = s.castle.hp; }
         else if (e.e === 'fall') waves.at(-1).hp = 0;
         else if (e.e === 'built' && e.kind !== 'relay') Object.assign(row(e.tower), { kind: e.kind, since: calm ? wave + 1 : wave });
         else if (e.e === 'gone') { if (e.why === 'broken') waves.at(-1).towers++; if (e.kind !== 'relay') Object.assign(row(e.tower), { end: e.why, until: wave }); }
+        else if (e.e === 'upgraded' && e.path) row(e.tower).path = e.path;
         else if (e.e === 'shot') { who = e.tower; aimed = new Set(e.hits); row(who).shots += e.hits.length; }
         else if (e.e === 'lob' || e.e === 'blocked') who = 'wall';
         else if (e.e === 'strike') {
           who = 'wall';
           const b = bosses.get(e.enemy);
-          if (e.prey === 'castle') { const took = Math.max(0, Math.min(e.amount, hpBefore + 1 - wall)); wall += took; waves.at(-1).lost += took; if (b) b.harm += took; }
+          if (e.prey === 'castle') { const took = Math.max(0, Math.min(e.amount, hpBefore + 1 - wall)); wall += took; waves.at(-1).lost += took; const f = foes.get(e.enemy)?.kind; waves.at(-1).by[f] = (waves.at(-1).by[f] ?? 0) + took; if (b) b.harm += took; }
           else if (b && ev.some(g => g.e === 'gone' && g.tower === e.prey && g.why === 'broken') && ev.filter(g => g.e === 'strike' && g.prey === e.prey).at(-1) === e) b.broke++;
         } else if (e.e === 'trick' && e.stage === 'strike') bosses.get(e.enemy).tricks++;
         else if (e.e === 'hurt' || e.e === 'death') {
@@ -71,6 +72,13 @@ const num = t => (t.match(/\d+/g) ?? []).map(Number);
 function audit(M, sim, book, old = false) {
   const s = sim.state, c = M.chronicle(s, sim.level), e = M.epilogue(s, sim.level), bad = [], say = (t, a, b) => bad.push(`${t}: ${JSON.stringify(a)} вместо ${JSON.stringify(b)}`), same = (t, a, b, eps) => (typeof b === 'number' ? near(a, b, eps) : a === b) || say(t, a, b),
     all = [...s.towers.map(t => ({ ...t, end: 'stands', until: s.wave })), ...s.stats.fallen], total = all.reduce((n, t) => n + t.dealt, 0), flames = all.filter(t => t.kind === 'flame');
+  // кто добил замок: по последней волне второго счёта; «не нашлось» — только если подходящей не было и среди только что сломанных
+  const blows = Object.entries(book.waves.at(-1).by).sort((a, b) => b[1] - a[1]), named = Object.keys(M.CULPRIT).find(k => e.why.includes(M.CULPRIT[k].broke)), until = +(/сломали на (\d+)-й/.exec(e.why)?.[1] ?? 0);
+  if (named && blows.length && blows[0][1] - (book.waves.at(-1).by[named] ?? 0) > 0.01) say('кто добил', named, blows[0][0]);
+  if (named && /не нашлось|сломали на/.test(e.why)) {
+    const fit = t => M.CULPRIT[named].replies.some(r => r.use === t.kind && (!r.path || r.path === (t.path ?? null))), broken = [...book.towers.values()].filter(t => t.end === 'broken' && t.until >= s.wave - 1 && fit(t));
+    if (!old) same('когда сломали подходящую башню', until, broken.length ? Math.max(...broken.map(t => t.until)) : 0);
+  }
   // столбики
   const bars = c.bars.slice(-book.waves.length);
   if (!old) same('число столбиков', c.bars.length, book.waves.length);
@@ -286,10 +294,10 @@ if (isMainThread && process.env.NODE_TEST_CONTEXT !== undefined || (isMainThread
       s.points = 1e5;
       slots.forEach(cell => sim.act({ do: 'build', kind: 'spark', cell }));
       Object.assign(s, { wave: 14, phase: 'over' });
-      s.stats.breach.n = 90;
+      s.stats.breach.n = s.stats.last.breach.n = 90;
       s.stats.casts.meteor = 1;
       for (const foe of M.ALL_KINDS) for (const mix of [['spark'], ['flame'], ['frost', 'ray'], ['ray', 'gale', 'depth'], [...M.TOWER_KINDS]]) for (const aims of [0, 90]) {
-        for (const k of M.ALL_KINDS) s.stats.harm[k] = k === foe ? 90 : 2;
+        for (const k of M.ALL_KINDS) s.stats.harm[k] = s.stats.last.harm[k] = k === foe ? 90 : 2;
         s.towers.forEach((t, i) => (t.kind = mix[i % mix.length]));
         s.stats.aims = aims;
         const e = M.epilogue(s, sim.level);
