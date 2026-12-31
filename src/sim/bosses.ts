@@ -113,7 +113,7 @@ function strikeTrick(b: Battle, e: Enemy, ev: SimEvent[]) {
         power = Math.max(1, e.power * T.kin),
         hp = N.FOE.pack.hp * power,
         id = s.nextId++;
-      s.enemies.push({ id, kind: 'pack', ...plainFoe(), x: ok ? x : e.x, z: ok ? z : e.z, dir: e.dir, hp, maxHp: hp, power, chill: 0, burn: 0, act: 'walk', prey: null, reload: 0, born: true });
+      s.enemies.push({ id, kind: 'pack', ...plainFoe(), from: e.from, x: ok ? x : e.x, z: ok ? z : e.z, dir: e.dir, hp, maxHp: hp, power, chill: 0, burn: 0, act: 'walk', prey: null, reload: 0, born: true });
       hits.push(id);
     }
   } else

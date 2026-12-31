@@ -353,6 +353,7 @@ export class Battle {
         id: s.nextId++,
         kind,
         ...plainFoe(),
+        from: side,
         layer: f.layer,
         x: ok ? x : cell.x + 0.5,
         z: ok ? z : cell.z + 0.5,
@@ -545,6 +546,8 @@ export class Battle {
     const side = Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n';
     s.stats.breach[side] += lost;
     s.stats.last.breach[side] += lost;
+    const from = s.enemies.find(q => q.id === enemy)?.from;
+    if (from) (s.stats.last.came[kind] ??= { n: 0, e: 0, s: 0, w: 0 })[from] += lost;
     return false;
   }
   /** Сдвинуть до ближайшей преграды: через воду, обрыв и башню по земле не перебросить. Летуна — всегда. */

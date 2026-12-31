@@ -23,7 +23,7 @@ function ledger(M, sim) {
   let wave = s.wave, calm = s.phase === 'calm', who = null, slack = 0, aimed = new Set();
   const seen = () => { for (const e of s.enemies) if (!foes.has(e.id)) { foes.set(e.id, e); if (M.isBoss(e.kind)) bosses.set(e.id, { id: e.id, kind: e.kind, wave, by: null, tower: null, broke: 0, harm: 0, tricks: 0 }); } },
     row = id => towers.get(id) ?? towers.set(id, { id, kind: null, since: 0, dealt: 0, kills: 0, shots: 0, end: 'stands', until: 0 }).get(id),
-    flame = { dealt: 0, kills: 0 };
+    flame = { dealt: 0, kills: 0 }, sides = new Map();
   seen();
   for (const t of s.towers) Object.assign(row(t.id), { kind: t.kind, kills: t.kills });
   return {
@@ -33,7 +33,8 @@ function ledger(M, sim) {
       let wall = 0, mine = false;
       const now = waves.at(-1);
       for (const e of ev) {
-        if (e.e === 'wave') { wave = e.n; calm = false; waves.push({ n: e.n, lost: 0, towers: 0, hp: null, kills: 0, by: {} }); }
+        if (e.e === 'spawn') sides.set(e.enemy, sim.level.gates[e.gate].side);
+        if (e.e === 'wave') { wave = e.n; calm = false; waves.push({ n: e.n, lost: 0, towers: 0, hp: null, kills: 0, by: {}, from: {} }); }
         else if (e.e === 'calm') { calm = true; waves.at(-1).hp = s.castle.hp; }
         else if (e.e === 'fall') waves.at(-1).hp = 0;
         else if (e.e === 'built' && e.kind !== 'relay') Object.assign(row(e.tower), { kind: e.kind, since: calm ? wave + 1 : wave });
@@ -44,7 +45,7 @@ function ledger(M, sim) {
         else if (e.e === 'strike') {
           who = 'wall';
           const b = bosses.get(e.enemy);
-          if (e.prey === 'castle') { const took = Math.max(0, Math.min(e.amount, hpBefore + 1 - wall)); wall += took; waves.at(-1).lost += took; const f = foes.get(e.enemy)?.kind; waves.at(-1).by[f] = (waves.at(-1).by[f] ?? 0) + took; if (b) b.harm += took; }
+          if (e.prey === 'castle') { const took = Math.max(0, Math.min(e.amount, hpBefore + 1 - wall)); wall += took; waves.at(-1).lost += took; const f = foes.get(e.enemy)?.kind; waves.at(-1).by[f] = (waves.at(-1).by[f] ?? 0) + took; const g = sides.get(e.enemy) ?? '?'; (waves.at(-1).from[f] ??= {})[g] = (waves.at(-1).from[f][g] ?? 0) + took; if (b) b.harm += took; }
           else if (b && ev.some(g => g.e === 'gone' && g.tower === e.prey && g.why === 'broken') && ev.filter(g => g.e === 'strike' && g.prey === e.prey).at(-1) === e) b.broke++;
         } else if (e.e === 'trick' && e.stage === 'strike') bosses.get(e.enemy).tricks++;
         else if (e.e === 'hurt' || e.e === 'death') {
@@ -79,6 +80,9 @@ function audit(M, sim, book, old = false) {
     const fit = t => M.CULPRIT[named].replies.some(r => r.use === t.kind && (!r.path || r.path === (t.path ?? null))), broken = [...book.towers.values()].filter(t => t.end === 'broken' && t.until >= s.wave - 1 && fit(t));
     if (!old) same('когда сломали подходящую башню', until, broken.length ? Math.max(...broken.map(t => t.until)) : 0);
   }
+  // названному врагу — сторона, с которой он пришёл; зверята Праматери входа не имеют, осадный мог погибнуть раньше камня
+  const way = Object.entries(M.FROM).find(([, t]) => e.why.includes(t))?.[0], from = named && book.waves.at(-1).from[named];
+  if (from && way && !from['?'] && named !== 'siege' && Math.max(...Object.values(from)) - (from[way] ?? 0) > 0.01) say('откуда пришёл', way, from);
   // столбики
   const bars = c.bars.slice(-book.waves.length);
   if (!old) same('число столбиков', c.bars.length, book.waves.length);
@@ -297,7 +301,7 @@ if (isMainThread && process.env.NODE_TEST_CONTEXT !== undefined || (isMainThread
       s.stats.breach.n = s.stats.last.breach.n = 90;
       s.stats.casts.meteor = 1;
       for (const foe of M.ALL_KINDS) for (const mix of [['spark'], ['flame'], ['frost', 'ray'], ['ray', 'gale', 'depth'], [...M.TOWER_KINDS]]) for (const aims of [0, 90]) {
-        for (const k of M.ALL_KINDS) s.stats.harm[k] = s.stats.last.harm[k] = k === foe ? 90 : 2;
+        for (const k of M.ALL_KINDS) s.stats.harm[k] = s.stats.last.harm[k] = k === foe ? 90 : 2; s.stats.last.came = { [foe]: { n: 90, e: 0, s: 0, w: 0 } };
         s.towers.forEach((t, i) => (t.kind = mix[i % mix.length]));
         s.stats.aims = aims;
         const e = M.epilogue(s, sim.level);

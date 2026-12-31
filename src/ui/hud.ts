@@ -66,6 +66,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     z: number;
     left: number;
     edge: boolean;
+    /** Где стоит на экране: середина и половины сторон. */
+    at: { x: number; y: number; w: number; h: number };
   }
   const list = new Map<string, Mark>();
   function mark(id: string, cls: string, body: () => (Node | string)[], x: number, y: number, z: number, left = 1e9, edge = true) {
@@ -74,7 +76,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       const arrow = el('i', 'arrow'),
         e = el('div', 'mark ' + cls, arrow, ...body());
       marks.append(e);
-      list.set(id, (m = { e, arrow, x, y, z, left, edge }));
+      list.set(id, (m = { e, arrow, x, y, z, left, edge, at: { x: -999, y: -999, w: 0, h: 0 } }));
     }
     Object.assign(m, { x, y, z, left });
     return m;
@@ -123,9 +125,13 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
-        y = Math.min(bottom - tall, Math.max(top + tall, p.y)),
+        y0 = Math.min(bottom - tall, Math.max(top + tall, p.y)),
+        // стрелка к месту за краем экрана не ложится на подпись входа: встаёт под ней, а внизу экрана — над ней
+        g = k.startsWith('point') && (p.x !== x || p.y !== y0) ? [...list].find(([n, o]) => n.startsWith('gate') && !o.e.hidden && Math.abs(o.at.x - x) < o.at.w + 24 && Math.abs(o.at.y - y0) < o.at.h + 26)?.[1].at : null,
+        y = !g ? y0 : g.y + g.h + 28 < bottom - tall ? g.y + g.h + 28 : g.y - g.h - 28,
         // рамка дальше этого от цели уже показывает на соседа: тогда стрелка
         off = Math.hypot(x - p.x, y - p.y) > (k.startsWith('point') ? 16 : 24);
+      m.at = { x, y, w: w - 10, h: tall + 22 };
       m.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       if (k.startsWith('point')) play.wishAt = off ? null : { x, y };
       m.e.hidden = off && !m.edge;

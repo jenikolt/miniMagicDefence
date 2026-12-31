@@ -221,6 +221,8 @@ export interface Enemy {
   rage: number;
   /** Секунд латы расколоты: огонь и молния берут их почти как голых. */
   crack: number;
+  /** С какой стороны пришёл; null — партия старой версии. */
+  from: Side | null;
   /** Рождён Праматерью: очков не даёт. */
   born: boolean;
   /** Только вожак: секунд до приёма; секунд замаха (0 — не замахнулся); куда придётся удар. */
@@ -300,7 +302,7 @@ export interface Stats {
   breach: Record<Side, number>;
   harm: Record<EnemyKind, number>;
   /** То же, но только за идущую волну: кто и откуда добил замок. */
-  last: { harm: Record<EnemyKind, number>; breach: Record<Side, number> };
+  last: { harm: Record<EnemyKind, number>; breach: Record<Side, number>; /** С какой стороны пришли те, кто бил стену: обойдя замок, бьют и с другой. */ came: Partial<Record<EnemyKind, Record<Side, number>>> };
   /** Кто сломал постройки. */
   broke: Record<EnemyKind, number>;
   /** Сколько раз сотворено каждое заклинание. */

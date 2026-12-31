@@ -39,6 +39,8 @@ interface Foe {
   id: number;
   /** Вожак со своим листом. */
   big: boolean;
+  /** Насколько ближе к зрителю нарисован, клетки; меняется плавно, иначе толпа накрывает вожака рывком. */
+  fore: number;
   kind: EnemyKind;
   x: number;
   y: number;
@@ -156,7 +158,7 @@ export class Foes {
     const h = this.look(e.kind).h,
       big = !!this.lords?.meta.kinds[e.kind],
       m = new Moves(e.kind, e.id, e.layer, this.roofs, big ? (this.lords!.meta.cast ?? 0) : 0),
-      f: Foe = { id: e.id, big, rage: e.rage > 0, fury: +(e.rage > 0), split: e.crack > 0, crack: +(e.crack > 0), kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h, layer: e.layer, rx: e.x, rz: e.z, ox: (own(e.id) - 0.5) * 0.5, oz: (own(e.id * 3) - 0.5) * 0.5, vx: 0, vz: 0, still: false, busy: false, tx: 0, tz: 0, far: -1, way: 0, room: 0.7 + 0.65 * own(e.id * 11), near: 0, over: 0, rest: 0, tell: 0, lone: false, long: 0, tone: 0.84 + 0.26 * own(e.id * 5) };
+      f: Foe = { id: e.id, big, fore: 0, rage: e.rage > 0, fury: +(e.rage > 0), split: e.crack > 0, crack: +(e.crack > 0), kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h, layer: e.layer, rx: e.x, rz: e.z, ox: (own(e.id) - 0.5) * 0.5, oz: (own(e.id * 3) - 0.5) * 0.5, vx: 0, vz: 0, still: false, busy: false, tx: 0, tz: 0, far: -1, way: 0, room: 0.7 + 0.65 * own(e.id * 11), near: 0, over: 0, rest: 0, tell: 0, lone: false, long: 0, tone: 0.84 + 0.26 * own(e.id * 5) };
     m.settle(e);
     if (big) f.ox = f.oz = 0;
     if (fresh && e.born) {
@@ -321,7 +323,7 @@ export class Foes {
         f.flash * blink * (f.big ? 0.6 : 1),
         m.sink > 0 ? Math.round(ease.in(m.sink) * f.h * PPU_Y) : 0,
         m.glow,
-        f.big ? Math.round(this.roofs.room(f.x, f.z, NEAR) * 10) : clamp((f.over - 2.5) / 3, 0, 0.98),
+        f.big ? Math.round((f.fore = damp(f.fore, this.roofs.room(f.x, f.z, NEAR), 5, dt)) * 10) : clamp((f.over - 2.5) / 3, 0, 0.98),
         f.fury * (0.8 + 0.2 * Math.sin(f.walk * Math.PI * 4)),
         f.crack,
       );

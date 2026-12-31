@@ -9,8 +9,8 @@ void bossSpot(float kind,vec2 p,float r,float R,float t,float seed,vec2 xz,float
   float q=r/R,an=atan(p.y,p.x)/6.28318+.5,px=fwidth(r),k=1.-t,live=1.-calm;
   if(kind==40.){
     float way=floor(seed),sd=fract(seed);
-    // тесный обод Праматери: дальняя дуга не перечёркивает силуэт, а по бокам от него видна поверх толпы
-    if(vO.w>.5&&way==1.&&p.x+p.y<0.&&abs(p.x-p.y)<1.35)discard;
+    // тесный обод (все, кроме Воеводы): дальняя дуга не перечёркивает силуэт, а по бокам от него видна поверх толпы
+    if(vO.w>.5&&way>.5&&p.x+p.y<0.&&abs(p.x-p.y)<1.35)discard;
     // обод: тёмная подводка, поверх светлая дуга смыкается по кругу — часы приёма
     float d=abs(r-R),on=fract(an+.125)<t?1.:0.,beat=.5+.5*sin(clock.x*mix(5.,16.,t))*live;
     if(d<px*(on>.5?1.7:.7)*(way==1.?1.35:1.)){a=1.;c=on>.5?mix(vec3(.84,.44,.12),vec3(.84,.7,.34),beat*t):vec3(.62,.2,.09);return;}

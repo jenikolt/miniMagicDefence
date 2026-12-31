@@ -202,9 +202,6 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
     // замок добила последняя волна: судим по ней, а не по всей партии; в партии из старой версии по волнам не записано
     { harm: blows, breach } = sum(stats.last.harm) ? stats.last : stats,
     held = Math.max(0, s.wave - 1),
-    sides = (Object.entries(breach) as [Side, number][]).sort((a, b) => b[1] - a[1]),
-    [side, most] = sides[0],
-    total = sides.reduce((n, q) => n + q[1], 0),
     beams = (id: number) => crystals.filter(c => c.tower === id).length,
     dry = towers.filter(t => t.hungry).length,
     // луч без дела: башня сыта и врагов рядом нет; луч призмы судим по тем, кого она кормит
@@ -220,6 +217,10 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
     fits = (k: TowerKind | null) => !k || !weak.includes(k),
     // виновник назван, только если он и правда выделяется
     guilty = harm && hurt > harm * 0.35 ? CULPRIT[foe] : null,
+    // виновнику — сторона, откуда он пришёл: обойдя замок, он бьёт стену и с другой. Без виновника — место пролома
+    sides = (Object.entries(guilty ? (stats.last.came[foe] ?? {}) : breach) as [Side, number][]).sort((a, b) => b[1] - a[1]),
+    [side, most] = sides[0] ?? ['n', 0],
+    total = sides.reduce((n, q) => n + q[1], 0),
     /** Было ли чем ответить: обещанный путь считается, только если его выбрали. */
     suits = (k: EnemyKind, t: { kind: TowerKind; path: Path | null }) => CULPRIT[k].replies.some(r => r.use === t.kind && (!r.path || r.path === t.path)),
     armed = (k: EnemyKind) => towers.some(t => suits(k, t)),
@@ -253,7 +254,7 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
       ? `${guilty?.broke ?? 'Стену проломили'} ${FROM[side]}.`
       : total
         ? guilty
-          ? `${guilty.broke}: ${isBoss(foe) ? 'били' : 'шли'} отовсюду, больше всего ${FROM[side]}.`
+          ? `${guilty.broke}: шли с разных сторон, больше всего ${FROM[side]}.`
           : `Били отовсюду, сильнее всего ${FROM[side]}.`
         : `${guilty?.broke ?? 'Стена не выдержала'}.`;
   const cause = !towers.length

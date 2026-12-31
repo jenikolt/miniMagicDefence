@@ -96,8 +96,8 @@ export class BossFx {
     const y = groundY(level, m.x, m.z),
       seed = WAY[kind] + own(e.id) / 6.2832;
     steps(level, m.x, m.z, r, h => spots.hold(OMEN, m.x, h, m.z, r, t, WARN, seed));
-    // поверх толпы — тонкий обод: круг виден и там, где землю закрыли ноги
-    if (!far || this.cover.hides(m.x, y + 0.4, m.z)) spots.hold(OMEN, m.x, y, m.z, r, t, WARN, seed, true);
+    // поверх толпы — тонкий обод: круг виден и там, где землю закрыли ноги; у башни — ближняя половина, дальняя за ней
+    spots.hold(OMEN, m.x, y, m.z, r, t, WARN, seed, true);
     const f = this.ctx.entities.enemy(e.id);
     if (!f) return;
     if (kind === 'wyrm') {

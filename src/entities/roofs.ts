@@ -54,7 +54,7 @@ export class Roofs {
   ground(x: number, z: number) {
     return groundY(this.ctx.sim.level, x, z);
   }
-  /** Сколько клеток (по x и z сразу) перед фигурой в сторону зрителя свободно: ни холма, ни башни, ни стены. Не больше most. */
+  /** Сколько клеток (по x и z сразу) перед фигурой в сторону зрителя свободно: ни холма, ни башни, ни стены. Башня сбоку не мешает. Не больше most. */
   room(x: number, z: number, most: number) {
     const { level } = this.ctx.sim,
       S = level.size,
@@ -66,7 +66,7 @@ export class Roofs {
         const px = x + k + w,
           pz = z + k - w;
         if (px < 0 || pz < 0 || px >= S || pz >= S) continue;
-        if ((Math.abs(px - cx - 0.5) < SIDE / 2 && Math.abs(pz - cz - 0.5) < SIDE / 2) || this.posts[(pz | 0) * S + (px | 0)] || this.ground(px, pz) > h) return Math.max(0, k - 0.6);
+        if ((Math.abs(px - cx - 0.5) < SIDE / 2 && Math.abs(pz - cz - 0.5) < SIDE / 2) || (this.posts[(pz | 0) * S + (px | 0)] && (px | 0) + (pz | 0) + 1 > x + z + 0.8) || this.ground(px, pz) > h) return Math.max(0, k - 0.6);
       }
     return most;
   }

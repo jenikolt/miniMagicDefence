@@ -275,7 +275,7 @@ test('итог называет виновника и чем его бить', (
   s.stats.breach.n = s.stats.last.breach.n = 90;
   const words = { digger: [/землекоп/i, /Глубин|Дрожь/], flyer: [/летун/i, /Вихр/], siege: [/осадн/i, /Луч/], armor: [/панцирник/i, /Пламя|Луч/], leech: [/пожирател/i, /луч/], shaman: [/шаман/i, /Метеор/] };
   for (const [kind, [who, what]] of Object.entries(words)) {
-    for (const k of M.ENEMY_KINDS) s.stats.harm[k] = s.stats.last.harm[k] = k === kind ? 90 : 2;
+    for (const k of M.ENEMY_KINDS) s.stats.harm[k] = s.stats.last.harm[k] = k === kind ? 90 : 2; s.stats.last.came = { [kind]: { n: 90, e: 0, s: 0, w: 0 } };
     const e = M.epilogue(s, sim.level);
     assert.match(e.why, who);
     assert.match(e.advice, what);

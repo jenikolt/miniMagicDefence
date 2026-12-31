@@ -40,7 +40,7 @@ const REACH = 1.5,
   WIDE = 27,
   DEEP = 19,
   /** Крупные просят больше. */
-  BULK: Record<string, number> = { armor: 1.2, siege: 1.35, pack: 0.85, infantry: 0.95, warlord: 2.1, brood: 2.8, wyrm: 2.2, mole: 2.4 },
+  BULK: Record<string, number> = { armor: 1.2, siege: 1.35, pack: 0.85, infantry: 0.95, warlord: 2.1, brood: 2.8, wyrm: 2.2, mole: 2.8 },
   PUSH = 0.11, // клеток за шаг при полном наложении
   HOME = 0.03, // доля сдвига, которая возвращается за шаг
   /** Быстрее этого никто не отходит вбок, клеток за шаг: идущий и стоящий. */
@@ -100,7 +100,7 @@ export class Crowd {
               dz = z - q.rz - q.oz;
             let u = ((dx - dz) * 20) / (WIDE * w),
               // перед вожаком (ближе к зрителю) расступаются шире: видно его до пояса и ниже
-              v = ((dx + dz) * 10) / (DEEP * w * (q.big && !f.big && dx + dz > 0 ? 2 : 1));
+              v = ((dx + dz) * 10) / (DEEP * w * (q.big && !f.big && dx + dz > 0 ? 2.4 : 1));
             const d = Math.sqrt(u * u + v * v);
             if (d >= 1.25) continue;
             near++;

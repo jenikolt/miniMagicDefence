@@ -28,13 +28,13 @@ export function liftLevel(l: Level): Level | null {
 /** Поля врага, которых не было до третьей итерации. */
 export const plainFoe = () => ({
   layer: 'ground' as const, ward: 0, down: 0, wind: 0, goal: null, rise: 0, beam: null, fed: 0,
-  rage: 0, crack: 0, born: false, trick: 0, omen: 0, mark: null,
+  rage: 0, crack: 0, from: null, born: false, trick: 0, omen: 0, mark: null,
 });
 /** Поля башни, которых не было до пятой. */
 export const plainTower = () => ({ path: null, numb: 0, since: 0, dealt: 0, aided: 0, bosses: 0 });
 export const noFoes = () => ({ infantry: 0, pack: 0, armor: 0, flyer: 0, digger: 0, siege: 0, leech: 0, shaman: 0, warlord: 0, brood: 0, wyrm: 0, mole: 0 });
 /** Кто и откуда бил замок за идущую волну. */
-export const noLast = () => ({ harm: noFoes(), breach: { n: 0, e: 0, s: 0, w: 0 } });
+export const noLast = () => ({ harm: noFoes(), breach: { n: 0, e: 0, s: 0, w: 0 }, came: {} });
 export const noCombos = () => ({ shatter: 0, spread: 0, crack: 0 });
 export const noSpells = () => ({ meteor: 0, quake: 0, dome: 0, tide: 0 });
 /** null — партия устарела: карту можно сыграть заново. */
@@ -57,7 +57,7 @@ export function liftState(s: State): State | null {
       relays: s.stats.relays ?? 0,
       kills: { ...noFoes(), ...s.stats.kills },
       harm: { ...noFoes(), ...s.stats.harm },
-      last: s.stats.last ?? noLast(),
+      last: { ...noLast(), ...s.stats.last },
       broke: { ...noFoes(), ...s.stats.broke },
       casts: s.stats.casts ?? noSpells(),
       combos: { ...noCombos(), ...s.stats.combos },
