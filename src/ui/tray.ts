@@ -130,8 +130,8 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
     b.dataset.path = k;
     b.children[1].textContent = p.name;
     b.children[3].textContent = `${p.about}.`;
-    b.children[4].textContent = `Сильна: ${p.good}`;
-    b.title = `${p.name}. ${p.about}. Сильна: ${p.good}. Клавиша ${k === 'a' ? 'Z' : 'C'}`;
+    b.children[4].textContent = `Против: ${p.good}`;
+    b.title = `${p.name}. ${p.about}. Против: ${p.good}. Клавиша ${k === 'a' ? 'Z' : 'C'}`;
     b.onclick = () => play.upgrade(id, k);
     return b;
   }

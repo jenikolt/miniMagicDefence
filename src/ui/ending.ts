@@ -13,7 +13,7 @@ const NOTE = { first: 'первый удар по стене', worst: 'сама�
 function course(bars: Bar[], maxHp: number) {
   const line = el('p', 'wave-line'),
     say = (b: Bar) =>
-      text(line, `Волна ${b.n}: ${b.hp < 0 ? 'здоровье не записано' : b.hp > 0 ? `замок цел на ${fmt(b.hp)}` : 'замок пал'}${b.lost >= 1 ? `, снято ${fmt(b.lost)}` : ', стена не тронута'}${b.towers ? `, потеряно башен: ${b.towers}` : ''}${b.bosses.length ? `. ${b.bosses.map(lordName).join(' и ')}` : ''}${b.note ? ` — ${NOTE[b.note]}` : ''}`),
+      text(line, `Волна ${b.n}: ${b.hp < 0 ? 'здоровье не записано' : b.hp > 0 ? `замок цел на ${fmt(b.hp)}` : 'замок пал'}${b.lost >= 1 ? `, снято ${fmt(b.lost)}` : ', стена не тронута'}${b.towers ? `, потеряно построек: ${b.towers}` : ''}${b.bosses.length ? `. ${b.bosses.map(lordName).join(' и ')}` : ''}${b.note ? ` — ${NOTE[b.note]}` : ''}`),
     top = Math.max(maxHp, ...bars.map(b => Math.max(0, b.hp) + b.lost)),
     cols = bars.map(b => {
       const c = html('button', 'col', '<u class="lost"></u><u class="hp"></u><small></small>') as HTMLButtonElement;
@@ -64,6 +64,7 @@ export function endingView(s: State, level: Level, won: { all: boolean; map: boo
     e.advice ? el('p', 'advice', e.advice) : null,
     c.bars.length > 1 ? el('h3', '', 'Летопись') : null,
     c.bars.length > 1 ? course(c.bars, s.castle.maxHp) : null,
+    c.story.length ? el('p', 'story', c.story.join(' ')) : null,
     heroes.length ? el('h3', '', 'Отличились') : null,
     heroes.length ? el('div', 'heroes', map, el('ul', '', ...heroes)) : null,
     lords.length ? el('h3', '', 'Вожаки') : null,

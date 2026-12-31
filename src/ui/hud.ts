@@ -1,10 +1,10 @@
 // Панель боя: состояние сверху, действия снизу, подписи у входов и стрелки у края экрана.
 import type { Ctx } from '../core/types';
 import type { Play } from '../game/play';
-import type { Cell, EnemyKind, Path, SimEvent, TowerKind } from '../sim/schema';
+import type { Cell, EnemyKind, SimEvent, TowerKind } from '../sim/schema';
 import { isBoss } from '../sim/bosses';
 import { bestPath } from '../sim/aid';
-import { COMBOS, ENEMIES, FROM, LESSONS, RELAY, TOWERS, type Lesson } from '../game/content';
+import { COMBOS, ENEMIES, FROM, LESSONS, RELAY, forked, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
 import { btn, el, flag, fmt, html, text } from './dom';
@@ -119,7 +119,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         continue;
       }
       const p = ctx.stage.project(m.x, m.y, m.z),
-        w = k.startsWith('point') ? 40 : m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10),
+        w = k.startsWith('point') ? 40 : Math.max(24, m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10)),
         x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
@@ -304,7 +304,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     toolSeen: typeof play.tool = null,
     aimLeft = 0;
   const skip = btn('Пропустить обучение', () => {
-    for (const l of LESSONS) if (l.id !== 'prism') done.add(l.id);
+    for (const l of LESSONS) if (!l.once) done.add(l.id);
     act.taught();
   }, '');
   skip.id = 'skip';
@@ -314,7 +314,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     READ = 4;
   function coach(dt: number) {
     const s = play.s;
-    skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => l.id === 'prism' || done.has(l.id));
+    skip.hidden = !ctx.sim.level.mission.lesson || s.wave > 2 || LESSONS.every(l => l.once || done.has(l.id));
     if (ctx.sim.level.mission.lesson && s.wave > 2) act.taught();
     // сделал дело — отчёт о волне больше не заслоняет следующий шаг
     if (play.acted !== lastActed) reportLeft = 0;
@@ -370,8 +370,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (reportLeft > 0 && !(lesson && lesson.point !== 'wave')) {
       a = report;
     } else if (lesson) {
-      a = lesson.goal;
-      if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = lesson.hint;
+      const w = lesson.say?.(s, level) ?? lesson;
+      a = w.goal;
+      if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = w.hint;
     } else if (kind && s.next.n > 1 && (fresh || !tip?.next)) {
       a = isBoss(kind) ? `Вожак ведёт волну: ${ENEMIES[kind].name}` : `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
       b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer}.`;
@@ -399,8 +400,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       m = ctx.sim.level.castle,
       own = play.gem?.tower ?? -1,
       // кого улучшать и на какой путь: урок знает только, что пора выбрать
-      grow = p === 'upgrade' ? (tip?.tower ?? (adv?.point === 'upgrade' ? adv.tower : undefined) ?? s.towers.find(t => t.level === 2)?.id) : undefined,
-      way = p === 'upgrade' && grow !== undefined ? ((tip as { path?: Path } | null)?.path ?? bestPath(ctx.sim, play.tower(grow)!)) : null,
+      grow = p === 'upgrade' ? (o => play.tower(o) ?? play.relay(o))(tip?.tower ?? (adv?.point === 'upgrade' ? adv.tower : undefined) ?? null)?.id ?? forked(s)?.id : undefined,
+      grown = play.tower(grow ?? null),
+      way = grown && (tip?.path ?? (adv?.tower === grow ? adv?.path : undefined) ?? bestPath(ctx.sim, grown)),
       // башня или призма, чья карточка открыта
       chosen = (play.picked ?? play.mast)?.id,
       // башня, которой советуют луч
@@ -489,7 +491,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       panel.reset();
       met.clear();
       for (const [k, n] of Object.entries(play.s.stats.kills)) if (n) met.add(k as EnemyKind);
-      done = new Set(LESSONS.map(l => l.id).filter(id => (id === 'prism' ? prismKnown.get() : play.s.wave > 3)));
+      done = new Set(LESSONS.filter(l => (l.id === 'prism' ? prismKnown.get() : !l.once && play.s.wave > 3)).map(l => l.id));
       quiet = reportLeft = metWave = metLeft = 0;
       adv = lesson = null;
     },

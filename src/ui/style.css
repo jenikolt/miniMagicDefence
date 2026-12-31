@@ -459,3 +459,4 @@ details.about .notes { margin: 8px 0 0; }
   .rows li > .f, .rows li > i { grid-column: 3; grid-row: 2; }
   .rows li > .x:not(.f) { grid-column: 4; grid-row: 2; }
 }
+.end .story { margin: 8px 0 0; line-height: 1.35; }

@@ -109,7 +109,7 @@ async function game(size, touch) {
     await press('#tray .up');
     await tick(0.6);
     const ways = await p.evaluate(() => [...document.querySelectorAll('#tray .path')].map(e => { const q = e.getBoundingClientRect(); return { t: e.innerText.replace(/\n+/g, ' | '), in: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44, cut: [...e.children].some(c => c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).display !== 'inline') }; }));
-    check('два пути с ценой и пояснением, целиком на экране', ways.length === 2 && ways.every(w => w.in && !w.cut && /очк/.test(w.t) && /Сильна/.test(w.t)), JSON.stringify(ways));
+    check('два пути с ценой и пояснением, целиком на экране', ways.length === 2 && ways.every(w => w.in && !w.cut && /очк/.test(w.t) && /Против/.test(w.t)), JSON.stringify(ways));
     await snap('fork');
     if (!touch) {
       await p.keyboard.press('u');

@@ -55,7 +55,7 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
     /** Два пути третьего уровня: выбирают один. */
     ways = (k: TowerKind) =>
       el('div', 'ways', ...PATH_IDS.map(w => el('p', '', html('span', '', icon(`${k}_${w}`)), el('b', '', `${PATHS[k][w].name}: `), `${PATHS[k][w].about.toLowerCase()}. Против: ${PATHS[k][w].good}.`))),
-    pair = (k: (typeof COMBO_KINDS)[number]) => card(k, COMBOS[k].name, 'башни рядом, цель общая', el('p', '', `${COMBOS[k].about}.`)),
+    pair = (k: (typeof COMBO_KINDS)[number]) => card(k, COMBOS[k].name, 'башни рядом, цель общая', el('p', '', `${COMBOS[k].about}.`), line('Как', `${COMBOS[k].how}.`, 'good')),
     spell = (k: SpellKind) =>
       card(k, SPELLS[k].name, `${SPELL[k].cost} маны, раз в ${SPELL[k].cool} ${plural(SPELL[k].cool, 'секунду', 'секунды', 'секунд')}`, el('p', '', `${SPELLS[k].about}.`), line('Выручит', `${SPELLS[k].good}.`, 'good')),
     show = (p: Page) => {
