@@ -132,7 +132,7 @@ export class Attacks {
     }
     // несколько языков поверх голов: видно, куда попало
     sp.brush(FIRE, WHITE, 0.36, 11 * power, 4, -4, 2, false, false);
-    for (let i = Math.ceil(4 * this.rich * lush); i > 0; i--) {
+    for (let i = Math.round(4 * this.rich * lush); i > 0; i--) {
       const a = i * 2.4 + rnd(),
         v = r * 1.3;
       sp.put(x, y + 0.6, z, Math.sin(a) * v, 1.6 + rnd(), Math.cos(a) * v, FLY, 0.3, 0.7 + rnd() * 0.5);

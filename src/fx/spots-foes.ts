@@ -76,8 +76,8 @@ void foeSpot(float kind,vec2 p,float r,float R,float t,float seed,vec2 xz,float 
     else discard;
     if(t<.5&&chk<1.)discard;
   }else if(kind==10.){
-    if(q>1.||(q>.72&&chk<1.))discard;
-    c=vec3(.008,.006,.02);a=.35+.35*t;
+    if(q>1.)discard;
+    c=vec3(.008,.006,.02);a=(.35+.35*t)*(q>.72?.5:1.);
   }else if(kind==11.){
     // четыре скобки сходятся к месту удара
     float an=abs(fract(atan(p.y,p.x)/6.28318*4.+.5)-.5),in1=mix(1.05,.6,t);
@@ -134,8 +134,8 @@ void foeStand(float kind,vec2 q,vec4 d,vec3 at,inout vec3 c,inout float a){
       if(!cap&&hit<.5&&(ax>1.-px*1.5?ay<.3:abs(ax-.52)<.2))discard;
       if(cap?ax>.62*k+.1:hash(floor((q+99.)/4.)+id*50.)>k*1.25+.12)discard;
       c=mix(c*(hit>.5?.95:.5),vec3(1.,.72,.9),max(shine*.45,hit*.6));a=1.;
-    }else if(hit>.5&&m.y>0.&&(abs(ay-.5+ax*.5)<py*.55)&&mod(q.x-.5,2.)<1.){c*=.5+shine*.4;a=.8;}
-    else if(hit>.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<1.){c*=.7;a=.22;}
+    }else if(hit>.5&&m.y>0.&&(abs(ay-.5+ax*.5)<py*.55)){c*=.5+shine*.4;a=.8;}
+    else if(hit>.5){c*=.7;a=.11;}
     else discard;
   }else if(kind==18.){
     float r=length(q/(W*.5));
@@ -151,7 +151,7 @@ void foeStand(float kind,vec2 q,vec4 d,vec3 at,inout vec3 c,inout float a){
     bool clod=abs(q.y-y*top)<1.6;
     if(clod){c=vO.w>.5?c*.7:vec3(.16,.105,.07);a=1.;}
     else if(vO.w>.5)discard;
-    else if(z>.5&&q.y<top*(.55+.3*k)&&mod(q.x-.5+floor(q.y),2.)<1.){c*=1.-.6*q.y/top;a=.85;}
+    else if(z>.5&&q.y<top*(.55+.3*k)){float u=floor(q.y/top*4.)/4.;c*=1.-.5*u;a=.7-.5*u;}
     else discard;
   }
 }
@@ -166,8 +166,7 @@ void foeStrip(float kind,vec2 q,vec4 d,inout vec3 c,inout float a){
     bool drop=length(vec2((u-.5)*11.,v*1.15))<mix(3.4,2.,s);
     if(drop){c=mix(c,vec3(1.1,1.7,1.6),.55);a=1.;}
     else if(abs(v)<max(.8,w*.32)){c*=.75;a=1.;}
-    else if(mod(q.x+q.y,2.)<1.)discard;
-    else{c*=.45;a=.8;}
+    else{c*=.45;a=.42;}
   }else{
     // нить пробегает от посоха к соседу и рвётся
     float t=d.w,mid=sin(s*3.14159)*7.,v=abs(q.y-floor(mid+.5)),front=min(1.,t*3.2);

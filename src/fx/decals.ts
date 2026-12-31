@@ -7,7 +7,7 @@ import type { RGB } from './colors';
 import { GLSL, Pool, material, type Clocks } from './pool';
 import { FOE_SPOTS, FOE_VERT } from './spots-foes';
 import { MAGIC_SPOTS } from './spots-magic';
-/** Номера: 0–2 общие, 3–7 заклинания, 8–15 следы врагов, 16–23 стоячие, 24–31 ленты. Дальше признаки: часы сцены и «за преградой». */
+/** Номера: 0–2 общие, 3–7 и 14 заклинания, 8–13 следы врагов, 16–23 стоячие, 24–31 ленты. Дальше признаки: часы сцены и «за преградой». */
 export const RING = 0, // расходящееся кольцо
   ICE = 1, // шестигранный фронт холода, внутри гранёный узор
   BURN = 2; // тлеющий участок; r1 — сила
@@ -47,7 +47,6 @@ ${GLSL}
 ${MAGIC_SPOTS}
 ${FOE_SPOTS}
 void main(){
-  float chk=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.);
   // vO.w — рисуем поверх преграды или толпы: каждый рисунок оставляет от себя только контур или кольцо, без заливки
   if(vC.w>=16.){
     vec3 k=vC.rgb;float o=0.;
@@ -57,18 +56,24 @@ void main(){
   if(any(lessThan(vXZ,vec2(0.)))||any(greaterThanEqual(vXZ,vec2(side))))discard;
   if(abs(texelFetch(high,ivec2(vXZ),0).r*255.*${RISE.toFixed(2)}-vO.y)>.3)discard;
   // лёд, вал, трещины, гарь у обрыва и берега осыпаются рвано, а не по клетке
-  if(vC.w!=0.&&vC.w!=3.&&vC.w<8.){
+  if(vC.w!=0.&&vC.w!=3.&&(vC.w<8.||vC.w==14.)){
     vec2 q=clamp(vXZ+(vec2(noise(vXZ*4.3),noise(vXZ*4.3+19.))-.5)*.9,vec2(0.),vec2(side-1.));
     if(abs(texelFetch(high,ivec2(q),0).r*255.*${RISE.toFixed(2)}-vO.y)>.3)discard;
   }
-  vec2 p=vXZ-vO.xz;float r=length(p),R=vD.x,t=vD.y;
+  vec2 xz=vXZ;
+  // волны и кольца — клетками 2×2 пикселя: край ступенчатый, а не перо
+  if(vO.w<.5&&(vC.w==0.||vC.w==4.||vC.w==5.||vC.w==14.)){vec2 o=mod(floor(gl_FragCoord.xy),2.)-.5;xz-=dFdx(vXZ)*o.x+dFdy(vXZ)*o.y;}
+  // редеет и просвечивает цельными лоскутами: шахматка через пиксель читается как сбой картинки
+  float chk=step(.5,noise(xz*5.+7.));
+  vec2 p=xz-vO.xz;float r=length(p),R=vD.x,t=vD.y;
   vec3 c=vC.rgb;float a=0.;
   if(vC.w==0.){
-    float w=.05+.14*(1.-t);
+    float w=.05+.07*(1.-t);
     if(vO.w>.5&&abs(r-R)>fwidth(r)*.8)discard;
     if(abs(r-R)<w){a=1.;c*=1.1-t*.5;if(t>.5&&chk<1.)discard;}
-    else if(r<R&&r>R-.35*(1.-t)&&chk<1.)a=.45*(1.-t);
+    else if(r<R&&r>R-.35*(1.-t))a=.25*(1.-t);
     else discard;
+    c*=min(1.,.84/max(c.r,max(c.g,c.b))); // ниже порога сияния: без мягкого ореола
   }else if(vC.w==1.){
     // наледь: край — неровные зубцы, внутри трещины и редкие светлые льдины; повтор на том же месте — только края
     float sd=fract(vD.z),dim=floor(vD.z),an=(atan(p.y,p.x)/6.28318+.5)*13.,k0=floor(an),f0=abs(fract(an+sd*3.)-.5)*2.;
@@ -81,7 +86,8 @@ void main(){
     if(rim<px*(front>.3?2.2:1.2)){a=dim>1.?.5*k:min(1.,k*1.6);c=c*(.5+.3*k)+vec3(.45,.6,.65)*front;}
     else if(e<.055&&dim<2.){a=.75*k/(1.+dim);c=c*.85+vec3(.2,.26,.28)*front;}
     else{a=(e>.42?.5:.3)*k/(1.+dim*1.5);c*=.6;}
-  }else if(vC.w>=3.&&vC.w<8.)magicSpot(vC.w,p,r,R,t,vD.z,vD.w,vXZ,chk,c,a);
+    c*=min(1.,.84/max(c.r,max(c.g,c.b)));
+  }else if((vC.w>=3.&&vC.w<8.)||vC.w==14.)magicSpot(vC.w,p,r,R,t,vD.z,vD.w,xz,chk,c,a);
   else if(vC.w>=8.)foeSpot(vC.w,p,r,R,t,vD.z,vXZ,chk,c,a);
   else{
     float n=noise(vXZ*2.6+vec2(0.,-vD.w*.5)),m=noise(vXZ*7.+vec2(vD.w*.35,vD.w*-.9)),edge=R*(.82+.3*n);

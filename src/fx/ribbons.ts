@@ -98,7 +98,7 @@ void main(){
     float x=s/L,H=vP.y,side=mix(w*.5,.6,x),core=.55+H*1.5;
     if(r<core)col=mix(vCol,vec3(1.8,1.75,1.5),.35+.65*H);
     else if(abs(r-side)<.55+H*.5)col=vec3(1.55,.95,.16)*(.75+.35*H);
-    else if(r<side&&(H>.75||mod(p.x+p.y,2.)<1.&&r<side*(.4+H)))col=vec3(1.3,.78,.12)*(.5+.5*H);
+    else if(r<side){col=vec3(1.3,.78,.12);al=.3+.4*H;}
     else discard;
     if(calm<.5)col*=.93+.1*sin(vP.z*38.+x*5.);
   }else if(kind==7.){
@@ -108,22 +108,22 @@ void main(){
     if(hash(p*.37+1.)>x*1.7)discard;
     if(r<.6+vP.y)col=mix(vCol*.8,vec3(1.3,1.65,1.6),.2+.3*vP.y+.3*step(.8,u));
     else if(u>.6+edge*.25)col=vCol*(.2+.45*u);
-    else if(edge>.8?mod(floor(s*.5),2.)<1.:mod(p.x+p.y,2.)<1.&&mod(p.y,4.)<2.)col=vCol*.26;
+    else if(edge>.8&&fract(s/9.)<.5){col=vCol*.26;}
     else discard;
   }else if(kind==8.){
     float x=s/L,n=noise(vec2(k*.45+4.,s*.13-vP.y*9.)),hw=w*.5*pow(x,.8)*(.55+.75*n);
     if(r>hw)discard;
     float heat=x*1.15-r/max(hw,1.)*.45+(n-.5)*.35;
-    if(heat<.35&&mod(p.x+p.y,2.)<1.)discard;
+    if(heat<.2)discard;
     col=heat>.85?vec3(1.8,1.45,.7):heat>.58?vec3(1.65,.75,.14):heat>.32?vec3(1.05,.26,.05):vec3(.3,.09,.07);
   }else{
     float n=noise(vec2(k*.35+9.,s*.09-vP.z*.12)),hw=w*.5*(.72+.5*n)*(1.-.45*smoothstep(.5,1.,s/L));
     if(r>hw||s>L*(.8+.2*n))discard;
     float q=r/hw;
     col=q<.35?vec3(1.5,1.8,1.75):q<.7?vCol*1.35:vCol*.7;
-    if(q>.7&&mod(p.x+p.y,2.)<1.)discard;
+    if(q>.7)al=.5;
   }
-  if(hid>.5){if(mod(p.x+p.y,2.)<1.)discard;col*=.62;}
+  if(hid>.5)al*=.4;
   gl_FragColor=vec4(min(col,vec3(cap))*al,al);
 }`;
 export class Ribbons {

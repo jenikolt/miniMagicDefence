@@ -28,6 +28,9 @@ export const MANA = from(pal.mana, 1.15),
   RAY_HOT = from(pal.ray, 1.8, 0.3),
   DEEP = from(pal.depth, 1.3),
   DEEP_HOT = from(pal.depth, 2.1, 0.1),
+  /** Купол: сапфир замковых крыш, не мана. Ниже порога сияния — края остаются жёсткими. */
+  SHIELD: RGB = [0.13, 0.2, 0.8],
+  SHIELD_HOT: RGB = [0.62, 0.72, 0.84],
   WARD = from(pal.ward, 1.2),
   /** Земля в воздухе и перо сбитого летуна. */
   CLAY: RGB = [0.26, 0.17, 0.1],

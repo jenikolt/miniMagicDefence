@@ -5,13 +5,13 @@ import { STEP, type SimEvent, type State } from '../sim/schema';
 import { METEOR, TIDE } from '../sim/numbers';
 import { PPU, RIGHT, SOURCE_TOP, groundY } from '../core/layout';
 import { clods } from './attacks-new';
-import { CLAY, CLAY_DARK, DEEP_HOT, DUST, EMBER, LIGHT_OF, MANA, MANA_HOT, PLUME, SMOKE, type RGB } from './colors';
+import { CLAY, CLAY_DARK, DEEP_HOT, DUST, EMBER, LIGHT_OF, MANA, MANA_HOT, PLUME, SHIELD_HOT, SMOKE, type RGB } from './colors';
 import { RING, type Decals } from './decals';
 import { Domes } from './dome';
 import type { Clocks, Later } from './pool';
 import { COMET, type Ribbons } from './ribbons';
-import { AIM, CRATER, QUAKE, steps } from './spots-magic';
-import { CLOD, FEATHER, FIRE, HALO, ROCK, SMOKE as PUFF, SPARKLE, STAR, type Sprites } from './sprites';
+import { AIM, CRATER, QUAKE, SURGE, steps } from './spots-magic';
+import { CLOD, FEATHER, FIRE, FOAM, ROCK, SMOKE as PUFF, SPARKLE, STAR, type Sprites } from './sprites';
 /** Места на кадр сверх лучей и призм: метеор, прилив, темя, ожоги Луча; их линии. */
 export const FAST_HALOS = 48,
   FAST_LINES = 40;
@@ -19,7 +19,14 @@ const WHITE: RGB = [1, 1, 1],
   /** Откуда падает метеор: столько влево по экрану и вверх. */
   SIDE = 6.5,
   HIGH = 12,
-  QUAKE_LIFE = 2.2;
+  QUAKE_LIFE = 2.2,
+  /** Прилив: докуда катится волна и сколько секунд. */
+  SURGE_R = 8,
+  SURGE_LIFE = 1.3,
+  MANA_FOAM: RGB = [0.5, 0.84, 0.78],
+  MANA_DEEP: RGB = [0.05, 0.42, 0.38],
+  /** Когда гребень доходит до доли радиуса q: обратная к рисунку SURGE. */
+  surgeAt = (q: number) => (1 - Math.sqrt(1 - Math.min(1, Math.max(0, q - 0.3) / 0.7))) / 1.1;
 export class Magic {
   private domes: Domes;
   private a = new THREE.Vector3();
@@ -79,6 +86,9 @@ export class Magic {
     sp.floor = y;
     sp.brush(STAR, [1.8, 1.25, 0.5], 0.14, 71, 31);
     sp.put(x, y + 0.5, z, 0, 0, 0);
+    // столб огня стоит над местом полсекунды: узкий, по нему метеор узнают в гуще
+    sp.brush(FIRE, WHITE, 0.62, 25, 15, -5, 2, false, false);
+    for (let i = 0; i < 7; i++) sp.put(x + (rnd() - 0.5) * 0.7, y + 0.5 + i * 0.32, z + (rnd() - 0.5) * 0.7, 0, 1.5 + i * 0.35, 0, i * 0.03, 0.5 - i * 0.03, 0.75 + rnd() * 0.35);
     // взрыв накрывает толпу на миг, дальше горит под ногами: видно и удар, и кто уцелел
     sp.brush(FIRE, WHITE, 0.3, 21, 13, -3, 3, false, false);
     for (let i = Math.ceil(9 * rich); i > 0; i--) {
@@ -137,11 +147,12 @@ export class Magic {
     this.later.add(this.clock.game, x, y + 1, z, LIGHT_OF.depth, 1.8, 0.6, 0);
     this.ctx.stage.shake(0.75);
   }
-  /** Прилив: от источника по земле расходятся две волны, кристаллы вспыхивают. */
+  /** Прилив: от источника по земле катятся две волны маны, над гребнем скачут брызги, кристаллы вспыхивают. */
   private tide() {
     const p = this.heart(),
       { sp } = this;
-    for (let i = 0; i < 2; i++) this.spots.put(RING, p.x, 0, p.z, 2.6, 8, i ? MANA_HOT : MANA, 0.9, i * 0.22);
+    for (let i = 0; i < 2; i++) steps(this.ctx.sim.level, p.x, p.z, SURGE_R, h => this.spots.put(SURGE, p.x, h, p.z, SURGE_R, SURGE_R, MANA, SURGE_LIFE, i * 0.45, false, i));
+    clods(this.ctx, sp, this.rnd, p.x, p.z, SURGE_R, Math.ceil(70 * this.rich), q => surgeAt(q) * SURGE_LIFE, 1.5, MANA_FOAM, MANA_DEEP);
     sp.floor = -9;
     sp.brush(STAR, MANA_HOT, 0.3, 23, 9);
     for (const c of this.ctx.sim.state.crystals) {
@@ -177,7 +188,7 @@ export class Magic {
       pz = d.z + (dz / l) * d.r * 0.9 * far,
       py = groundY(level, d.x, d.z) + d.r * (far ? 0.42 : 1);
     sp.floor = -9;
-    sp.brush(SPARKLE, MANA_HOT, 0.45, 2, 1, 6, 1);
+    sp.brush(SPARKLE, SHIELD_HOT, 0.45, 3, 1, 6, 1);
     for (let i = Math.ceil(5 * this.rich); i > 0; i--) sp.put(px, py, pz, (dx / l) * 1.5 + (rnd() - 0.5) * 2, 1 + rnd() * 1.5, (dz / l) * 1.5 + (rnd() - 0.5) * 2);
   }
   /** Сбитый летун теряет перья. */
@@ -229,8 +240,8 @@ export class Magic {
     for (let i = 0; i < 3; i++) {
       const u = ((TIDE.left - left) * 1.1 + i / 3) % 1,
         size = Math.round((0.5 + 3.4 * u) * PPU);
-      sp.brush(HALO, u < 0.5 ? MANA_HOT : MANA, 1, size, size);
-      sp.hold(p.x, p.y - 0.4 - u * 1.1, p.z, (1 - u * 0.6) * k);
+      sp.brush(FOAM, MANA, 1, size, size);
+      sp.hold(p.x, p.y - 0.4 - u * 1.1, p.z, (1 - u * 0.55) * k, 0, i / 3);
     }
   }
 }
