@@ -282,6 +282,37 @@ try {
     if (process.argv.includes('--win')) console.log(win.join(' '));
     check(r.finite && r.peak <= 0.95, `${name}: пик ${r.peak}`);
   }
+  // страница ?test: каждый голос по одному на паузе — слышен, без перегруза и не громче, чем бывает в бою
+  const solo = await p.evaluate(async () => {
+    const sr = 48000,
+      ctx = fakeCtx(A.Emitter),
+      probe = new A.Sound(ctx),
+      names = probe.voices().flatMap(g => g.items.map(i => i[0])),
+      sec = names.length * 2,
+      ac = new OfflineAudioContext(2, sr * sec, sr);
+    ctx.run.paused = true;
+    Object.assign(ctx.settings, { sound: 1, music: 1 });
+    probe.bank = window.bank;
+    probe.attach(ac);
+    probe.level();
+    let i = 0;
+    const tick = () => {
+      if (i % 60 === 0) probe.sample(names[i / 60]);
+      probe.update(1 / 30);
+      i++;
+    };
+    tick();
+    for (let k = 1; k < sec * 30 - 1; k++) ac.suspend(k / 30).then(() => (tick(), ac.resume()));
+    const b = await ac.startRendering(),
+      L = b.getChannelData(0);
+    return names.map((n, k) => {
+      const d = L.subarray((k * 2 + 0.05) * sr, (k * 2 + 1.95) * sr);
+      return [n, +A.loud(d, sr).toFixed(1), +d.reduce((m, v) => Math.max(m, Math.abs(v)), 0).toFixed(2)];
+    });
+  });
+  const lost = solo.filter(v => v[1] < -46 || v[2] > 0.95);
+  check(!lost.length, `голоса страницы ?test: ${solo.length}, от ${Math.min(...solo.map(v => v[1]))} до ${Math.max(...solo.map(v => v[1]))} дБ${lost.length ? ', не слышны: ' + lost.map(String).join(' ') : ''}`);
+  if (process.argv.includes('--win')) console.log(solo.map(v => v.join(' ')).join(', '));
   // удар по замку: самое громкое окно после удара против обычного боя
   const hits = [2, 5, 6.5, 8, 11].map(t => Math.max(...out.fight.win.slice(t * 10, t * 10 + 4)) - out.fight.mid);
   check(Math.min(...hits) >= 4, `удар по замку над боем, дБ: ${hits.map(x => x.toFixed(1)).join(', ')}`);

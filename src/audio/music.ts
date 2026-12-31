@@ -88,11 +88,12 @@ export class Music {
   constructor(
     private e: Engine,
     private bank: Bank,
+    out: AudioNode = e.music,
   ) {
     this.light = e.ac.createGain();
     this.dark = e.ac.createGain();
-    this.light.connect(e.music);
-    this.dark.connect(e.music);
+    this.light.connect(out);
+    this.dark.connect(out);
     this.gLight = new Glide(this.light.gain);
     this.gDark = new Glide(this.dark.gain);
     this.gLight.to(1, 0, 0);
@@ -103,8 +104,9 @@ export class Music {
       now = ac.currentTime,
       spb = 60 / BPM;
     if (now < this.rest) return;
-    this.gLight.to(1 - 0.6 * threat, now, 0.8);
-    this.gDark.to(Math.min(1, threat * 1.5), now, 0.8);
+    this.gLight.to(1 - 0.5 * threat, now, 0.8);
+    // низкие смычки и бубен живут под боем, где он тише всего: в гуще волны поднимаются, чтобы не пропасть
+    this.gDark.to(Math.min(1, threat * 1.5) * (1 + 0.8 * threat), now, 0.8);
     if (!this.ready) {
       if (!this.keys.every(k => this.bank.one(ac, k))) return;
       this.ready = true;

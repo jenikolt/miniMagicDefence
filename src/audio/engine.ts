@@ -15,8 +15,8 @@ export class Glide {
     this.v = v;
   }
 }
-/** mob — бой, который уступает важному; hurt — удары по замку; оба глохнут на паузе. main — решения и сигналы. ui — без отзвука. */
-export type Bus = 'mob' | 'hurt' | 'main' | 'ui' | 'amb';
+/** mob — бой, который уступает важному; hurt — удары по замку; оба глохнут на паузе. main — решения и сигналы. ui — без отзвука. solo — прослушивание по одному, мимо паузы. */
+export type Bus = 'mob' | 'hurt' | 'main' | 'ui' | 'amb' | 'solo';
 export interface Place {
   gain: number;
   pan: number;
@@ -57,6 +57,10 @@ export class Engine {
   readonly bus: Record<Bus, GainNode>;
   /** Сюда играет музыка. */
   readonly music: GainNode;
+  /** Музыка для прослушивания: мимо уступок. */
+  readonly soloMusic: GainNode;
+  /** Как шина solo отзывается в долине: бой, решения или никак. */
+  private ways: Record<'mob' | 'main' | 'ui', AudioNode[]>;
   readonly voices = new Set<Voice>();
   private live = new Map<string, number>();
   private last = new Map<string, number>();
@@ -116,7 +120,9 @@ export class Engine {
     haze.Q.value = 0;
     haze.frequency.value = ac.sampleRate / 2;
     haze.connect(amb);
-    this.bus = { mob: G(1.2, mob), hurt: G(1, gate), main: G(1, sound, echo[1]), ui: G(1, sound), amb: G(1.7, haze) };
+    this.bus = { mob: G(1.4, mob), hurt: G(1, gate), main: G(1, sound, echo[1]), ui: G(1, sound), amb: G(1.7, haze), solo: G(1, sound) };
+    this.ways = { mob: [sound, echo[0]], main: [sound, echo[1]], ui: [sound] };
+    this.soloMusic = G(0.55, score);
     this.haze = new Glide(haze.frequency);
     this.echoMob = new Glide(echo[0].gain);
     this.echoMain = new Glide(echo[1].gain);
@@ -130,6 +136,15 @@ export class Engine {
     this.duckAmb = new Glide(amb.gain);
     this.volSound.to(0, 0, 0);
     this.volMusic.to(0, 0, 0);
+  }
+  /** Следующий звук на solo зазвучит как на шине b. */
+  audition(b: Bus) {
+    this.bus.solo.disconnect();
+    for (const n of this.ways[b === 'mob' || b === 'hurt' ? 'mob' : b === 'main' ? 'main' : 'ui']) this.bus.solo.connect(n);
+  }
+  /** Оборвать всё на шине. */
+  quiet(b: Bus) {
+    for (const v of this.voices) if (v.bus === b) this.hush(v);
   }
   volume(sound: number, music: number) {
     const now = this.ac.currentTime;
@@ -154,7 +169,8 @@ export class Engine {
     const now = this.ac.currentTime;
     this.calmAt = Math.max(this.calmAt, now + sec);
     this.duckMob.to(deep, now, 0.012);
-    this.duckMusic.to(deep, now, 0.03);
+    // музыка — ниже и ровнее боя, ей хватает половины уступки; падение глушит всё
+    this.duckMusic.to(deep < 0.2 ? deep : Math.sqrt(deep), now, 0.03);
     this.duckAmb.to(deep, now, 0.03);
   }
   /** Уступить, если уже не уступаем чему-то важнее. */
@@ -171,8 +187,8 @@ export class Engine {
   count(name: string) {
     return this.live.get(name) ?? 0;
   }
-  /** Звук один раз. gap — не чаще, с. Возвращает, сыграл ли. */
-  shot(name: string, bus: Bus, gain: number, rate: number, at: Place = CENTER, gap = 0) {
+  /** Звук один раз. gap — не чаще, с; brief — через сколько секунд плавно убрать хвост. Возвращает, сыграл ли. */
+  shot(name: string, bus: Bus, gain: number, rate: number, at: Place = CENTER, gap = 0, brief = 0) {
     const { ac } = this,
       now = ac.currentTime,
       level = gain * at.gain,
@@ -204,7 +220,13 @@ export class Engine {
       nodes.push(p);
     }
     tail.connect(g).connect(this.bus[bus]);
-    const v: Voice = { name, bus, src, g, power: level * (bus === 'mob' ? 1 : 4), end: now + b.duration / rate };
+    let end = now + b.duration / rate;
+    if (brief && now + brief + 0.6 < end) {
+      end = now + brief + 0.6;
+      g.gain.setValueAtTime(level, now + brief);
+      g.gain.setTargetAtTime(0, now + brief, 0.1);
+    }
+    const v: Voice = { name, bus, src, g, power: level * (bus === 'mob' ? 1 : 4), end };
     this.voices.add(v);
     this.live.set(name, n + 1);
     this.last.set(name, now);
@@ -213,6 +235,7 @@ export class Engine {
       for (const q of nodes) q.disconnect();
     };
     src.start(now);
+    if (end < now + b.duration / rate) src.stop(end);
     return true;
   }
   private drop(v: Voice) {
@@ -238,6 +261,7 @@ export class Engine {
   private hush(v: Voice) {
     const now = this.ac.currentTime;
     this.drop(v);
+    v.g.gain.cancelScheduledValues(now + 1e-3);
     v.g.gain.setTargetAtTime(0, now, 0.008);
     v.src.stop(now + 0.06);
   }

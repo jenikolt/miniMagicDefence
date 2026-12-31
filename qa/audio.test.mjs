@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { code, fakeAC, fakeCtx, foe, pack, shot, tower } from './audio-kit.mjs';
 import './audio-map.mjs';
 import './audio-sky.mjs';
+import './audio-voices.mjs';
 const A = await import('data:text/javascript;base64,' + Buffer.from(await code()).toString('base64')),
   STEP = 1 / 30,
   run = g => {

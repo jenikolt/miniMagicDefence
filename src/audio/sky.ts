@@ -26,6 +26,8 @@ export interface Voice {
   at(x: number, z: number, up?: number, floor?: number): Place;
   atTower(id: number, floor?: number): Place;
   play(n: RecordName, bus: Bus, gain?: number, rate?: number, at?: Place, gap?: number): boolean;
+  /** Дело игрока: в волне короче и тише. */
+  deed(n: RecordName, rate: number, at: Place, gap?: number, soft?: number): void;
 }
 /** Последнее, что нужно сказать: место ближайшего к замку из всей пачки. */
 interface Note {
@@ -87,7 +89,7 @@ export class Sky {
       case 'built': {
         const crest = e.kind === 'relay' && s.relays.some(r => r.id === e.tower && r.crest);
         if (!crest && e.kind !== 'gale' && e.kind !== 'ray' && e.kind !== 'depth') return false;
-        v.play(crest ? 'crest' : `built_${e.kind as 'gale' | 'ray' | 'depth'}`, 'main', 1, span(0.98, 1.02), v.atTower(e.tower));
+        v.deed(crest ? 'crest' : `built_${e.kind as 'gale' | 'ray' | 'depth'}`, span(0.98, 1.02), v.atTower(e.tower), 0, 0.75);
         return true;
       }
       case 'cast': {

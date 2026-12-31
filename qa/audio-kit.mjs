@@ -3,11 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 export const root = fileURLToPath(new URL('..', import.meta.url));
-export async function code(format = 'esm', globalName) {
+/** src — откуда брать код: прежняя сборка для сравнения лежит отдельной папкой. sim — добавить правила. */
+export async function code(format = 'esm', globalName, src = root + 'src', sim = false) {
   const r = await build({
     stdin: {
-      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export * from './audio/weather';export * from './audio/sky';export { Emitter } from './core/events';`,
-      resolveDir: root + 'src',
+      contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export * from './audio/weather';export * from './audio/sky';export { Emitter } from './core/events';${sim ? `export { createSim } from './sim/index';` : ''}`,
+      resolveDir: src,
     },
     bundle: true,
     write: false,

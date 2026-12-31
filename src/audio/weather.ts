@@ -3,7 +3,7 @@
 import type { Level, Stage } from '../core/types';
 import type { ModifierId } from '../sim/schema';
 import type { Bank } from './bank';
-import { Loop, clamp, type Engine, type Place } from './engine';
+import { Loop, clamp, type Bus, type Engine, type Place } from './engine';
 import type { RecordName } from './records';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Скорости двух голосов петли: рисунок сходится заново реже чем раз в 10 минут (проверяется тестом). */
@@ -20,17 +20,17 @@ export interface Air {
   crickets: number;
   birds: boolean;
 }
-class Pair {
+export class Pair {
   private a: Loop;
   private b: Loop;
-  constructor(e: Engine, bank: Bank, name: keyof typeof RATES) {
-    this.a = new Loop(e, bank, name, 'amb', RATES[name][0]);
-    this.b = new Loop(e, bank, name, 'amb', RATES[name][1]);
+  constructor(e: Engine, bank: Bank, name: keyof typeof RATES, bus: Bus = 'amb') {
+    this.a = new Loop(e, bank, name, bus, RATES[name][0]);
+    this.b = new Loop(e, bank, name, bus, RATES[name][1]);
   }
   get on() {
     return this.a.on || this.b.on;
   }
-  set(level: number, pan: number, tau: number, wide = 0.55) {
+  set(level: number, pan: number, tau: number, _rate?: number, wide = 0.55) {
     this.a.set(level * 0.71, clamp(pan - wide, -1, 1), tau);
     this.b.set(level * 0.71, clamp(pan + wide, -1, 1), tau);
   }
@@ -129,9 +129,9 @@ export class Weather {
       // порывы: долгие затишья, редкие сильные
       gust = drought ? sway(t, 37, 13.7) ** 2 : 0;
     // дождь ходит от мороси до ливня за полторы-две минуты
-    L.rain.set(storm ? calm * (0.4 + 0.75 * sway(t, 131, 47)) : 0, 0, 1.5, 0.7);
-    L.water.set(water.k * calm * (0.85 + 0.3 * sway(t, 53, 19)), water.pan, 0.8, 0.35);
-    L.reeds.set(calm * Math.max(drought ? 0.15 + 1.1 * gust : 0, swamp.k * (0.2 + 0.4 * sway(t, 29, 11))), drought ? 0 : swamp.pan, 1, 0.6);
+    L.rain.set(storm ? calm * (0.4 + 0.75 * sway(t, 131, 47)) : 0, 0, 1.5, 1, 0.7);
+    L.water.set(water.k * calm * (0.85 + 0.3 * sway(t, 53, 19)), water.pan, 0.8, 1, 0.35);
+    L.reeds.set(calm * Math.max(drought ? 0.15 + 1.1 * gust : 0, swamp.k * (0.2 + 0.4 * sway(t, 29, 11))), drought ? 0 : swamp.pan, 1, 1, 0.6);
     air.wind = (storm ? 1.15 : 1) * (fog ? 0.6 : 1) * (drought ? 0.75 + 1.2 * gust : 1);
     air.crickets = storm ? 0 : fog ? 0.35 : 1;
     air.birds = !storm;

@@ -47,6 +47,9 @@ export class Bank {
     this.takes.delete(key);
     return b;
   }
+  has(name: string) {
+    return this.takes.has(name + ':0') || this.bufs.has(name + ':0');
+  }
   /** Петля или нота; null — ещё не готова. */
   one(ac: BaseAudioContext, name: string) {
     return this.buffer(ac, name + ':0');

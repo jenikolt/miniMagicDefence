@@ -100,8 +100,8 @@ export const MAP = {
     n: 1,
     make: () =>
       mix(
-        [fade(decay(lp(sink(D5, D5 * 0.84, 0.35, 1), 1500), 0.4), 0.002, 0.1), 0, 0.5],
-        [fade(norm(lp(rate(K('impactMining', 1), 0.8), 2200)), 0.0005, 0.1), 0.05, 0.9],
+        [fade(decay(lp(sink(D5, D5 * 0.84, 0.35, 1), 2600), 0.4), 0.002, 0.1), 0, 1],
+        [fade(norm(hp(lp(rate(K('impactMining', 1), 1.05), 2600), 220)), 0.0005, 0.08), 0.05, 0.55],
       ).slice(0, Math.round(0.36 * SR)),
   },
   // ——— погода и болото

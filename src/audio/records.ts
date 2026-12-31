@@ -43,6 +43,8 @@ export class Records {
   private done = new Set<PackName>();
   private queue: [name: string, i: number][] = [];
   private busy = false;
+  /** Этот набор ждут сейчас: он качается следующим. */
+  private first: PackName | null = null;
   constructor(
     private url: (path: string) => string,
     private few: number,
@@ -52,8 +54,9 @@ export class Records {
   async load() {
     if (this.busy) return;
     this.busy = true;
-    for (const n of Object.keys(PACKS) as PackName[]) {
-      if (this.done.has(n)) continue;
+    const plan = (Object.keys(PACKS) as PackName[]).filter(n => !this.done.has(n));
+    while (plan.length) {
+      const [n] = plan.splice(Math.max(0, plan.indexOf(this.first!)), 1);
       try {
         const { sr } = PACKS[n],
           res = await fetch(this.url(`audio/${n}.mp3`));
@@ -64,6 +67,12 @@ export class Records {
       }
     }
     this.busy = false;
+  }
+  /** Звук нужен прямо сейчас: его набор — вперёд, его вырезка — первой. Нескачанное попробуем снова. */
+  hurry(name: string) {
+    this.first = CLIPS[name].pack;
+    this.queue.sort(([a], [b]) => +(b === name) - +(a === name));
+    if (!this.done.has(this.first)) void this.load();
   }
   /** Набор декодирован: его звуки встают в очередь, первые варианты — вперёд. */
   put(n: PackName, p: Pack) {

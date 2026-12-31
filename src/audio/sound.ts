@@ -7,12 +7,19 @@ import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
 import { Music } from './music';
 import type { RecordName } from './records';
 import { Sky } from './sky';
+import { Solo, voices } from './voices';
 import { Weather } from './weather';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Разброс высоты: звонкие звуки ходят ступенями лада, шумные — плавно. */
 const STEPS = [1, 1, 0.8909, 1.1225];
 /** Секунд тишины у голодной башни между жалобами: всей обороны и одной башни. */
 const HUNGER = { wait: 0.7, all: 3.2, one: 7 };
+/** Передний план боя: раз в столько секунд один весомый удар звучит крупно, остальные — позади него. */
+const BEAT = { gap: [0.36, 0.62], front: 1.5, back: 0.82 } as const;
+/** Кто может выйти на передний план. */
+const HEAVY = new Set<string>(['spark', 'flame', 'frost', 'gale', 'depth', 'hit', 'die_armor', 'die_siege', 'die_shaman']);
+/** Осада: удар по замку раз в step звучит тяжело, и бой ему уступает; между такими — глуше и реже. */
+const SIEGE = { step: 2.6, gap: [0.55, 0.95], soft: 0.5 } as const;
 const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2 };
 /** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
 export function threatOf(s: State, level: Level) {
@@ -30,12 +37,21 @@ export class Sound implements Audio {
   music: Music | null = null;
   weather: Weather | null = null;
   sky: Sky | null = null;
+  solo: Solo | null = null;
   threat = 0;
   private live: AudioContext | null = null;
   private loops: Record<'wind' | 'crickets' | 'hum' | 'horde' | 'burn', Loop> | null = null;
   private spot: Place = { gain: 1, pan: 0, lp: 20000 };
   /** Плотность боя: чем чаще звуки, тем каждый тише. */
   private heat = 0;
+  /** Когда можно следующий крупный удар и следующий тяжёлый удар по замку. */
+  private beat = 0;
+  private heavy = 0;
+  private knock = 0;
+  /** Насколько приелся каждый звук: растёт с повтором, проходит за секунды. */
+  private worn = new Map<string, { k: number; at: number }>();
+  /** Лучи, которые переставил сам игрок: их приход слышен всегда. */
+  private hand = new Set<number>();
   private look = 0;
   private goal = 0;
   private hordeK = 0;
@@ -78,6 +94,12 @@ export class Sound implements Audio {
     if (!ctx.qa && typeof addEventListener === 'function')
       for (const n of ['pointerup', 'keydown'] as const) addEventListener(n, () => this.unlock(), { passive: true, capture: true });
   }
+  // ——— прослушивание по одному, страница ?test
+  voices = voices;
+  sample(name: string) {
+    if (this.live || !this.engine) this.unlock();
+    this.solo?.play(name);
+  }
   // ——— контекст
   unlock() {
     // в проверках звука нет совсем
@@ -112,6 +134,7 @@ export class Sound implements Audio {
       e = (this.engine = new Engine(ac, this.bank, mobile ? 16 : 26, mobile)),
       loop = (n: string, bus: Bus) => new Loop(e, this.bank, n, bus);
     this.music = new Music(e, this.bank);
+    this.solo = new Solo(e, this.bank);
     this.loops = {
       wind: loop('wind', 'amb'),
       crickets: loop('crickets', 'amb'),
@@ -131,6 +154,7 @@ export class Sound implements Audio {
       at: (x, z, up, floor) => this.at(x, z, up, floor),
       atTower: (id, floor) => this.atTower(id, floor),
       play: (n, bus, gain, rate, at, gap) => this.play(n, bus, gain, rate, at, gap),
+      deed: (n, rate, at, gap, soft) => this.deed(n, rate, at, gap, soft),
     });
     e.volume(this.ctx.settings.sound, this.ctx.settings.music);
   }
@@ -184,12 +208,33 @@ export class Sound implements Audio {
       t = towers.find(q => q.id === id) ?? relays.find(q => q.id === id);
     return t ? this.at(t.cell.x + 0.5, t.cell.z + 0.5, 1.5, floor) : CENTER;
   }
-  private play(n: RecordName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0) {
+  private play(n: RecordName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0, tail = 0) {
     const wide = bus === 'ui' ? 0 : 1.2;
-    if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap);
-    const ok = this.engine!.shot(n, bus, (gain * 10 ** (span(-2.5, 1) / 20)) / Math.sqrt(1 + this.heat / 5), rate, at, gap);
-    if (ok) this.heat++;
-    return ok;
+    if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap, tail);
+    const front = this.clock >= this.beat && at.gain > 0.9 && HEAVY.has(n),
+      plan = front ? BEAT.front : BEAT.back / (1 + 0.1 * this.stale(n, 1.6)),
+      ok = this.engine!.shot(n, bus, (gain * plan * 10 ** (span(-2.5, 1) / 20)) / Math.sqrt(1 + this.heat / 7), rate, at, gap);
+    if (!ok) return false;
+    this.heat++;
+    this.wear(n, 1.6);
+    if (front) this.beat = this.clock + span(...BEAT.gap);
+    return true;
+  }
+  /** Сколько раз звук повторился недавно; проходит за tau секунд. */
+  private stale(n: string, tau: number) {
+    const w = this.worn.get(n);
+    return w ? w.k * Math.exp((w.at - this.clock) / tau) : 0;
+  }
+  private wear(n: string, tau: number) {
+    const k = this.stale(n, tau) + 1,
+      w = this.worn.get(n);
+    if (w) ((w.k = k), (w.at = this.clock));
+    else this.worn.set(n, { k, at: this.clock });
+  }
+  /** Своя постройка или улучшение: в затишье — в полный голос, посреди волны — коротко, подряд — всё тише. */
+  private deed(n: RecordName, rate: number, at: Place, gap = 0, soft = 0.62) {
+    const war = this.ctx.sim.state.phase === 'wave';
+    if (this.play(n, 'main', (war ? soft : 1) / (1 + (war ? 0.4 : 0.2) * this.stale(n, 5)), rate, at, gap, war ? 0.55 : 0)) this.wear(n, 5);
   }
   private ui(n: Events['ui']) {
     if (this.awake) this.play(n, 'ui', 1, 1, CENTER, 0.05);
@@ -213,8 +258,11 @@ export class Sound implements Audio {
     this.sky?.level(this.ctx.sim.state);
     const { hp, maxHp } = this.ctx.sim.state.castle;
     this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
-    this.threat = this.goal = this.heat = this.look = 0;
+    this.threat = this.goal = this.heat = this.look = this.beat = this.heavy = this.knock = 0;
+    this.worn.clear();
+    this.hand.clear();
     this.engine?.clear();
+    this.solo?.stop();
     this.music?.hush(1.2);
   }
   on(events: readonly SimEvent[]) {
@@ -260,13 +308,13 @@ export class Sound implements Audio {
         }
         break;
       case 'built':
-        this.play(e.kind === 'relay' ? 'relay_up' : 'built', 'main', 1, span(0.98, 1.02), this.atTower(e.tower));
+        this.deed(e.kind === 'relay' ? 'relay_up' : 'built', span(0.98, 1.02), this.atTower(e.tower), 0, 0.75);
         break;
       case 'upgraded':
-        this.play('upgraded', 'main', 1, 1, this.atTower(e.tower));
+        this.deed('upgraded', 1, this.atTower(e.tower), 0.08);
         break;
       case 'repaired':
-        this.play('repaired', 'main', 1, span(0.96, 1.04), this.atTower(e.tower), 0.1);
+        this.deed('repaired', span(0.96, 1.04), this.atTower(e.tower), 0.1, 0.8);
         break;
       case 'source':
         this.play('source', 'main');
@@ -300,15 +348,19 @@ export class Sound implements Audio {
       case 'aimed':
         // включение луча услышит update, когда поворот кончится
         this.turning[e.crystal & 15] = e.tower === null ? 0 : 1e-3;
+        if (e.auto) this.hand.delete(e.crystal);
+        else this.hand.add(e.crystal);
         // порванный луч никуда не ушёл: об этом уже сказал cut
         if (this.torn && e.tower === null) break;
         this.play(
           'turn',
           'main',
-          e.auto ? 0.6 : 1,
+          e.auto ? 0.45 : 1,
           e.tower === null ? 0.7 : 1,
           e.tower === null ? CENTER : this.atTower(e.tower, 0.5),
           0.05,
+          // на скорости ×2 луч доходит вдвое быстрее: поворот не должен закрывать собой звон
+          0.4 / this.ctx.run.speed,
         );
         break;
       case 'wave': {
@@ -334,13 +386,21 @@ export class Sound implements Audio {
         break;
     }
   }
-  /** Удар по замку: толпа бьёт часто, слышен один тяжёлый удар в полсекунды, тем громче, чем меньше осталось. */
+  /** Удар по замку: толпа бьёт часто, слышен тяжёлый удар раз в пару секунд и глухие между ними, тем громче, чем меньше осталось. */
   private struck(s: State) {
     const k = s.castle.hp / Math.max(1, s.castle.maxHp),
       now = k < 0.25 ? 2 : k < 0.5 ? 1 : 0,
       c = this.ctx.sim.level.castle;
-    if (this.play('castle', 'hurt', 0.8 + 0.4 * (1 - k), span(0.95, 1.05), this.at(c.x + 0.5, c.z + 0.5, 2, 0.75), 0.5))
-      this.engine!.duck(0.3, 0.42);
+    if (this.clock >= this.knock || now > this.alarm) {
+      const heavy = this.clock >= this.heavy || now > this.alarm;
+      if (this.play('castle', 'hurt', (0.8 + 0.4 * (1 - k)) * (heavy ? 1 : SIEGE.soft), span(0.95, 1.05) * (heavy ? 1 : 0.92), this.at(c.x + 0.5, c.z + 0.5, 2, 0.75), 0.5)) {
+        this.knock = this.clock + span(...SIEGE.gap);
+        if (heavy) {
+          this.heavy = this.clock + SIEGE.step;
+          this.engine!.duck(0.3, 0.42);
+        }
+      }
+    }
     if (now > this.alarm && s.castle.hp > 0) this.play('bell', 'main', 1, now === 2 ? 1.1225 : 1, CENTER, 2);
     this.alarm = Math.max(now, this.alarm);
   }
@@ -376,6 +436,7 @@ export class Sound implements Audio {
       this.survey(s);
     }
     this.threat += (this.goal - this.threat) * (1 - Math.exp(-dt / (this.goal > this.threat ? 1.2 : 3)));
+    this.solo!.update(dt);
     this.beams(s);
     this.sky!.update(dt, s, run);
     if (run) this.hungry(s.towers, dt);
@@ -422,7 +483,12 @@ export class Sound implements Audio {
         if (c.tower === null || !this.playing || this.chime(c)) continue;
         let n = 0;
         for (const q of s.crystals) if (q.tower === c.tower) n++;
-        this.play('lock', 'main', 1, n > 1 ? 1.3348 : 1, this.atTower(c.tower, 0.5), 0.04);
+        // свою переброску слышно поверх любого боя, самоходный луч звенит вполголоса
+        const mine = this.hand.delete(c.id);
+        if (mine && this.heat > 3) this.engine!.yield(0.22, 0.6);
+        const loud = mine ? 1.45 / (1 + 0.12 * this.stale('lock', 5)) : 0.55;
+        this.wear('lock', 5);
+        this.play('lock', 'main', loud, n > 1 ? 1.3348 : 1, this.atTower(c.tower, mine ? 0.85 : 0.5), 0.04, s.phase === 'wave' ? 0.4 : 0);
       } else if (c.turning > 0) this.turning[i] = c.tower === null ? 0 : c.turning;
       else if (c.via.length && this.playing) this.chime(c);
     }
@@ -455,7 +521,8 @@ export class Sound implements Audio {
       }
     }
     if (!who || this.complain > 0) return;
-    if (this.play('hungry', 'main', 1, 1, this.atTower(who.id, 0.45))) {
+    if (this.play('hungry', 'main', 1, 1, this.atTower(who.id, 0.7))) {
+      if (this.heat > 3) this.engine!.yield(0.35, 0.65);
       this.asked.set(who.id, this.clock);
       this.complain = HUNGER.all;
     }
