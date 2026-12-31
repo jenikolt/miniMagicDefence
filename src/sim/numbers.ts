@@ -34,11 +34,11 @@ export const KIND: Record<TowerKind, Kind> = {
   flame: { cost: 70, range: 4.2, damage: 6.6, rate: 0.5, shot: 6 }, // damage — урон огня в секунду
   frost: { cost: 50, range: 4.1, damage: 5, rate: 0.7, shot: 4 },
   gale: { cost: 60, range: 4.8, damage: 2.6, rate: 0.6, shot: 4.5 },
-  ray: { cost: 85, range: 5.2, damage: 5.2, rate: 5, shot: 0.65 }, // непрерывный: пять ударов в секунду
+  ray: { cost: 75, range: 5.2, damage: 8.5, rate: 5, shot: 0.65 }, // непрерывный: пять ударов в секунду
   depth: { cost: 65, range: 4.6, damage: 16, rate: 0.5, shot: 5.5 },
 };
 /** Дальность: step — за ступень холма, level — за уровень, low — на сколько ступеней поле ниже подножия: с земли видно хуже. */
-export const RANGE = { step: 0.9, level: 0.25, low: 0.5 };
+export const RANGE = { step: 0.9, level: 0.25, low: 0.65 };
 export const DAMAGE = [1, 2.4, 5.4];
 const DRAIN = [1, 1.15, 1.35];
 const over = (level: number) => Math.max(0, level - 3);
@@ -55,7 +55,7 @@ export const FROST = { r: 1.9, rStep: 0.3, chill: 2, chillStep: 0.7, slow: 0.5 }
 /** Вихрь: r — порыв, push — на сколько клеток отбрасывает лёгкого, down — сколько секунд сбитый летун лежит, air — во столько раз больнее летунам, brace — секунд после порыва враг упирается. */
 export const GALE = { r: 1.5, rStep: 0.2, push: 1, brace: 5, down: 3.2, downStep: 0.6, air: 3.2 };
 /** Луч: warm — за сколько секунд разогревается до hot-кратного урона; turn — пауза при смене цели. */
-export const RAY = { warm: 2.5, hot: 2.2, turn: 0.35 };
+export const RAY = { warm: 2.5, hot: 4, turn: 0.6 };
 /** Глубина: ground — доля урона по тем, кто на поверхности. */
 export const DEPTH = { ground: 0.13 };
 /** Кого башня вообще достаёт. */
@@ -110,7 +110,7 @@ export interface Foe {
   cost: number;
   /** Доля урона, которую пропускает броня; два луча пробивают её. */
   spark: number;
-  /** Доля урона от огня: быстрые проскакивают. */
+  /** Доля урона от огня: быстрые проскакивают, железо греется медленно. */
   flame: number;
   size: number;
   layer: Layer;
@@ -119,11 +119,47 @@ export interface Foe {
 }
 export const FOE: Record<EnemyKind, Foe> = {
   infantry: { hp: 40, speed: 0.95, hit: 1.5, every: 1.2, points: 5, cost: 1, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.2 },
-  pack: { hp: 15, speed: 1.75, hit: 0.8, every: 0.8, points: 2, cost: 0.5, spark: 1.3, flame: 0.35, size: 0.45, layer: 'ground', weight: 0 },
-  armor: { hp: 110, speed: 0.68, hit: 5, every: 1.8, points: 20, cost: 4.6, spark: 0.2, flame: 1, size: 0.7, layer: 'ground', weight: 0.8 },
+  pack: {
+    hp: 15,
+    speed: 1.75,
+    hit: 0.8,
+    every: 0.8,
+    points: 2,
+    cost: 0.5,
+    spark: 1.3,
+    flame: 0.35,
+    size: 0.45,
+    layer: 'ground',
+    weight: 0,
+  },
+  armor: {
+    hp: 110,
+    speed: 0.68,
+    hit: 5,
+    every: 1.8,
+    points: 20,
+    cost: 5.8,
+    spark: 0.2,
+    flame: 0.3,
+    size: 0.7,
+    layer: 'ground',
+    weight: 0.8,
+  },
   flyer: { hp: 30, speed: 1.25, hit: 0.8, every: 1.1, points: 7, cost: 1.05, spark: 1, flame: 1, size: 0.5, layer: 'air', weight: 0 },
   digger: { hp: 46, speed: 0.8, hit: 2.4, every: 1.3, points: 10, cost: 1.8, spark: 0.6, flame: 1, size: 0.5, layer: 'under', weight: 0.4 },
-  siege: { hp: 130, speed: 0.55, hit: 2.3, every: 5, points: 40, cost: 9, spark: 0.2, flame: 1, size: 0.8, layer: 'ground', weight: 0.9 },
+  siege: {
+    hp: 130,
+    speed: 0.55,
+    hit: 2.3,
+    every: 5,
+    points: 40,
+    cost: 10,
+    spark: 0.2,
+    flame: 0.3,
+    size: 0.8,
+    layer: 'ground',
+    weight: 0.9,
+  },
   leech: { hp: 60, speed: 1, hit: 1.5, every: 1.2, points: 10, cost: 1.5, spark: 1, flame: 1, size: 0.55, layer: 'ground', weight: 0.3 },
   shaman: { hp: 55, speed: 0.85, hit: 1, every: 1.5, points: 28, cost: 7, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.3 },
 };

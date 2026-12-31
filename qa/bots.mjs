@@ -19,18 +19,23 @@ export async function rules(name = 'gd-rules') {
   return outfile;
 }
 
+const KINDS = [['spark', 'Искра'], ['flame', 'Пламя'], ['frost', 'Стужа'], ['ray', 'Луч'], ['gale', 'Вихрь'], ['depth', 'Глубина']];
 /** Одна партия до падения замка или до волны cap. */
 export function play(M, name, seed, { cap = 60, rep = 0, opt = BOTS[name], level = M.makeLevel(seed) } = {}) {
   const sim = M.createSim(level), s = sim.state;
   s.rng = (s.rng + rep * 7919) >>> 0; // другой ход той же карты
   const think = makeBot(M, sim, opt, seed + rep * 1009), log = [];
   let hungry = 0, fight = 0, boosted = 0;
+  const made = new Map(); // башня → вид: что бот на деле строил
   while (s.phase !== 'over' && s.wave <= cap && s.time < 7200) {
     think();
     for (const e of sim.step()) if (e.e === 'calm') log.push([s.wave, Math.round(s.castle.hp), s.towers.length, s.crystals.length, s.source.level, +(s.towers.reduce((a, t) => a + t.level, 0) / (s.towers.length || 1)).toFixed(1), s.points, Math.round(e.report.seconds)]);
+    if (s.tick % 15 === 0) for (const t of s.towers) made.set(t.id, t.kind);
     if (s.phase === 'wave' && s.tick % 15 === 0) for (const t of s.towers) if (t.hungry || t.reload > 0) { fight++; hungry += +t.hungry; boosted += +(t.boost > 0.4); }
   }
-  return { name, seed, rep, p: opt?.prisms, wave: s.wave, prisms: s.stats.relays, time: s.time, aims: s.stats.aims, score: s.score, built: s.stats.built, lost: s.stats.lost, casts: s.stats.casts, harm: s.stats.harm, broke: s.stats.broke, plan: s.stats.reports.at(-1), foes: s.enemies.map(e => [e.kind, e.layer, e.prey, +e.power.toFixed(1)]), planned: [...new Set([...s.enemies, ...s.queue].map(e => e.kind))].join('+') + ' ' + level.mission.modifiers.join('+') + ' ' + M.traits(level).face + ' входов ' + level.gates.length, last: s.next.groups.map(g => [g.kind, g.count, g.power, g.gate]), end_hp: s.stats.reports.map(r => [Math.round(r.castleLost), r.towersLost]), hungry: hungry / (fight || 1), boosted: boosted / (fight || 1), over: s.phase === 'over', log, end: M.epilogue(s, level) };
+  const kinds = {};
+  for (const k of made.values()) kinds[k] = (kinds[k] ?? 0) + 1;
+  return { name, seed, rep, kinds, p: opt?.prisms, wave: s.wave, prisms: s.stats.relays, time: s.time, aims: s.stats.aims, score: s.score, built: s.stats.built, lost: s.stats.lost, casts: s.stats.casts, harm: s.stats.harm, broke: s.stats.broke, plan: s.stats.reports.at(-1), foes: s.enemies.map(e => [e.kind, e.layer, e.prey, +e.power.toFixed(1)]), planned: [...new Set([...s.enemies, ...s.queue].map(e => e.kind))].join('+') + ' ' + level.mission.modifiers.join('+') + ' ' + M.traits(level).face + ' входов ' + level.gates.length, last: s.next.groups.map(g => [g.kind, g.count, g.power, g.gate]), end_hp: s.stats.reports.map(r => [Math.round(r.castleLost), r.towersLost]), hungry: hungry / (fight || 1), boosted: boosted / (fight || 1), over: s.phase === 'over', log, end: M.epilogue(s, level) };
 }
 /** Волна-спор: каждая волна разумного бота разыгрывается заново с одной позиции — как есть, без переброски лучей и без заклинаний. */
 export function probe(M, seed, cap = 40) {
@@ -109,6 +114,8 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
       if (a.waves) for (const l of g[0].log) console.log('   волна, замок, башен, кристаллов, источник, ср. уровень, очки, секунд', JSON.stringify(l));
     }
     console.log(`${r.length} партий, ${((performance.now() - t0) / 1000).toFixed(0)} с`);
+    const own = r.filter(q => q.name === 'разумный'), part = k => own.filter(q => q.kinds[k]).length / (own.length || 1);
+    if (own.length) console.log('умелый строит (доля партий, башен за партию):', KINDS.map(([k, n]) => `${n} ${(100 * part(k)).toFixed(0)}% ${(own.reduce((x, q) => x + (q.kinds[k] ?? 0), 0) / own.length).toFixed(1)}`).join(', '));
     if (a.check) {
       const M = med, goals = [
         ['разумный 20–30', M.разумный >= 20 && M.разумный <= 30],
@@ -118,6 +125,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
         ['переброска в бою ≥ +3', M.разумный - M.без_боя >= 3],
         ...['искры', 'пламени', 'стужи', 'луча', 'вихря', 'глубины'].map(k => [`без ${k} не сильнее больше чем на волну`, M[`без_${k}`] - M.разумный <= 1]),
         ...['искра', 'пламя', 'стужа', 'луч', 'вихрь', 'глубина'].map(k => [`только ${k} слабее хотя бы на 3`, M.разумный - M[`только_${k}`] >= 3]),
+        ...KINDS.map(([k, n]) => [`${n}: умелый строит хотя бы в половине партий`, part(k) >= 0.5]),
         ['заклинания нужны', M.разумный > M.без_заклинаний],
         ['поле слабее холмов', M.только_поле < M.только_холмы],
         ['никто не вечен', r.every(q => q.over)],

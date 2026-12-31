@@ -13,14 +13,14 @@ import {
   type TowerKind,
 } from './schema';
 
-/** Насколько башня хороша против врага: 1 — обычная работа. Проверяется замером node qa/answers.mjs. */
+/** Насколько башня хороша против врага: 1 — обычная работа. Снято замером node qa/answers.mjs --matrix; Искре чуть меньше: её и без того строят с запасом. */
 export const FIT: Record<TowerKind, Record<EnemyKind, number>> = {
-  spark: { infantry: 0.95, pack: 0.85, armor: 0.55, flyer: 0.65, digger: 0.25, siege: 0.4, leech: 0.95, shaman: 1.1 },
-  flame: { infantry: 1.5, pack: 0.5, armor: 1.3, flyer: 0, digger: 0.3, siege: 0.5, leech: 1.3, shaman: 1.4 },
-  frost: { infantry: 0.8, pack: 1.2, armor: 0.4, flyer: 0.4, digger: 0.2, siege: 0.3, leech: 0.5, shaman: 0.4 },
-  ray: { infantry: 0.4, pack: 0.25, armor: 1.05, flyer: 0.4, digger: 0.2, siege: 0.75, leech: 0.6, shaman: 0.7 },
-  gale: { infantry: 0.4, pack: 0.5, armor: 0.3, flyer: 1.4, digger: 0.2, siege: 0.4, leech: 0.3, shaman: 0.5 },
-  depth: { infantry: 0.25, pack: 0.35, armor: 0.2, flyer: 0, digger: 2.2, siege: 0.2, leech: 0.2, shaman: 0.3 },
+  spark: { infantry: 0.55, pack: 0.85, armor: 0.36, flyer: 0.5, digger: 0.15, siege: 0.32, leech: 0.55, shaman: 0.85 },
+  flame: { infantry: 1.25, pack: 0.45, armor: 0.32, flyer: 0, digger: 0.18, siege: 0.2, leech: 1.1, shaman: 1.5 },
+  frost: { infantry: 0.7, pack: 0.9, armor: 0.5, flyer: 0.4, digger: 0.12, siege: 0.3, leech: 0.4, shaman: 0.4 },
+  ray: { infantry: 0.38, pack: 0.25, armor: 1.15, flyer: 0.37, digger: 0.17, siege: 0.93, leech: 0.55, shaman: 0.7 },
+  gale: { infantry: 0.3, pack: 0.36, armor: 0.25, flyer: 1, digger: 0.13, siege: 0.45, leech: 0.2, shaman: 0.37 },
+  depth: { infantry: 0.2, pack: 0.3, armor: 0.17, flyer: 0, digger: 1.6, siege: 0.14, leech: 0.14, shaman: 0.24 },
 };
 /** Кого ждём: объявленная волна и, вполсилы, все, кто на этой карте уже ходит или вот-вот появится. */
 export function threat(sim: Sim): Record<EnemyKind, number> {

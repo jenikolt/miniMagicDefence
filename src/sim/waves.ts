@@ -4,7 +4,7 @@ import { roads } from './roads';
 import { CASTLE, type EnemyKind, type Level, type State, type WavePlan } from './schema';
 /** Сначала волны растут быстро (игрок застраивается), к одиннадцатой — ещё раз (приходят новые враги, а улучшения уже по карману), потом ровно.
  * hump — прибавка к росту вокруг волны at, шириной wide; swell — какой частью прибавки растёт число, остальное — сила каждого. */
-export const WAVE = { start: 8, growth: 1.185, rush: 0.33, calm: 0.8, hump: 0.72, at: 6, wide: 1.9, swell: 0.42 };
+export const WAVE = { start: 8, growth: 1.17, rush: 0.33, calm: 0.8, hump: 0.78, at: 6, wide: 1.9, swell: 0.42 };
 export function budget(n: number) {
   let b = WAVE.start;
   for (let i = 1; i < n; i++)

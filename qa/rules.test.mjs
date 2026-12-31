@@ -10,7 +10,8 @@ const file = await rules(`gd-test-${process.pid}`),
 after(() => rmSync(file, { force: true }));
 
 test('карты: 1000 зёрен подряд годны или честно заменены, все лица встречаются', () => {
-  const faces = {}, names = new Set(), t0 = performance.now();
+  // процессорное время, а не часы: соседние боты не должны ронять тест
+  const faces = {}, names = new Set(), t0 = process.cpuUsage();
   let spare = 0;
   for (let seed = 0; seed < 1000; seed++) {
     const l = M.makeLevel(seed);
@@ -28,7 +29,8 @@ test('карты: 1000 зёрен подряд годны или честно з
   assert.ok(spare < 10, `запасных ${spare}`);
   for (const f of ['open', 'river', 'lakes', 'swamp', 'crags']) assert.ok(faces[f] > 100, `${f} ${faces[f]}`);
   assert.ok(names.size > 300, `имён ${names.size}`);
-  assert.ok((performance.now() - t0) / 1000 < 60, 'в среднем до 60 мс вместе с проверкой');
+  const { user, system } = process.cpuUsage(t0);
+  assert.ok((user + system) / 1e6 < 60, `в среднем до 60 мс вместе с проверкой, вышло ${((user + system) / 1e6).toFixed(0)}`);
   assert.deepEqual(M.faults(M.spare(1)), []);
   assert.deepEqual(M.makeLevel(5), M.makeLevel(5));
 });
@@ -385,4 +387,28 @@ test('враги у стены: подсказка строит то, что и�
     assert.deepEqual([c.why, c.command?.do, c.command?.tower], ['wall', 'aim', r.id], 'второй луч ей же');
     assert.ok(sim.act(c.command).ok);
   }
+});
+test('башня без луча среди врагов: подсказка берёт луч там, где тише, и не отбирает его обратно', () => {
+  let came = 0;
+  for (let seed = 1; seed <= 25; seed++) {
+    const sim = M.createSim(M.makeLevel(seed)), s = sim.state, l = sim.level;
+    s.points = 1e4;
+    const cells = [...l.layers.build].flatMap((b, i) => (b === 2 ? [{ x: i % l.size, z: Math.floor(i / l.size) }] : [])).filter(c => sim.route(c)), a = cells[0], far = cells.reduce((p, c) => (Math.hypot(c.x - a.x, c.z - a.z) > Math.hypot(p.x - a.x, p.z - a.z) ? c : p));
+    const quiet = sim.act({ do: 'build', kind: 'spark', cell: a }).id, busy = sim.act({ do: 'build', kind: 'spark', cell: far }).id;
+    for (const c of s.crystals) sim.act({ do: 'aim', crystal: c.id, tower: quiet });
+    sim.act({ do: 'wave' });
+    while (!s.enemies.length) sim.step();
+    s.points = s.store.mana = 0;
+    // один враг у тихой башни, остальные у той, что без луча
+    const e = s.enemies[0], put = (id, cell) => ({ ...structuredClone(e), id, x: cell.x + 0.5, z: cell.z + 0.5 });
+    s.enemies = [put(9001, a), ...[2, 3, 4, 5].map(i => put(9000 + i, far))];
+    const h = M.hint(sim);
+    if (h?.why === 'cast') continue;
+    assert.deepEqual([h?.why, h?.command?.do, h?.command?.tower], ['hungry', 'aim', busy], `зерно ${seed}`);
+    assert.ok(sim.act(h.command).ok);
+    const next = M.hint(sim);
+    assert.ok(next?.command?.do !== 'aim' || next.command.tower === busy, 'луч не гоняют туда-сюда');
+    came++;
+  }
+  assert.ok(came >= 20, `проверено карт: ${came}`);
 });

@@ -7,7 +7,12 @@ import { promising } from '../sim/masts';
 import type { EnemyKind, Level, Side, SpellKind, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
   spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая и мокрые враги', bad: 'панцирники' },
-  flame: { name: 'Пламя', about: 'Поджигает землю под ногами', good: 'пехота, панцирники, шаманы', bad: 'быстрые и летуны, болото и брод' },
+  flame: {
+    name: 'Пламя',
+    about: 'Поджигает землю под ногами',
+    good: 'пехота, пожиратели, шаманы',
+    bad: 'быстрые, летуны и латы; болото и брод',
+  },
   frost: { name: 'Стужа', about: 'Замедляет вдвое всех в круге', good: 'стая, рядом с другой башней', bad: 'сама ранит слабо' },
   ray: {
     name: 'Луч',
@@ -31,7 +36,7 @@ export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: str
     name: 'Панцирник',
     many: 'Панцирники',
     about: 'Идёт медленно: торопиться в таких латах незачем',
-    answer: 'Пламя или Луч, Искре нужен второй луч',
+    answer: 'Луч, Искре нужен второй луч маны',
   },
   flyer: {
     name: 'Летун',
@@ -49,7 +54,7 @@ export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: str
     name: 'Осадный',
     many: 'Осадные',
     about: 'Встаёт поодаль и бьёт башни даже на холмах',
-    answer: 'Луч или Пламя, а башню закроет Купол',
+    answer: 'Луч или Искра, а башню закроет Купол',
   },
   leech: {
     name: 'Пожиратель маны',
@@ -175,8 +180,8 @@ const CULPRIT: Record<EnemyKind, { broke: string; ruined: string; towers: TowerK
   armor: {
     broke: 'Стену проломили панцирники',
     ruined: 'ломали панцирники',
-    towers: ['flame', 'ray'],
-    none: 'Латы берут Пламя и Луч. Искре для этого нужен второй луч.',
+    towers: ['ray'],
+    none: 'Латы прожигает Луч: чем дольше светит в одного, тем сильнее. Искре нужен второй луч маны.',
     few: 'Панцирники идут долго: сводите на них два луча ещё у края долины.',
   },
   flyer: {
@@ -196,8 +201,8 @@ const CULPRIT: Record<EnemyKind, { broke: string; ruined: string; towers: TowerK
   siege: {
     broke: 'Стену разбили осадные',
     ruined: 'ломали осадные',
-    towers: ['ray', 'flame'],
-    none: 'Осадных жгут Луч и Пламя: ставьте их ближе к дороге, а не за спиной у других.',
+    towers: ['ray'],
+    none: 'Осадных быстрее всех жжёт Луч: ставьте его ближе к дороге, а не за спиной у других.',
     few: 'Осадный встаёт поодаль и бьёт одну башню. Закройте её Куполом, пока другие его жгут.',
   },
   leech: {

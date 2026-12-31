@@ -45,21 +45,24 @@ function fields(l: Level) {
   }
   return out;
 }
+/** Насколько важен каждый вход: откуда сейчас идут или вот-вот придут. 1 — тихо. */
+const due = (sim: Sim) =>
+  sim.level.gates.map(
+    (_, g) =>
+      1 + 1.5 * Math.min(1.5, sim.state.next.groups.reduce((n, q) => n + (q.gate === g ? FOE[q.kind].cost * q.count * q.power : 0), 0) / 6),
+  );
 /** Лучшее свободное место, куда доходит луч: видит дорогу, которую пока прикрывают хуже всего, и ту, откуда придут сейчас. */
 export function bestSlot(sim: Sim, kind: TowerKind = 'spark'): Cell | null {
   const { level: l, state: s } = sim,
     held = l.gates.map((_, g) => 4 + s.towers.reduce((n, t) => n + cover(l, g, t.cell, range(l, t), t.kind) * (0.5 + t.level / 2), 0)),
-    due = l.gates.map(
-      (_, g) =>
-        1 + 1.5 * Math.min(1.5, s.next.groups.reduce((n, q) => n + (q.gate === g ? FOE[q.kind].cost * q.count * q.power : 0), 0) / 6),
-    ),
+    soon = due(sim),
     fog = l.mission.modifiers.includes('fog');
   let best: Cell | null = null,
     v0 = 0;
   const look = (c: Cell, k: number) => {
     if ([...s.towers, ...s.relays].some(t => t.cell.x === c.x && t.cell.z === c.z)) return;
     const r = reach(kind, 1, lift(l, top(l, c))),
-      v = k * l.gates.reduce((n, _, g) => n + (cover(l, g, c, r, kind) * due[g]) / held[g], 0);
+      v = k * l.gates.reduce((n, _, g) => n + (cover(l, g, c, r, kind) * soon[g]) / held[g], 0);
     if (v <= v0 || !sim.route(c)) return;
     v0 = v;
     best = c;
@@ -101,7 +104,7 @@ function rescue(sim: Sim, at: { x: number; z: number }, iron: boolean, air: bool
     reaching = s.towers.filter(
       t => far(t.cell) <= range(l, t) && t.kind !== 'depth' && REACHES[t.kind].includes(air ? 'air' : 'ground') && sim.route(t.cell),
     ),
-    kind: TowerKind = iron ? 'flame' : 'spark',
+    kind: TowerKind = iron ? 'ray' : 'spark',
     price = sim.price({ do: 'build', kind, cell: l.castle });
   if (price <= s.points) {
     let best: Command | null = null,
@@ -157,7 +160,10 @@ export function hint(sim: Sim): Hint | null {
             n += FOE[e.kind].cost * e.power * Math.min(1.2, FIT[t.kind][e.kind]);
         return n;
       },
-      hot = s.towers.map(t => ({ t, n: heat(t), beams: s.crystals.filter(c => c.tower === t.id).length })),
+      hot = s.towers.map(t => {
+        const own = s.crystals.filter(c => c.tower === t.id).length;
+        return { t, n: heat(t), own, beams: own + s.relays.filter(r => r.feeds.some(f => f.tower === t.id)).length };
+      }),
       // призма кормит соседей: её луч тоже при деле
       fed = (id: number) => s.relays.some(r => r.id === id && r.feeds.some(f => hot.some(h => h.n && h.t.id === f.tower))),
       // луч, который сейчас никому не нужен
@@ -167,7 +173,13 @@ export function hint(sim: Sim): Hint | null {
     const need = hot
       .filter(h => h.n > 0 && sim.route(h.t.cell) && (h.beams < 1 || (h.beams < 2 && (h.t.hungry || h.n > 2))))
       .sort((a, b) => a.beams - b.beams || +b.t.hungry - +a.t.hungry || b.n - a.n)[0];
-    if (need && idle) return { why: need.beams ? 'double' : 'hungry', command: { do: 'aim', crystal: idle.id, tower: need.t.id } };
+    // без луча вовсе: взять у того, у кого их два или почти тихо
+    const spare =
+      need && !need.beams && !idle
+        ? hot.filter(h => h.own && (h.beams > 1 || h.n < need.n / 3)).sort((a, b) => a.n / a.beams - b.n / b.beams)[0]
+        : null;
+    const from = idle ?? (spare ? s.crystals.find(c => c.tower === spare.t.id) : undefined);
+    if (need && from) return { why: need.beams ? 'double' : 'hungry', command: { do: 'aim', crystal: from.id, tower: need.t.id } };
     if (wall) return { why: 'wall', command: null, at: wall.at };
     if (blind) return dark();
     if (hot.filter(h => h.t.hungry && !h.beams).length > 1) return { why: 'dry', command: null };
@@ -182,6 +194,8 @@ export function hint(sim: Sim): Hint | null {
       want: [number, Hint][] = [],
       add = (k: number, h: Hint | null) => h?.command && want.push([k && k * sim.price(h.command), h]),
       foes = threat(sim),
+      soon = due(sim),
+      calm = soon.reduce((a, b) => a + b, 0) / soon.length,
       all = Object.values(foes).reduce((a, b) => a + b, 0);
     if (blind) add(0, dark());
     if (s.crystals.some(c => c.tower === null)) add(0, build('free'));
@@ -200,7 +214,7 @@ export function hint(sim: Sim): Hint | null {
       if (beams < 8) add(n > beams * 1.4 ? 0.5 : 1, { why: 'crystal', command: { do: 'crystal' } });
       for (const t of s.towers) {
         const fit = ENEMY_KINDS.reduce((a, e) => a + (foes[e] * FIT[t.kind][e]) / all, 0),
-          road = l.gates.reduce((a, _, g) => a + cover(l, g, t.cell, range(l, t), t.kind), 0) / 10;
+          road = l.gates.reduce((a, _, g) => a + (cover(l, g, t.cell, range(l, t), t.kind) * soon[g]) / calm, 0) / 10;
         add((t.level > 2 ? 1.36 : 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, road)), {
           why: 'upgrade',
           command: { do: 'upgrade', tower: t.id },
