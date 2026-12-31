@@ -2,6 +2,7 @@
 // node tools/shot.mjs --name=art-hall --size=1280x720 [--dpr=1] [--touch] [--quality=0..2] [--px=2 игровой пиксель] [--at=x,z середина кадра]
 //   --seed=7 — карта; --crowd=250 — толпа врагов; --towers=spark:20,20;flame:28,18 — башни; без них --set=1 ставит по башне на ближние места
 //   --kinds=flyer,digger — кто в толпе (по умолчанию первые трое; all — все восемь); --mana=99 — запас хранилища для заклинаний
+//   --late=9:22 — настоящая партия умелого бота, волна 22 на карте 9 (снимки готовит qa/late.mjs); --t=6 — самая гуща
 //   --wave=N — пропустить время до волны N; --t=1 — сколько секунд прожить до снимка (правила идут); --paused — правила стоят
 //   --frames="0.4;1.2" — серия через столько секунд; --hud — показать интерфейс игры; --only=world,fx — остальные части заменить пустышками
 //   --js=код до съёмки (async; P=__mmd, c=ctx, s=sim); --after=код перед каждым кадром; --eval=выражение — напечатать; --crop=x,y,w,h; --zoom=3 — увеличить вырезку
@@ -11,6 +12,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { bundle, ROOT } from './bundle.mjs';
 import { attach, slot } from './page.mjs';
+import { lateText, OPEN_LATE } from '../qa/late.mjs';
 const a = Object.fromEntries(
     process.argv.slice(2).map(s => {
       const m = s.match(/^--([^=]+)=?([\s\S]*)$/);
@@ -55,11 +57,15 @@ try {
     if (a.crowd) P.crowd(s, +a.crowd, a.kinds === 'all' ? ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman'] : a.kinds?.split(','));
     if (a.wave) for (let i = 0; i < 3e5 && s.state.wave < +a.wave && s.state.phase !== 'over'; i++) { if (s.state.phase === 'calm') s.act({ do: 'wave' }); s.step(); }
     if (a.crowd || a.wave) c.use(s);
-    c.run.paused = !!a.paused || (!a.crowd && !a.wave && !a.run);
+    c.run.paused = !!a.paused || (!a.crowd && !a.wave && !a.run && !a.late);
     if (a.px) c.stage.zoom(+a.px);
     const [x, z] = (a.at ?? `${m.x + 0.5},${m.z + 0.5}`).split(',').map(Number);
     c.stage.look(x, z, 1);
   }, a);
+  if (a.late) {
+    await p.evaluate(`${OPEN_LATE}(${lateText(...a.late.split(':'))});__mmd.ctx.run.paused=${!!a.paused}`);
+    if (!a.at) await p.evaluate(() => { const c = __mmd.ctx, m = c.sim.level.castle; c.stage.look(m.x + 0.5, m.z + 0.5, 1); });
+  }
   if (a.js) await p.evaluate(`(async()=>{const P=__mmd,c=P.ctx,s=c.sim;${a.js}})()`);
   mkdirSync(path.join(ROOT, 'qa/shots'), { recursive: true });
   const times = a.frames ? a.frames.split(';').map(Number) : [+(a.t ?? 0.7)];

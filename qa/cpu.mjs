@@ -1,9 +1,12 @@
-// Нагрузка: 250 врагов всех восьми видов, 9 башен всех шести, заклинания каждые две секунды. CPU на кадр (правила, модули, отрисовка), вызовы, треугольники, программы. node qa/cpu.mjs [--slow=4]
+// Нагрузка: 250 врагов всех восьми видов, 9 башен всех шести, заклинания каждые две секунды. CPU на кадр (правила, модули, отрисовка), вызовы, треугольники, программы. node qa/cpu.mjs [--slow=4] [--late=9:24,2:22 | --late=]
+// Потом настоящие поздние бои умелого бота (qa/late.mjs): в них втрое больше башен, лучей и призм, чем в толпе.
 import { chromium } from 'playwright-core';
 import { bundle } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
+import { lateText, OPEN_LATE } from './late.mjs';
 const seed = +(process.argv.find(a => a.startsWith('--seed='))?.slice(7) ?? 33), // скалы и гроза: самая тяжёлая карта
   slow = +(process.argv.find(a => a.startsWith('--slow='))?.slice(7) ?? 4),
+  late = (process.argv.find(a => a.startsWith('--late='))?.slice(7) ?? '9:24,2:22').split(',').filter(Boolean),
   { js, css } = await bundle({ minify: true }),
   free = await slot();
 let b, bad = 0;
@@ -53,6 +56,16 @@ try {
     const cpu = r.sim + r.parts + r.draw, ok = cpu <= limit.cpu && r.calls <= limit.calls;
     if (!ok) bad++;
     console.log(ok ? '✓' : '✗', name + (o.isMobile ? ` (процессор замедлен ×${slow})` : ''), `CPU ${cpu.toFixed(1)} из ${limit.cpu} мс, вызовов ${r.calls} из ${limit.calls}`, JSON.stringify(r));
+    for (const q of late) {
+      const r = await p.evaluate(`(async()=>{const P=__mmd,s=${OPEN_LATE}(${lateText(...q.split(':'))});P.ctx.run.paused=false;P.step(1/30,60);
+        Object.assign(P.perf,{sim:0,parts:0,draw:0,frames:0});const T=[];let info,most=0;
+        for(let i=0;i<150;i++){const t=performance.now();info=P.step(1/30,1,false);T.push(performance.now()-t);most=Math.max(most,info.calls);if(i%10===0)await new Promise(r=>setTimeout(r))}
+        T.sort((a,z)=>a-z);const f=k=>+(P.perf[k]/P.perf.frames).toFixed(2);
+        return{врагов:s.state.enemies.length,башен:s.state.towers.length,sim:f('sim'),parts:f('parts'),draw:f('draw'),p95:+T[142].toFixed(1),...info,most}})()`);
+      const cpu = r.sim + r.parts + r.draw, ok = cpu <= limit.cpu && r.calls <= limit.calls;
+      if (!ok) bad++;
+      console.log(ok ? '✓' : '✗', `  бой ${q}: CPU ${cpu.toFixed(1)} из ${limit.cpu} мс, вызовов ${r.calls} из ${limit.calls}`, JSON.stringify(r));
+    }
     await p.context().close();
   }
 } finally {
