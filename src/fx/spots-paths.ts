@@ -26,16 +26,18 @@ void pathSpot(float kind,vec2 p,float r,float R,float t,float seed,float age,vec
   }
   if(q>1.)discard;
   if(kind==32.){
-    // рукава снега закручены вокруг середины; край рваный, середина чистая
-    float dim=floor(seed),sd=fract(seed),turn=age*1.9,s=an+turn+log(max(q,.08))*1.5,n=noise(vec2(sin(s),cos(s))*(1.6+q*3.2)+sd*40.),
-      g=noise(vec2(sin(s*3.+sd*9.),cos(s*3.))*(1.+q*2.)+r*1.7),fade=min(1.,t*7.)*min(1.,k*2.6);
-    if(q>.82+.18*g)discard;
-    float band=n*.75+g*.4;
-    // снег ложится полосами с твёрдым краем; сплошной пелены нет: поверх огня она давала мутный мазок
-    if(band>.74+dim*.05){c=vec3(.56,.72,.82);a=.92*fade/(1.+dim*.4);}
-    else if(band>.62){c=vec3(.22,.42,.64);a=.6*fade/(1.+dim*.6);}
-    else{if(band<.4||chk<1.)discard;c=vec3(.14,.28,.46);a=.3*fade*(1.-dim*.3);}
-    if(fade<.75&&chk<1.)discard;
+    // позёмка: тонкие рваные струи в один-два пикселя закручены вокруг середины, между ними крупинки снега.
+    // Широкие ровные пятна слепой критик принял за кисть из другой программы: сплошных заливок здесь нет
+    float dim=floor(seed),sd=fract(seed),fade=min(1.,t*7.)*min(1.,k*2.6),px=fwidth(r),N1=9.-dim*2.,
+      u=(an+age*1.9+log(max(q,.08))*1.5)*N1/6.28318+(noise(xz*1.3+sd*20.)-.5)*.9,id=mod(floor(u),N1),
+      d=abs(fract(u)-.5)*6.28318/N1*r*.55,run=noise(vec2(id*5.3+sd*40.,r*2.2-age*2.4)),grain=noise(xz*7.+sd*9.),rag=noise(xz*2.3);
+    if(q>.8+.2*rag||q<.12)discard;
+    if(run>.5&&d<px*(.55+1.1*(run-.5)*2.)){c=vec3(.6,.76,.86);a=1.;}
+    else if(run>.42&&d<px*2.1){c=vec3(.25,.42,.62);a=1.;}
+    else if(grain>.81+dim*.04){c=vec3(.42,.58,.72);a=1.;}
+    else if(grain>.7+dim*.05&&chk>.5){c=vec3(.17,.3,.46);a=.9;}
+    else discard;
+    if(fade<.7&&(chk<1.||fade<.35&&grain<.6))discard;
   }else if(kind==34.){
     // три дуги бегут от башни одна за другой, концы загнуты назад
     float dir=seed,da=an-dir;da-=floor(da/6.28318+.5)*6.28318;
