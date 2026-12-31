@@ -42,12 +42,30 @@ export function createArt(ctx: Ctx): Art {
     warm = new Map<number, number>();
   let fresh = true; // новая карта: свет сразу свой, без перехода
   let cells: THREE.DataTexture | null = null,
+    stood = -1,
     bright = MOOD.calm.h,
     n = 0;
   const lamp = (x: number, y: number, z: number, r: number, col: THREE.Color, k: number) => {
     if (n >= limit) return;
     shared.uLP.value[n].set(x, y, z, r);
     shared.uLC.value[n++].set(col.r, col.g, col.b).multiplyScalar(k);
+  };
+  /** Кто стоит на земле: клетки построек для тени у подножия. Карта клеток переписывается, только когда построили или убрали. */
+  const stand = () => {
+    const { state, level } = ctx.sim;
+    let key = 1;
+    for (const t of state.towers) key = (key * 31 + t.cell.x * 64 + t.cell.z + 1) % 1e9;
+    if (key === stood || !cells) return;
+    stood = key;
+    const d = cells.image.data as Uint8Array,
+      put = (x: number, z: number, v: number) => {
+        const i = (z * level.size + x) * 4 + 2;
+        if (d[i] < 200) d[i] = v;
+      };
+    for (let i = 2; i < d.length; i += 4) if (d[i] < 200) d[i] = 0;
+    for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) put(level.castle.x + x, level.castle.z + z, 77);
+    for (const t of state.towers) put(t.cell.x, t.cell.z, 51);
+    cells.needsUpdate = true;
   };
   return {
     mats: createMats(),
@@ -64,6 +82,7 @@ export function createArt(ctx: Ctx): Art {
       }
       for (const h of l.hills) if (h.crag) for (const c of h.cells) d[(c.z * l.size + c.x) * 4 + 2] = 255;
       for (const h of l.hills) if (h.crest) d[(h.crest.z * l.size + h.crest.x) * 4 + 3] = 100; // темя: плита под призму
+      stood = -1;
       cells?.dispose();
       cells = new THREE.DataTexture(d, l.size, l.size);
       cells.needsUpdate = true;
@@ -82,6 +101,7 @@ export function createArt(ctx: Ctx): Art {
       const { state, level } = ctx.sim,
         m = MOOD[state.phase];
       weather.update(dt, time);
+      stand();
       const e = fresh ? 1 : 1 - Math.exp(-dt * 0.9);
       fresh = false;
       sun.color.lerp(tone.copy(m.sun).multiply(weather.sun), e);

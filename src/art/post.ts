@@ -10,6 +10,8 @@ vec4 tap(ivec2 p){return texelFetch(map,clamp(p,ivec2(0),ivec2(res)-1),0);}
 float z(ivec2 p){return texelFetch(dep,clamp(p,ivec2(0),ivec2(res)-1),0).r*159.;}
 /* у спрайтов контур свой; земля рядом с ними не темнеет, иначе тёмная кайма отстаёт от врага */
 float own(ivec2 p,float z){return tap(p).a>.97?1e3:z;}
+/* сосед ближе этой точки и он постройка: метка альфы .58 (shade.ts) */
+float built(ivec2 p,float z,float d){float a=tap(p).a;return a>.54&&a<.62?smoothstep(.3,.7,d-z):0.;}
 float bayer(ivec2 p){int x=p.x&3,y=p.y&3;int a=x^y;return (float(((a&1)<<3)|((y&1)<<2)|((a&2))|((y&2)>>1))+.5)/16.;}
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy);
@@ -18,9 +20,11 @@ void main(){
   /* контур: пиксель за чужим краем темнеет в свой цвет, не в чёрный */
   float n=min(min(own(p-ivec2(1,0),l),own(p+ivec2(1,0),r)),min(own(p+ivec2(0,1),u),own(p-ivec2(0,1),b)));
   float o=smoothstep(.35,.9,d-n);
+  /* за краем постройки, если дальше не она же, — те же чернила, что у спрайтов врагов: одна рука рисовала и тех, и других */
+  float ink=s.a>.54?0.:max(max(built(p-ivec2(1,0),l,d),built(p+ivec2(1,0),r,d)),max(built(p+ivec2(0,1),u,d),built(p-ivec2(0,1),b,d)));
   float seen=s.a<.5?s.a*s.a*4.:clamp((1.-s.a)*2.2,0.,1.);
-  c*=mix(vec3(1.),vec3(.34,.33,.42),o*seen);
-  /* изломы граней: выпуклое ребро ловит свет, вогнутый угол в тени. Метка .5 в альфе — поверхность мира; туман края карты ведёт её к 0, спрайты и эффекты к 1, и рисунок граней под ними гаснет */
+  c*=mix(vec3(1.),vec3(.34,.33,.42),o*seen);c=mix(c,vec3(.0042,.003,.0085),ink*seen*.8);
+  /* изломы граней: выпуклое ребро ловит свет, вогнутый угол в тени. Метка в альфе: .5 — земля, .58 — постройка, .37 — скала (грани и контуры вполсилы); туман края карты ведёт её к 0, спрайты и эффекты к 1, и рисунок граней под ними гаснет */
   if(seen>.4&&o<.05){
     float h=l+r-2.*d,w=u+b-2.*d,far=max(max(abs(l-d),abs(r-d)),max(abs(u-d),abs(b-d)));
     if(far<.55){

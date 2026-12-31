@@ -128,8 +128,8 @@ export class Decor {
     } else {
       // плиты у стены: стена — в сторону соседа повыше; модель прислонена к −X−Z, видимая зрителю сторона
       const wall = l.h(x - 1, z) > h || l.h(x, z - 1) > h;
-      if (wall && r < 0.48) this.put('crag_d', px - 0.12, h * RISE, pz - 0.12, (r - 0.3) * 1.6, k);
-      else if (r > 0.48) put(r < 0.6 ? 'crag_c' : 'crag_low');
+      if (wall && r < 0.2) this.put('crag_d', px - 0.12, h * RISE, pz - 0.12, (r - 0.3) * 1.6, k);
+      else if (r > 0.55) put(r < 0.6 ? 'crag_c' : 'crag_low');
     }
   }
   build(l: Land) {

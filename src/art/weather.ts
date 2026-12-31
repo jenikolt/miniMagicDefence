@@ -20,19 +20,19 @@ const same = (names: Name[], c: string, k: number) => Object.fromEntries(names.m
 const AIR: Partial<Record<ModifierId, Air>> = {
   storm: {
     sun: 0xccd8f4, k: 1.12, sky: 0xd0dcfa, h: 1.32, haze: 0x26344a, dense: 0.05,
-    dye: { ...same(['grassDark', 'grass', 'grassMid', 'grassLight', 'leaf', 'leafDark', 'moss'], '#405658', 0.28), ...same(['dirt', 'dirtLight', 'dirtDark'], '#464440', 0.14) },
+    dye: { ...same(['grassDark', 'grass', 'grassMid', 'grassLight', 'leaf', 'leafDark', 'moss'], '#405658', 0.28), ...same(['dirt', 'dirtLight', 'dirtDark'], '#414845', 0.36), ...same(['crag', 'cragLight', 'rock'], '#4c5a62', 0.3) },
   },
   drought: {
     sun: 0xfff0d6, k: 1.06, sky: 0xeee6e0, h: 0.98, haze: 0x5a4a34, dense: 0.05,
     dye: {
-      grassDark: ['#42452f', 0.8], grass: ['#565837', 0.8], grassMid: ['#66663f', 0.8], grassLight: ['#827c4c', 0.8],
+      grassDark: ['#444833', 0.8], grass: ['#53573c', 0.8], grassMid: ['#5f6242', 0.8], grassLight: ['#736f4a', 0.8],
       leaf: ['#6f6a40', 0.6], leafDark: ['#4a4731', 0.55], moss: ['#66603c', 0.7],
-      ...same(['mud', 'mudDark'], '#463b2c', 0.3), sedge: ['#8a7d4a', 0.6], water: ['#33505a', 0.3], waterLight: ['#54685f', 0.4],
+      ...same(['mud', 'mudDark'], '#463b2c', 0.3), sedge: ['#8a7d4a', 0.6], ...same(['cragDark', 'crag', 'cragLight', 'rock'], '#665f55', 0.4), water: ['#33505a', 0.3], waterLight: ['#54685f', 0.4],
     },
   },
   fog: {
     sun: 0xe8e8f0, k: 0.98, sky: 0xe4e9f2, h: 1.22, haze: 0x4a5a6a, dense: 0.1,
-    dye: { ...same(['grassDark', 'grass', 'grassMid', 'grassLight', 'leaf', 'leafDark', 'moss'], '#54625f', 0.34), ...same(['dirt', 'dirtLight', 'dirtDark', 'cliff', 'cliffDark', 'cliffLight'], '#5c5e62', 0.25) },
+    dye: { ...same(['grassDark', 'grass', 'grassMid', 'grassLight', 'leaf', 'leafDark', 'moss'], '#54625f', 0.34), ...same(['dirt', 'dirtLight', 'dirtDark', 'cliff', 'cliffDark', 'cliffLight', 'crag', 'cragLight', 'rock'], '#5c5e62', 0.25) },
   },
 };
 /** Дымка читается последним проходом (post.ts): rgb и сила. */
@@ -58,7 +58,7 @@ export class Weather {
     this.wait = 5;
     haze.value.set(0, 0, 0, 0);
     names.forEach((n, i) => shared.uG.value[i].set(pal[n]));
-    const leaves: MatName[] = ['leaf', 'leafDark', 'moss'],
+    const leaves: MatName[] = ['leaf', 'leafDark', 'moss', 'rock'],
       paint = (n: MatName) => (this.ctx.mats?.get(n) as THREE.MeshLambertMaterial | undefined)?.color;
     for (const n of leaves) paint(n)?.set(pal[n as Name]);
     const mods = l.mission?.modifiers ?? [];

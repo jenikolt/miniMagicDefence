@@ -1,6 +1,6 @@
 {
-  "stone": "#8d8a94", "stoneDark": "#5c5a6b", "stoneLight": "#b9b3ab", "roof": "#3d5a8c", "wood": "#8a6242", "woodDark": "#553a2c",
-  "iron": "#5a6270", "gold": "#d9a441", "cloth": "#a83246", "leaf": "#4a6b3c", "leafDark": "#2f4a38", "bark": "#4a382e",
+  "stone": "#8d8a94", "stoneDark": "#6b697b", "stoneLight": "#b9b3ab", "roof": "#3d5a8c", "wood": "#8a6242", "woodDark": "#553a2c",
+  "iron": "#677080", "gold": "#d9a441", "cloth": "#bb3c50", "leaf": "#4a6b3c", "leafDark": "#2f4a38", "bark": "#4a382e",
   "rock": "#6f6d74", "moss": "#54663f", "window": "#ffc46b", "mana": "#4fe3d0", "spark": "#b78bff", "flame": "#ff8a3c", "frost": "#8fd8ff", "gale": "#93ee6e", "ray": "#fff0a8", "depth": "#b57f18", "ward": "#ff62c0",
   "grey": "#808080",
   "grassDark": "#334637", "grass": "#41553a", "grassMid": "#4d6039", "grassLight": "#667341", "sky": "#0e131d",
@@ -9,6 +9,7 @@
   "soot": "#1d1a20", "ice": "#a9d3e6", "flower": "#c9b98a",
   "skin": "#7f9a4a", "skinDark": "#56702f", "hide": "#7a5236", "hideDark": "#4e3425", "bone": "#d8cba4", "rust": "#94502f",
   "steel": "#9aa4b2", "steelDark": "#59616f", "fur": "#6b5a58", "furDark": "#403741", "eye": "#ffd84a", "crimson": "#b5303a", "robe": "#74365e", "grub": "#b98c7a", "grubDark": "#7a4f4b", "brick": "#80483a",
+  "plate": "#717a89", "plateDark": "#454b59", "sac": "#8b3046", "sacDark": "#521f32", "grubLight": "#d0a88e", "robeDark": "#47233f", "wardDark": "#8a2f72", "crimsonDark": "#862735", "furLight": "#8f7a68",
   "waterDark": "#1b2c40", "water": "#253f55", "waterLight": "#3a5d6c", "foam": "#8fa9ac",
   "mudDark": "#1f2b2c", "mud": "#363c29", "mudLight": "#565934", "sedge": "#767d45", "ford": "#5d6156",
   "cragDark": "#3a3e4b", "crag": "#686d7a", "cragLight": "#9aa0a8"

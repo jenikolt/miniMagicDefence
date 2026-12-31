@@ -53,14 +53,14 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
   onBeforeCompile(s: THREE.WebGLProgramParametersWithUniforms) {
     Object.assign(s.uniforms, shared, { uLook: { value: LOOK[this.look] } });
     s.vertexShader = swap(
-      swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec3 color;attribute float kind;varying vec3 vWP,vWN,vTone;varying float vKind;'),
+      swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec3 color;attribute float kind;uniform float uLook;varying vec3 vWP,vWN,vTone;varying float vKind;'),
       '#include <project_vertex>',
       `#include <project_vertex>
       {vec4 w=vec4(transformed,1.);vec3 wn=objectNormal;
       #ifdef USE_INSTANCING
         w=instanceMatrix*w;wn=mat3(instanceMatrix)*wn;
       #endif
-      vWP=(modelMatrix*w).xyz;vWN=mat3(modelMatrix)*wn;vTone=color;vKind=kind;}`,
+      vWP=(modelMatrix*w).xyz;vWN=mat3(modelMatrix)*wn;vTone=uLook>9.5?color:position;vKind=kind;}`,
     );
     let f = swap(
       s.fragmentShader,
@@ -74,8 +74,9 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       '#include <map_fragment>',
       `vec3 aW=normalize(vWN);
       if(uLook>9.5)diffuseColor.rgb=ground(vWP,aW,floor(vKind+.5),toneOf(vTone,vKind)),totalEmissiveRadiance+=vec3(${RUNE})*aRune*(1.05+.4*sin(uT*1.6));
-      else if(uLook>6.5&&uLook<7.5)totalEmissiveRadiance=gemGlow(emissive,facet(vWP,aW));
-      else diffuseColor.rgb=modelTone(diffuse,vWP,aW,uLook);`,
+      else if(uLook>6.5&&uLook<7.5)totalEmissiveRadiance=gemGlow(emissive,facet(vWP,aW),vTone,uLook);
+      else diffuseColor.rgb=modelTone(diffuse,vWP,aW,uLook);
+      if(uLook<9.5)aEdge=uLook>3.5&&uLook<5.5?(uLook>4.5?.37:.5):.58;`,
     );
     f = swap(
       f,
@@ -88,7 +89,7 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       if(aGloss>0.)for(int i=0;i<NUM_POINT_LIGHTS;i++)reflectedLight.directDiffuse+=pointLights[i].color*shimmer((pointLights[i].position+vViewPosition)*mat3(viewMatrix))*.06;
       #endif`,
     );
-    // альфа .5 — метка «поверхность мира» для контуров в обработке
-    s.fragmentShader = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=.5;');
+    // альфа — метка для контуров в обработке: земля .5, постройка .58, скала .37
+    s.fragmentShader = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=aEdge;');
   }
 }

@@ -49,7 +49,7 @@ uniform vec3 uG[29];uniform sampler2D tCells,tMarks;uniform float uSize;
 #define gFlow uG[15]
 #define gSite uG[16]
 const uint GL_L[${GLYPHS.length}]=${list('L')},GL_D[${GLYPHS.length}]=${list('D')};
-/* клетка: r — ступень, g — вид: 1 мостовая, 2 место башни, 5 вода, 6 болото, 7 брод; b — холм-утёс, a — меньше 1 на темени утёса */
+/* клетка: r — ступень, g — вид: 1 мостовая, 2 место башни, 5 вода, 6 болото, 7 брод; b — 1 холм-утёс, .2 башня, .3 замок; a — меньше 1 на темени утёса */
 vec4 cellAt(vec2 q){vec4 t=texture2D(tCells,q/uSize);return vec4(floor(t.r*255.+.5),floor(t.g*255.+.5),t.b,t.a);}
 vec3 grass(ivec2 p,vec2 q){
   float a=aN(q*.42,1)*.62+aN(q*1.3,2)*.38,j=(aH(p,3)-.5)*.07,b=a+j;
@@ -100,7 +100,7 @@ vec3 cliff(ivec2 p,vec3 P,vec3 N){
   if(min(in2.x,in2.y)<0.||max(out2.x,out2.y)>=uSize){top=(floor(P.y/${RISE.toFixed(2)}-.02)+1.)*ST;foot=top-ST;}
   int side=N.x>N.z?1:0;
   vec3 c;
-  if(cellAt(in2).b>.5&&min(in2.x,in2.y)>=0.&&max(in2.x,in2.y)<uSize)c=cragWall(p,side,top-y,y-foot);else{
+  if(cellAt(in2).b>.5&&min(in2.x,in2.y)>=0.&&max(in2.x,in2.y)<uSize)c=cragWall(p,side,top-y,y-foot)*mass(P.y-.36);else{
   /* пласты: волнистые слои по 5–7 пикселей, каждый рассечён на глыбы */
   float wob=floor(aN(vec2(float(p.x)/19.,float(side)),31)*8.+aN(vec2(float(p.x)/5.,float(side)+9.),39)*2.6),yy=y+wob,S=yy/13.,L=floor(S)*2.,ly=yy-floor(S)*13.;if(ly>=7.){ly-=7.;L+=1.;}float hh=mod(L,2.)<.5?7.:6.;ivec2 lay=ivec2(int(L),side);
   float w=11.+floor(aH(lay,32)*12.),bx=(float(p.x)+.5+floor(ly*(aH(lay,30)-.5)*1.5))/w+aH(lay,33),fx=fract(bx)*w;ivec2 id=ivec2(int(floor(bx)),int(L)*2+side);
@@ -126,6 +126,8 @@ float vor(vec2 q){vec2 i=floor(q);float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x
 /* оттенок клетки: насколько цвет вершины светлее своего вида */
 float toneOf(vec3 c,float kind){float b=kind<.5?${lum('grass')}:kind<1.5?${lum('pave')}:kind<2.5?${lum('dirt')}:kind<3.5?${lum('cliff')}:kind<4.5?${lum('dirt')}:kind<5.5?${lum('water')}:kind<6.5?${lum('mud')}:${lum('ford')};
   float t=clamp(dot(c,vec3(.3,.6,.1))/b,.24,1.28);return t<1.?mix(t,1.,smoothstep(.45,.78,t)):1.+(t-1.)*.45;}
+/* насколько близко подножие постройки из клетки t; g — от середины той клетки */
+float stand(vec4 t,vec2 g){if(t.b<.1||t.b>.5)return 0.;g-=vec2(.05,-.02);float d=t.b<.25?length(g)-.52:max(abs(g.x),abs(g.y))-.5;return clamp(1.-max(d,0.)/.26,0.,1.);}
 vec3 flatGround(vec3 P,float kind,float tint){
   ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,(P.x+P.z)*-10.)));
   vec2 q=aXZ(ivec2(p.x,-p.y-1));
@@ -146,7 +148,7 @@ vec3 flatGround(vec3 P,float kind,float tint){
     else c=(w<-.05&&!fo?gDirt:gDirtD)*(aH(ivec2(p.x>>1,p.y),110)<.3?.7:.85);
     if(in1)tint=1.;
   }else if(B>0.){c=bog(p,q,B);wet=.5;if(in1)tint=1.;}
-  else if(me.b>.5&&me.g<1.5)c=me.a<.7?crestTop(p,q):cragTop(p,q,me.r>3.5);
+  else if(me.b>.5&&me.g<1.5)c=me.a<.7?crestTop(p,q):cragTop(p,q,me.r>3.5)*mass(P.y);
   else if(kind<.5)c=grass(p,q);
   else if(kind<1.5){float d=border(q,1.);c=d+rag<.12?grass(p,q):d+rag<.17?gDirtD:slabs(p,q,vec2(.5,.8),1.);}
   else if(kind<2.5){
@@ -165,9 +167,13 @@ vec3 flatGround(vec3 P,float kind,float tint){
   c*=tint;
   /* подножие холма темнее */
   float h=me.r,ao=0.;vec2 f=fract(q);
-  if(cellAt(q+vec2(-1.,0.)).r>h)ao=max(ao,1.-f.x/.42);if(cellAt(q+vec2(0.,-1.)).r>h)ao=max(ao,1.-f.y/.42);
-  if(cellAt(q+vec2(1.,0.)).r>h)ao=max(ao,1.-(1.-f.x)/.42);if(cellAt(q+vec2(0.,1.)).r>h)ao=max(ao,1.-(1.-f.y)/.42);
-  ao+=(aH(p>>1,52)-.5)*.3;c*=ao>.62?.68:ao>.22?.84:1.;
+  vec4 nw=cellAt(q+vec2(-1.,0.)),nn=cellAt(q+vec2(0.,-1.)),ne=cellAt(q+vec2(1.,0.)),ns=cellAt(q+vec2(0.,1.));
+  if(nw.r>h)ao=max(ao,1.-f.x/.42);if(nn.r>h)ao=max(ao,1.-f.y/.42);
+  if(ne.r>h)ao=max(ao,1.-(1.-f.x)/.42);if(ns.r>h)ao=max(ao,1.-(1.-f.y)/.42);
+  float n0=(aH(p>>1,52)-.5)*.3;ao+=n0;c*=ao>.62?.68:ao>.22?.84:1.;
+  /* постройка стоит на земле: плотная тень вплотную к подножию, дальше полутон */
+  if(in1){vec2 g=f-.5;float s=max(max(stand(me,g),max(stand(nw,g+vec2(1.,0.)),stand(nn,g+vec2(0.,1.)))),max(stand(ne,g-vec2(1.,0.)),stand(ns,g-vec2(0.,1.))));
+    s+=n0*.5*step(.05,s);c*=s>.66?vec3(.3,.29,.38):s>.3?vec3(.6,.59,.68):s>.08?vec3(.82,.81,.86):vec3(1.);}
   /* следы боя */
   vec3 m=texture2D(tMarks,q/uSize).rgb;m.rb*=1.-wet; /* на воде остаётся только лёд */
   if(m.r+m.g+m.b>.04){

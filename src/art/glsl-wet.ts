@@ -14,7 +14,7 @@ uniform float uT;
 #define gCragD uG[26]
 #define gCrag uG[27]
 #define gCragL uG[28]
-float aGloss=0.,aRune=0.;
+float aGloss=0.,aRune=0.,aEdge=.5;
 /* сглаженные поля клеток: x — вода и брод, y — болото, z — брод, w — утёс */
 vec4 fields(vec2 q){
   vec2 u=q-.5,i=floor(u),f=u-i;vec4 r=vec4(0.);
@@ -87,6 +87,8 @@ vec3 ford(ivec2 p,vec2 q,float w){
     else if(k<1.45&&l.y<0.)c=l.y<-z.y-.4?mix(c,gFoam,.4):c*.72;}
   return c;
 }
+/* утёс — одна глыба: чем ниже, тем темнее, светла только вершина, закрывающая луч */
+float mass(float y){return y>2.75?1.06:y>2.05?.94:y>1.35?.86:y>.65?.79:.74;}
 /* голая скала: ломаные плиты, холодный камень */
 vec2 shards(vec2 q){vec2 i=floor(q);float a=9.,b=9.;ivec2 m=ivec2(0);
   for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ivec2 k=ivec2(i)+ivec2(x,y);vec2 v=abs(vec2(k)+vec2(aH(k,141),aH(k,142))-q);float d=v.x+v.y+max(v.x,v.y)*.4;if(d<a){b=a;a=d;m=k;}else b=min(b,d);}
@@ -105,6 +107,7 @@ vec3 cragTop(ivec2 p,vec2 q,bool peak){
     float d=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 o=vec2(float(x),float(y));if(cellAt(q+o).a<.7){vec2 k=abs(q-floor(q+o)-.5)-.5;d=length(max(k,0.));}}
     d+=(aH(p>>1,160)-.5)*.2;c*=d<.35?.66:d<.8?.8:1.;
   }
+  c=mix(c,mix(gCragD,gCrag,.72),peak?.25:.5);aEdge=.4;
   if(!peak){c*=.84;if(l<.36)c=scree(p,q)*.9;else if(l>.66)c=grass(p,q);}
   return c;
 }
@@ -133,7 +136,8 @@ vec3 cragWall(ivec2 p,int side,float dn,float up){
   if(f<1.&&g>.28)c=gCragD*.8;else if(f<2.&&t>.3)c=mix(c,gCragL,.55);else if(f>8.5)c*=.84;
   if(b<1.&&g>.42)c=gCragD*.85;else if(b>H-1.5&&t>.45)c=mix(c,gCragL,.6);
   if(g>.8)c*=.82;
-  if(dn<1.+aH(ivec2(p.x>>1,side),156)*2.)c=gCragL;
+  c=mix(c,mix(gCragD,gCrag,.55),.45);aEdge=.4;
+  if(dn<1.+aH(ivec2(p.x>>1,side),156)*2.)c=mix(gCrag,gCragL,.7);
   if(up<3.+aH(ivec2(p.x>>1,side),36)*3.)c=aH(p>>1,157)<.4?gCrag*.75:c*.68;
   return c;
 }
