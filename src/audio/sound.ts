@@ -18,8 +18,12 @@ const HUNGER = { wait: 0.7, all: 3.2, one: 7 };
 const BEAT = { gap: [0.36, 0.62], front: 1.5, back: 0.82 } as const;
 /** Кто может выйти на передний план. */
 const HEAVY = new Set<string>(['spark', 'flame', 'frost', 'gale', 'depth', 'hit', 'die_armor', 'die_siege', 'die_shaman']);
-/** Осада: удар по замку раз в step звучит тяжело, и бой ему уступает; между такими — глуше и реже. */
-const SIEGE = { step: 2.6, gap: [0.55, 0.95], soft: 0.5 } as const;
+/** Заклинания: самое громкое, что звучит посреди волны. */
+const SPELLS = new Set<string>(['cast_meteor', 'impact', 'cast_quake', 'cast_dome', 'cast_tide']);
+/** Долгие и громкие: столько секунд жалоба голодной башни ждёт, иначе её не слышно. */
+const ROAR: Partial<Record<RecordName, number>> = { cast_meteor: 1, impact: 0.9, cast_quake: 1.1, cast_dome: 1, cast_tide: 1.5, wave: 2.3, calm: 2, source: 1.7, crystal: 1 };
+/** Осада: удар по замку раз в step звучит тяжело, и бой ему уступает; между такими — глуше, реже и с лёгкой уступкой. */
+const SIEGE = { step: 2.6, gap: [0.75, 1.15], soft: 0.92 } as const;
 const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2 };
 /** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
 export function threatOf(s: State, level: Level) {
@@ -48,6 +52,12 @@ export class Sound implements Audio {
   private beat = 0;
   private heavy = 0;
   private knock = 0;
+  private said = -9;
+  /** Когда началось последнее заклинание. */
+  private boom = -9;
+  /** До этого времени звучит долгое и громкое: жалоба голодной башни подождёт. */
+  private roar = 0;
+  private patient = 0;
   /** Насколько приелся каждый звук: растёт с повтором, проходит за секунды. */
   private worn = new Map<string, { k: number; at: number }>();
   /** Лучи, которые переставил сам игрок: их приход слышен всегда. */
@@ -153,7 +163,9 @@ export class Sound implements Audio {
     this.sky = new Sky(e, this.bank, this.ctx, {
       at: (x, z, up, floor) => this.at(x, z, up, floor),
       atTower: (id, floor) => this.atTower(id, floor),
-      play: (n, bus, gain, rate, at, gap) => this.play(n, bus, gain, rate, at, gap),
+      play: (n, bus, gain = 1, rate, at, gap) =>
+        this.play(n, bus, (SPELLS.has(n) || n === 'boulder') && this.clock - this.said < 0.35 ? gain * 0.6 : gain, rate, at, gap),
+      urgent: () => this.urgent(),
       deed: (n, rate, at, gap, soft) => this.deed(n, rate, at, gap, soft),
     });
     e.volume(this.ctx.settings.sound, this.ctx.settings.music);
@@ -210,6 +222,8 @@ export class Sound implements Audio {
   }
   private play(n: RecordName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0, tail = 0) {
     const wide = bus === 'ui' ? 0 : 1.2;
+    if (SPELLS.has(n)) this.boom = this.clock;
+    if (ROAR[n]) this.roar = Math.max(this.roar, this.clock + ROAR[n]);
     if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap, tail);
     const front = this.clock >= this.beat && at.gain > 0.9 && HEAVY.has(n),
       plan = front ? BEAT.front : BEAT.back / (1 + 0.1 * this.stale(n, 1.6)),
@@ -219,6 +233,16 @@ export class Sound implements Audio {
     this.wear(n, 1.6);
     if (front) this.beat = this.clock + span(...BEAT.gap);
     return true;
+  }
+  /** Прозвучало важное: sec секунд ни один удар боя не выходит на передний план. */
+  private hold(sec: number) {
+    this.beat = Math.max(this.beat, this.clock + sec);
+  }
+  /** Потеря башни или луча, землекоп у стен — слышны и под метеором: заклинание, которое уже звучит или вот-вот начнётся, пропускает их вперёд. */
+  private urgent() {
+    this.hold(0.5);
+    this.said = this.clock;
+    this.engine!.bow(SPELLS, 0.4, 0.45);
   }
   /** Сколько раз звук повторился недавно; проходит за tau секунд. */
   private stale(n: string, tau: number) {
@@ -258,7 +282,9 @@ export class Sound implements Audio {
     this.sky?.level(this.ctx.sim.state);
     const { hp, maxHp } = this.ctx.sim.state.castle;
     this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
-    this.threat = this.goal = this.heat = this.look = this.beat = this.heavy = this.knock = 0;
+    this.threat = this.goal = this.heat = this.look = this.beat = this.heavy = this.knock = this.roar = 0;
+    this.owed = false;
+    this.said = this.boom = -9;
     this.worn.clear();
     this.hand.clear();
     this.engine?.clear();
@@ -325,7 +351,10 @@ export class Sound implements Audio {
       case 'gone':
         this.hunger.delete(e.tower);
         this.asked.delete(e.tower);
-        if (e.why === 'broken') this.engine!.duck(0.4, 0.6);
+        if (e.why === 'broken') {
+          this.engine!.duck(0.45, 0.45);
+          this.urgent();
+        }
         this.rung.delete(e.tower);
         this.play(
           e.kind !== 'relay' ? e.why : e.why === 'broken' ? 'relay_down' : 'relay_off',
@@ -342,6 +371,7 @@ export class Sound implements Audio {
         if (at !== CENTER) at.lp = 20000;
         this.torn = true;
         this.engine!.duck(0.55, 0.4);
+        this.urgent();
         this.play('cut', 'main', 1, span(0.97, 1.03), at, 0.3);
         break;
       }
@@ -389,20 +419,29 @@ export class Sound implements Audio {
   /** Удар по замку: толпа бьёт часто, слышен тяжёлый удар раз в пару секунд и глухие между ними, тем громче, чем меньше осталось. */
   private struck(s: State) {
     const k = s.castle.hp / Math.max(1, s.castle.maxHp),
-      now = k < 0.25 ? 2 : k < 0.5 ? 1 : 0,
-      c = this.ctx.sim.level.castle;
-    if (this.clock >= this.knock || now > this.alarm) {
-      const heavy = this.clock >= this.heavy || now > this.alarm;
-      if (this.play('castle', 'hurt', (0.8 + 0.4 * (1 - k)) * (heavy ? 1 : SIEGE.soft), span(0.95, 1.05) * (heavy ? 1 : 0.92), this.at(c.x + 0.5, c.z + 0.5, 2, 0.75), 0.5)) {
-        this.knock = this.clock + span(...SIEGE.gap);
-        if (heavy) {
-          this.heavy = this.clock + SIEGE.step;
-          this.engine!.duck(0.3, 0.42);
-        }
-      }
-    }
+      now = k < 0.25 ? 2 : k < 0.5 ? 1 : 0;
+    this.owed = true;
+    if (now > this.alarm) this.knock = this.heavy = 0;
+    this.blow(s);
     if (now > this.alarm && s.castle.hp > 0) this.play('bell', 'main', 1, now === 2 ? 1.1225 : 1, CENTER, 2);
     this.alarm = Math.max(now, this.alarm);
+  }
+  /** Удар, который ещё не прозвучал: пережидает прежний, потерю башни или луча и начало заклинания, но не пропадает. */
+  private owed = false;
+  private blow(s: State) {
+    if (this.clock < this.knock || this.clock - this.said < 0.35 || this.clock - this.boom < 0.4) return;
+    this.owed = false;
+    const k = s.castle.hp / Math.max(1, s.castle.maxHp),
+      c = this.ctx.sim.level.castle,
+      heavy = this.clock >= this.heavy;
+    if (!this.play('castle', 'hurt', (1.12 + 0.12 * (1 - k)) * (heavy ? 1 : SIEGE.soft), span(0.95, 1.05) * (heavy ? 1 : 0.92), this.at(c.x + 0.5, c.z + 0.5, 2, 0.75), 0.5)) return;
+    this.knock = this.clock + span(...SIEGE.gap);
+    if (heavy) {
+      this.heavy = this.clock + SIEGE.step;
+      this.engine!.duck(0.3, 0.42);
+    } else this.engine!.yield(0.16, 0.65);
+    this.engine!.bow(SPELLS, 0.2, 0.6);
+    this.hold(heavy ? 0.45 : 0.3);
   }
   // ——— каждый кадр
   update(dt: number) {
@@ -439,6 +478,7 @@ export class Sound implements Audio {
     this.solo!.update(dt);
     this.beams(s);
     this.sky!.update(dt, s, run);
+    if (this.owed && run) this.blow(s);
     if (run) this.hungry(s.towers, dt);
     this.valley(s, run, dt);
     if (ctx.settings.music > 0) this.music!.update(this.threat, this.playing ? s.wave : 0);
@@ -521,6 +561,10 @@ export class Sound implements Audio {
       }
     }
     if (!who || this.complain > 0) return;
+    // пережидает долгое и громкое, но не дольше секунды с небольшим: дальше заклинание уступит само
+    if (this.clock < this.roar && (this.patient += dt) < 1.2) return;
+    this.patient = 0;
+    this.engine!.bow(SPELLS, 0.5, 0.5);
     if (this.play('hungry', 'main', 1, 1, this.atTower(who.id, 0.7))) {
       if (this.heat > 3) this.engine!.yield(0.35, 0.65);
       this.asked.set(who.id, this.clock);

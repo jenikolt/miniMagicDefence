@@ -28,6 +28,7 @@ interface Voice {
   bus: Bus;
   src: AudioBufferSourceNode;
   g: GainNode;
+  level: number;
   power: number;
   end: number;
 }
@@ -169,9 +170,18 @@ export class Engine {
     const now = this.ac.currentTime;
     this.calmAt = Math.max(this.calmAt, now + sec);
     this.duckMob.to(deep, now, 0.012);
-    // музыка — ниже и ровнее боя, ей хватает половины уступки; падение глушит всё
-    this.duckMusic.to(deep < 0.2 ? deep : Math.sqrt(deep), now, 0.03);
+    // музыка — ниже и ровнее боя, ей хватает половины уступки, малой она не замечает; падение глушит всё
+    if (deep <= 0.6) this.duckMusic.to(deep < 0.2 ? deep : Math.sqrt(deep), now, 0.03);
     this.duckAmb.to(deep, now, 0.03);
+  }
+  /** Начатые крупные звуки names на sec секунд отходят назад: поверх них сейчас скажут важное. */
+  bow(names: ReadonlySet<string>, sec: number, deep: number) {
+    const now = this.ac.currentTime;
+    for (const v of this.voices) {
+      if (!names.has(v.name) || v.bus === 'solo') continue;
+      v.g.gain.setTargetAtTime(v.level * deep, now, 0.015);
+      v.g.gain.setTargetAtTime(v.level, now + sec, 0.12);
+    }
   }
   /** Уступить, если уже не уступаем чему-то важнее. */
   yield(sec: number, deep: number) {
@@ -226,7 +236,7 @@ export class Engine {
       g.gain.setValueAtTime(level, now + brief);
       g.gain.setTargetAtTime(0, now + brief, 0.1);
     }
-    const v: Voice = { name, bus, src, g, power: level * (bus === 'mob' ? 1 : 4), end };
+    const v: Voice = { name, bus, src, g, level, power: level * (bus === 'mob' ? 1 : 4), end };
     this.voices.add(v);
     this.live.set(name, n + 1);
     this.last.set(name, now);

@@ -1,5 +1,5 @@
 // Настоящие поздние бои на слух: ровность, перегруз, слышимость важного, ритм, музыка, повторы. Бои — снимки qa/late.mjs, ход — умелый бот.
-// node qa/audio-late.mjs [--list=9:24,7:22] [--sec=30] [--src=папка/ прежней сборки] [--more] [--wav]
+// node qa/audio-late.mjs [--list=9:24,7:22] [--sec=30] [--src=папка/ прежней сборки] [--more] [--wav] [--seed=1 — другие случайности]
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { sounds } from '../tools/bundle.mjs';
@@ -23,12 +23,28 @@ const data = packs(dir === root ? root : dir[1] === ':' ? dir : root + dir, soun
     вышел: { e: 'surface', enemy: -1, x: 'near', z: 5, forced: false },
     обрыв: { e: 'cut', crystal: 0, tower: 'any' },
   },
-  probes = i => Array.from({ length: Math.floor((sec - 3) / 2.7) }, (_, k) => [2 + k * 2.7, Object.keys(PROBE)[(k + i) % 6]]);
+  KIND = Object.keys(PROBE),
+  /** Проб каждого вида, какие бы бои ни выбрали: не набралось за один проход — те же бои ещё раз, в другие мгновения. */
+  ENOUGH = 8;
+/** Пробы стоят только внутри волны, виды идут по кругу через все бои: их поровну. */
+function trials() {
+  const jobs = [];
+  let n = 0;
+  for (let pass = 0; pass < 12 && n < ENOUGH * KIND.length; pass++)
+    book.forEach((plan, i) => {
+      const speed = 1 + ((i + pass) % 2),
+        wave = t => plan.waves[Math.round(t * 30) * speed] && plan.waves[Math.round(t * 30 + 95) * speed],
+        probes = [];
+      for (let t = 2 + pass * 0.9; t < sec - 3.2; t += 2.7) if (wave(t)) probes.push([t, KIND[n++ % KIND.length]]);
+      if (probes.length) jobs.push({ plan, speed, probes, seed: 7 + pass });
+    });
+  return jobs;
+}
 let b;
 const res = [];
 try {
   b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-gpu'] });
-  const jobs = book.flatMap((plan, i) => [{ plan, speed: 1 }, { plan, speed: 1 + (i % 2), probes: probes(i) }, ...(i % 4 === 1 ? [{ plan, speed: 2 }] : []), ...(i % 4 === 3 ? [{ plan, speed: 1, phone: true }] : [])]);
+  const jobs = book.flatMap((plan, i) => [{ plan, speed: 1 }, ...(i % 4 === 1 ? [{ plan, speed: 2 }] : []), ...(i % 4 === 3 ? [{ plan, speed: 1, phone: true }] : [])]).concat(trials());
   await Promise.all(
     Array.from({ length: Math.min(4, jobs.length) }, async () => {
       const p = await b.newPage();
@@ -40,7 +56,7 @@ try {
       });
       await p.evaluate(d => (window.PACKS = d), data);
       for (let j; (j = jobs.shift()); ) {
-        const r = await p.evaluate(o => war(o), { ...j, phone: !!j.phone, sec, stems: STEMS, probe: (j.probes ?? []).map(([t, n]) => [t, PROBE[n]]), settings: { sound: 0.8, music: 0.6 }, wav: 'wav' in arg });
+        const r = await p.evaluate(o => war(o), { ...j, seed: (j.seed ?? 7) + 100 * (arg.seed ?? 0), phone: !!j.phone, sec, stems: STEMS, probe: (j.probes ?? []).map(([t, n]) => [t, PROBE[n]]), settings: { sound: 0.8, music: 0.6 }, wav: 'wav' in arg });
         r.id = j.plan.name + (j.speed > 1 ? ' ×2' : '') + (j.phone ? ' телефон' : '') + (j.probes ? ' пробы' : '');
         r.probes = j.probes;
         res.push(r);
@@ -66,7 +82,8 @@ const check = (ok, text) => (ok || bad++, console.log(ok ? '✓' : '✗', text))
   /** Насколько дорожка выделяется после момента t: четыре лучших кадра из len. */
   heard = (r, stem, t, len = 14) => {
     const f = Math.round(t / r.hop);
-    return avg((r.clear[stem] ?? [-60]).slice(Math.max(0, f - 1), f + len).sort((x, y) => y - x).slice(0, 4));
+    if (f >= r.loud.length || !r.clear[stem]) return -60;
+    return avg(r.clear[stem].slice(Math.max(0, f - 1), f + len).sort((x, y) => y - x).slice(0, 4));
   },
   on = (r, t) => r.phases[Math.round(t * 30)] && r.phases[Math.round(t * 30) + 15],
   share = r => {
@@ -86,7 +103,7 @@ check(res.every(r => r.peak <= 0.95 && r.clipped < 0.05), show('пик', r => r.
 const range = r => at(wave(r, r.loud), 0.95) - at(wave(r, r.loud), 0.5);
 check(avg(war1.map(range)) <= 8.6 && Math.max(...war1.map(range)) <= 10.8, `${show('громкие места над серединой волны, дБ', range, 1)}, в среднем ${avg(war1.map(range)).toFixed(1)}`);
 const top = Object.entries(mean).sort((a, z) => z[1] - a[1])[0];
-check(top[1] <= 10, `ни один звук не забирает бой: больше всех у ${top[0]}, ${top[1].toFixed(0)} %`);
+check(top[1] <= 10, `в среднем по боям ни один звук не забирает бой: больше всех у ${top[0]}, ${top[1].toFixed(0)} %`);
 check(sum(mean, DEEDS) <= 18, `постройки, улучшения и повороты лучей — ${sum(mean, DEEDS).toFixed(0)} % звука`);
 check(sum(mean, SHOTS) >= 28, `выстрелы, удары и гибель врагов — ${sum(mean, SHOTS).toFixed(0)} % звука`);
 const beat = r => {
@@ -100,16 +117,27 @@ const music = r => (100 * wave(r, r.clear.музыка).filter(v => v > -6).leng
 check(Math.min(...war1.map(music)) >= 38, show('музыка различима, % волны', music));
 const loss = r => -avg(r.ducks.filter((_, i) => r.phases[i]).map(d => 20 * Math.log10(d)));
 check(Math.max(...war1.map(loss)) <= 2.5, show('бой уступает в среднем, дБ', loss, 1));
-for (const n of Object.keys(PROBE)) {
-  const v = res.filter(r => r.probes).flatMap(r => r.probes.filter(p => p[1] === n && on(r, p[0])).map(p => heard(r, n, p[0], n === 'голод' ? 26 : 16))).sort((x, y) => x - y);
-  check(v.length >= 6 && v[1] >= (n === 'голод' ? 2.5 : 5) && at(v, 0.5) >= 7, `${n}: поверх боя, дБ: ${v.map(x => x.toFixed(0)).join(' ')}`);
+/** Жалоба ждёт 0.7 с нужды и пережидает рёв заклинания, удар по замку сливается со следующим: судим по мигу, когда звук прозвучал. Не прозвучал в срок — провал. */
+const LATE_BY = { голод: ['hungry', 3], замок: ['castle', 1.1] },
+  sounded = (r, n, t) => (LATE_BY[n] ? (r.log.find(l => l[1] === LATE_BY[n][0] && l[0] >= t - 0.01 && l[0] < t + LATE_BY[n][1])?.[0] ?? 1e3) : t);
+for (const n of KIND) {
+  const v = res.filter(r => r.probes).flatMap(r => r.probes.filter(p => p[1] === n && on(r, p[0])).map(p => heard(r, n, sounded(r, n, p[0]), 16))).sort((x, y) => x - y);
+  const low = n === 'голод' ? 2.5 : 5;
+  check(v.length >= ENOUGH && v[0] >= low && at(v, 0.5) >= 7, `${n}: худшая из ${v.length} проб ${v[0]?.toFixed(1)} дБ (каждая не тише ${low}), середина ${at(v, 0.5)?.toFixed(0)}: ${v.map(x => x.toFixed(0)).join(' ')}`);
 }
+// не только пробы: каждый настоящий удар по замку, который прозвучал в этих боях
+const blows = res.flatMap(r => r.log.filter(l => l[1] === 'castle' && on(r, l[0])).map(l => heard(r, 'замок', l[0], 10))).sort((x, y) => x - y);
+check(!blows.length || blows[0] >= 5, blows.length ? `все удары по замку, ${blows.length}: самый тихий ${blows[0].toFixed(1)} дБ (каждый не тише 5), середина ${at(blows, 0.5).toFixed(0)}` : 'ударов по замку в этих боях нет');
 const mine = res.flatMap(r => r.arrive.filter(t => on(r, t)).map(t => heard(r, 'луч', t)));
-check(at(mine, 0.1) >= 2 && at(mine, 0.5) >= 8, `луч дошёл туда, куда его перевёл игрок (${mine.length}): десятая часть тише ${at(mine, 0.1).toFixed(0)} дБ, половина громче ${at(mine, 0.5).toFixed(0)}`);
+check(at(mine, 0.1) >= 2 && at(mine, 0.5) >= 8, `луч дошёл туда, куда его перевёл игрок (${mine.length}): девять из десяти громче ${at(mine, 0.1).toFixed(1)} дБ, половина громче ${at(mine, 0.5).toFixed(0)}, самый тихий ${Math.min(...mine).toFixed(1)}`);
 for (const [n, names, low] of [['глыба', ['boulder'], 5], ['метеор', ['cast_meteor'], 5], ['удар', ['impact'], 5], ['купол', ['cast_dome'], 5], ['прилив', ['cast_tide'], 5]]) {
   // повторы нарочно тише: судим по первому после трёх секунд тишины
   const v = res.flatMap(r => r.log.filter(l => names.includes(l[1]) && on(r, l[0]) && !r.log.some(q => names.includes(q[1]) && q[0] < l[0] && q[0] > l[0] - 3)).map(l => heard(r, n, l[0]))).sort((x, y) => x - y);
-  check(v.length > 0 && at(v, 0.1) >= low, `${names[0]}: поверх боя, дБ: ${v.map(x => x.toFixed(0)).join(' ')}`);
+  if (!v.length) {
+    console.log(`· ${n}: в этих боях не было`);
+    continue;
+  }
+  check(at(v, 0.1) >= low, `${n}: девять из десяти не тише ${low} дБ — ${at(v, 0.1)?.toFixed(1)}, самый тихий ${v[0]?.toFixed(1)}: ${v.map(x => x.toFixed(0)).join(' ')}`);
 }
 const twin = res.flatMap(r => r.log.filter((l, i) => r.log.some((q, k) => k < i && l[4] === q[4] && l[0] - q[0] < 0.25)).map(l => l[1])),
   calls = res.reduce((n, r) => n + r.log.length, 0);

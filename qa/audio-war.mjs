@@ -15,7 +15,8 @@ export async function plans(list, seconds) {
     const sim = M.createSim(j.level, j.state),
       act = sim.act.bind(sim),
       cmds = [],
-      from = sim.state.tick;
+      /** Идёт ли волна на каждом шаге: пробы ставим только туда. */
+      waves = [];
     let n = 0;
     sim.act = c => {
       const r = act(c);
@@ -26,8 +27,9 @@ export async function plans(list, seconds) {
     for (; n < seconds * 60; n++) {
       think();
       sim.step();
+      waves.push(sim.state.phase === 'wave');
     }
-    return { name: `${seed}:${wave}`, text, cmds, from, sum: sim.state.rng };
+    return { name: `${seed}:${wave}`, text, cmds, waves };
   });
 }
 /** Дорожки отдельных звуков. Прочее — в общей. */
@@ -205,7 +207,7 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
               } else if (x.hungry) {
                 for (const w of s.towers) g.asked.set(w.id, -99);
                 g.complain = 0;
-                window.need = i + 25;
+                window.need = i + 75;
               } else ev.push(x.tower === 'any' ? { ...x, tower: near().id, cell: near().cell } : x.x === 'near' ? { ...x, x: c.x + 5, z: c.z + 5 } : x);
             }
           const keep = window.fake;

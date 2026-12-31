@@ -8,7 +8,7 @@
   "tap": -28, "open": -27, "close": -28, "deny": -23, "pick": -26,
   "owl": -36, "bird": -39,
   "wind": -42, "crickets": -47, "hum": -40, "horde": -34, "burn": -36,
-  "relay_up": -20, "relay_down": -17, "relay_off": -23, "ring": -24, "cut": -18, "blocked": -23,
+  "relay_up": -20, "relay_down": -17, "relay_off": -23, "ring": -24, "cut": -16.5, "blocked": -23,
   "water": -43, "reeds": -42, "rain": -38, "frog": -41, "bubble": -42, "thunder": -32,
   "gale": -26, "depth": -23, "ray": -35, "built_gale": -19, "built_ray": -19, "built_depth": -19, "crest": -19,
   "cast_meteor": -15.5, "impact": -13, "cast_quake": -14, "cast_dome": -15.5, "cast_tide": -18, "dome_hit": -15.5,

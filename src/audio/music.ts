@@ -106,7 +106,7 @@ export class Music {
     if (now < this.rest) return;
     this.gLight.to(1 - 0.5 * threat, now, 0.8);
     // низкие смычки и бубен живут под боем, где он тише всего: в гуще волны поднимаются, чтобы не пропасть
-    this.gDark.to(Math.min(1, threat * 1.5) * (1 + 0.8 * threat), now, 0.8);
+    this.gDark.to(Math.min(1, threat * 1.5) * (1 + threat), now, 0.8);
     if (!this.ready) {
       if (!this.keys.every(k => this.bank.one(ac, k))) return;
       this.ready = true;

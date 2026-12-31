@@ -26,6 +26,8 @@ export interface Voice {
   at(x: number, z: number, up?: number, floor?: number): Place;
   atTower(id: number, floor?: number): Place;
   play(n: RecordName, bus: Bus, gain?: number, rate?: number, at?: Place, gap?: number): boolean;
+  /** Сейчас прозвучало то, чему уступают и заклинания. */
+  urgent(): void;
   /** Дело игрока: в волне короче и тише. */
   deed(n: RecordName, rate: number, at: Place, gap?: number, soft?: number): void;
 }
@@ -173,9 +175,12 @@ export class Sky {
         { gap, duck } = WARN[n];
       // глуше за краем, но не до неузнаваемости; туман предупреждение не прячет
       at.lp = Math.max(at.lp, 4000);
-      if (this.v.play(n, 'main', o.k / (1 + 0.35 * this.fuss[n]), span(0.96, 1.04), at, gap)) {
+      if (this.v.play(n, 'main', (1.12 * o.k) / (1 + 0.35 * this.fuss[n]), span(0.96, 1.04), at, gap)) {
         // уступает бой только первому: дюжина подряд не должна его качать
-        if (this.fuss[n] < 0.5) this.e.yield(0.4, duck);
+        if (this.fuss[n] < 0.5) {
+          this.e.yield(0.4, duck);
+          if (n !== 'boulder') this.v.urgent();
+        }
         this.fuss[n] = Math.min(3, this.fuss[n] + 1);
       }
       o.k = 0;
