@@ -32,8 +32,8 @@ async function run() {
       see = async (name, f) => { still = 0; f(); let l = performance.now(), top = 0; for (const t = l; performance.now() - t < 700; ) { await new Promise(requestAnimationFrame); top = Math.max(top, performance.now() - l); l = performance.now(); } out.push([name, Math.round(top), Math.round(still)]); };
     s.state.points = 1e5;
     for (const kind of ['spark', 'flame', 'frost', 'ray', 'gale', 'depth']) await see(kind, () => s.act({ do: 'build', kind, cell: free(kind) }));
-    for (const t of [...s.state.towers]) await see('уровень 3', () => { s.act({ do: 'upgrade', tower: t.id }); s.act({ do: 'upgrade', tower: t.id }); });
-    for (const k of ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman']) await see(k, () => P.crowd(s, 5, [k]));
+    for (const t of [...s.state.towers]) await see('уровень 3', () => { s.act({ do: 'upgrade', tower: t.id }); s.act({ do: 'upgrade', tower: t.id, path: t.id % 2 ? 'a' : 'b' }); t.numb = 3; });
+    for (const k of ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman', 'warlord', 'brood', 'wyrm', 'mole']) await see(k, () => P.crowd(s, 5, [k]));
     s.state.store.max = s.state.store.mana = 1e3;
     for (const spell of ['meteor', 'quake', 'dome', 'tide']) await see(spell, () => s.act({ do: 'cast', spell, at: s.state.enemies[0] }));
     return { out, fresh: heavy() - had };
