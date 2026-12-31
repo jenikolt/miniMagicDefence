@@ -26,6 +26,8 @@ interface Shown {
   k: number;
   /** Растёт: пока не в общей сетке. */
   busy: boolean;
+  /** Склеенные светящиеся добавки уровней. */
+  halo: THREE.Mesh | null;
   top: THREE.Vector3;
   /** Высота подвижной части в покое; её поворот, наклон, скорость или ход. */
   rest: number;
@@ -112,7 +114,7 @@ export class Builds {
       if (m.isMesh && (m.material as THREE.Material).name === mat) m.material = material;
     });
     this.root.add(g);
-    return { g, gem, glow, material, k: 1, busy: false, top, rest: gem?.position.y ?? 0, yaw: 0.6, tilt: 0, spin: 0, look: '', grows: 0, foot: new THREE.Vector3(), tall: 0, lean: 0, sway: 0, crown: 0 };
+    return { g, gem, glow, material, k: 1, busy: false, halo: null, top, rest: gem?.position.y ?? 0, yaw: 0.6, tilt: 0, spin: 0, look: '', grows: 0, foot: new THREE.Vector3(), tall: 0, lean: 0, sway: 0, crown: 0 };
   }
   clear() {
     const w = this.ctx.mats.get('window') as THREE.MeshLambertMaterial;
@@ -161,7 +163,11 @@ export class Builds {
         walk(g);
       };
     if (this.castle) take(this.castle, null, [this.source]);
-    for (const s of this.towers.values()) if (!s.busy) take(s.g, s, [s.gem]);
+    for (const s of this.towers.values())
+      if (!s.busy) {
+        take(s.g, s, [s.gem]);
+        this.fuse(s);
+      }
     for (const [mat, list] of by) {
       const geo = mergeGeometries(list.map(q => q.geo));
       let from = 0;
@@ -211,6 +217,35 @@ export class Builds {
     this.ride();
     this.ctx.shadowsDirty();
   }
+  private halos = new Map<string, THREE.BufferGeometry | null>();
+  /** Светящиеся добавки уровней: материал у башни свой, потому с чужими не склеить, зато все вместе — один вызов вместо двух-трёх. */
+  private fuse(s: Shown) {
+    s.halo?.removeFromParent();
+    s.halo = null;
+    const list: THREE.Mesh[] = [],
+      walk = (o: THREE.Object3D) => {
+        if (o === s.gem || !o.visible) return;
+        if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === s.material) list.push(o as THREE.Mesh);
+        o.children.forEach(walk);
+      };
+    walk(s.g);
+    if (list.length < 2) return;
+    const key = s.g.name + s.look;
+    let geo = this.halos.get(key);
+    if (geo === undefined) {
+      const back = s.g.matrixWorld.clone().invert(),
+        cut = list.map(m => m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(back));
+      geo = mergeGeometries(cut);
+      for (const g of cut) g.dispose();
+      this.halos.set(key, geo);
+    }
+    if (!geo) return;
+    for (const m of list) m.layers.disable(0);
+    s.halo = new THREE.Mesh(geo, s.material);
+    s.halo.castShadow = list[0].castShadow;
+    s.halo.receiveShadow = list[0].receiveShadow;
+    s.g.add(s.halo);
+  }
   /** Корпуса едут за своими узлами. */
   private ride() {
     for (const { geo, parts } of this.rigs) for (const p of parts) carry(geo, p);
@@ -218,6 +253,8 @@ export class Builds {
   /** Вернуть башне собственные сетки: перед падением. */
   private loose(s: Shown) {
     s.busy = true;
+    s.halo?.removeFromParent();
+    s.halo = null;
     s.g.traverse(o => o.layers.enable(0));
   }
   /** Рост 0.45 с. Пока растёт, башня стоит отдельно от общей сетки. */

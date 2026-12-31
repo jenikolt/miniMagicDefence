@@ -20,7 +20,7 @@ try {
   for (const q of list) {
     const r = await p.evaluate(`(async()=>{const P=__mmd,c=P.ctx,s=${OPEN_LATE}(${lateText(...q.split(':'))});c.run.paused=false;
       const im=c.assets.texture('enemies').image,k=document.createElement('canvas');k.width=im.width;k.height=im.height;const g=k.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);
-      const A=(window.__A??=g.getImageData(0,0,im.width,im.height).data),W=im.width,S=64,cols=W/S;let mesh;c.stage.scene.traverse(o=>{if(o.geometry?.attributes.iFrame&&o.renderOrder===3)mesh=o});
+      const A=(window.__A??=g.getImageData(0,0,im.width,im.height).data),W=im.width,S=64,cols=W/S;let mesh;c.stage.scene.traverse(o=>{if(o.geometry?.attributes.iFrame&&o.renderOrder===3&&!(mesh?.geometry.attributes.iFrame.count>o.geometry.attributes.iFrame.count))mesh=o}); // слой вожаков меньше: берём общий
       const out=[];
       for(let t=0;t<6;t++){for(let i=0;i<30;i++)P.tick(1/30);
         const G=mesh.geometry,n=G.instanceCount,pos=G.attributes.iPos.array,fr=G.attributes.iFrame.array,F=[];
@@ -42,5 +42,5 @@ try {
 all.sort((x, y) => x - y);
 const mid = all[all.length >> 1], lost = all.filter(v => v < 0.25).length / all.length;
 console.log(`всего ${all.length}: видно ${(100 * mid).toFixed(0)} %, почти закрыты ${(100 * lost).toFixed(0)} %`);
-if (check && !(mid >= 0.35 && lost <= 0.25)) bad++;
+if (!all.length || (check && !(mid >= 0.35 && lost <= 0.25))) bad++;
 process.exitCode = bad ? 1 : 0;
