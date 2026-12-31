@@ -11,7 +11,7 @@ import { Domes } from './dome';
 import type { Clocks, Later } from './pool';
 import { COMET, type Ribbons } from './ribbons';
 import { AIM, CRATER, QUAKE, SURGE, steps } from './spots-magic';
-import { CLOD, FEATHER, FIRE, FOAM, ROCK, SMOKE as PUFF, SPARKLE, STAR, type Sprites } from './sprites';
+import { CLOD, FEATHER, FIRE, FOAM, HIT, ROCK, SMOKE as PUFF, SPARKLE, STAR, type Sprites } from './sprites';
 /** Места на кадр сверх лучей и призм: метеор, прилив, темя, ожоги Луча; их линии. */
 export const FAST_HALOS = 48,
   FAST_LINES = 40;
@@ -20,11 +20,15 @@ const WHITE: RGB = [1, 1, 1],
   SIDE = 6.5,
   HIGH = 12,
   QUAKE_LIFE = 2.2,
+  /** Отметок за одно заклинание у края и внутри круга, столько на каждую часть; их цвета, ниже порога сияния. */
+  MARKS = 60,
+  HIT_METEOR: RGB = [0.84, 0.62, 0.2],
+  HIT_QUAKE: RGB = [0.84, 0.76, 0.52],
   /** Прилив: докуда катится волна и сколько секунд. */
   SURGE_R = 8,
   SURGE_LIFE = 1.3,
-  MANA_FOAM: RGB = [0.5, 0.84, 0.78],
-  MANA_DEEP: RGB = [0.05, 0.42, 0.38],
+  MANA_FOAM: RGB = [0.14, 0.38, 0.36],
+  MANA_DEEP: RGB = [0.02, 0.2, 0.2],
   /** Когда гребень доходит до доли радиуса q: обратная к рисунку SURGE. */
   surgeAt = (q: number) => (1 - Math.sqrt(1 - Math.min(1, Math.max(0, q - 0.3) / 0.7))) / 1.1;
 export class Magic {
@@ -48,10 +52,18 @@ export class Magic {
     this.domes.reset();
   }
   on(e: SimEvent) {
-    if (e.e === 'impact') this.impact(e.at.x, e.at.z, e.r);
+    if (e.e === 'hurt') {
+      if (e.by === 'quake' || e.by === 'meteor') this.mark(e.enemy, e.by === 'quake');
+    } else if (e.e === 'impact') this.impact(e.at.x, e.at.z, e.r);
     else if (e.e === 'blocked') this.blocked(e);
     else if (e.e === 'down') this.down(e.enemy);
     else if (e.e === 'cast') {
+      if (e.spell === 'quake' || e.spell === 'meteor') {
+        this.marks = this.outs = 0;
+        this.aim.x = e.at.x;
+        this.aim.z = e.at.z;
+        this.aim.r = e.r;
+      }
       if (e.spell === 'quake') this.quake(e.at.x, e.at.z, e.r);
       else if (e.spell === 'tide') this.tide();
       this.send();
@@ -71,6 +83,23 @@ export class Magic {
     const c = this.ctx.sim.level.castle;
     return this.a.set(c.x + 0.5, SOURCE_TOP - 0.6, c.z + 0.5);
   }
+  /** Отметка на задетом: там, где враг нарисован, а не где его считает бой, — в толпе это до полутора клеток. */
+  private mark(id: number, late: boolean) {
+    const f = this.ctx.entities.enemy(id);
+    if (!f || !this.ctx.stage.sees(f.x, f.z, 0.5)) return;
+    // у края и внутри счёт свой: в самой большой толпе крайние не остаются без отметки
+    const out = Math.hypot(f.x - this.aim.x, f.z - this.aim.z) > this.aim.r * 0.75;
+    if (out ? this.outs >= MARKS : this.marks >= MARKS) return;
+    if (out) this.outs++;
+    else this.marks++;
+    this.sp.floor = -9;
+    this.sp.brush(HIT, late ? HIT_QUAKE : HIT_METEOR, 0.55, 9, 9);
+    this.sp.put(f.x, f.y + (late ? f.h * 0.15 : f.h + 0.12), f.z, 0, 0.5, 0, late ? 0.12 : 0.05);
+  }
+  private marks = 0;
+  private outs = 0;
+  /** Куда пришлось последнее заклинание. */
+  private aim = { x: 0, z: 0, r: 0 };
   private impact(x: number, z: number, r: number) {
     const { sp, rnd, rich } = this,
       { level } = this.ctx.sim,
@@ -81,11 +110,19 @@ export class Magic {
     steps(level, x, z, r, h => {
       this.spots.put(CRATER, x, h, z, r * 0.95, r * 0.95, EMBER, 5);
       this.spots.put(RING, x, h, z, 0.5, r, EMBER, 0.4);
-      this.spots.put(RING, x, h, z, 0.5, r, EMBER, 0.4, 0, false, 0, true);
+      this.spots.put(RING, x, h, z, 0.5, r, EMBER, 0.75, 0, false, 0, true);
     });
     sp.floor = y;
     sp.brush(STAR, [1.8, 1.25, 0.5], 0.14, 71, 31);
     sp.put(x, y + 0.5, z, 0, 0, 0);
+    // след падения догорает на небе: наклонный, поверх всего — у огненного шара такого нет
+    sp.floor = -9;
+    for (let i = 0; i < 30; i++) {
+      const k = 0.05 + i * 0.018;
+      sp.brush(i % 5 ? FIRE : PUFF, i % 5 ? WHITE : SMOKE, 0.5, 17 - i * 0.35, 6 - i * 0.1, -0.6, 1, false, false);
+      sp.put(x - RIGHT[0] * SIDE * k + (rnd() - 0.5) * 0.15, y + 0.3 + HIGH * k, z - RIGHT[2] * SIDE * k + (rnd() - 0.5) * 0.15, 0, 0.3, 0, 0, 0.3, 1.2 - i * 0.022);
+    }
+    sp.floor = y;
     // столб огня стоит над местом полсекунды: узкий, по нему метеор узнают в гуще
     sp.brush(FIRE, WHITE, 0.62, 25, 15, -5, 2, false, false);
     for (let i = 0; i < 7; i++) sp.put(x + (rnd() - 0.5) * 0.7, y + 0.5 + i * 0.32, z + (rnd() - 0.5) * 0.7, 0, 1.5 + i * 0.35, 0, i * 0.03, 0.5 - i * 0.03, 0.75 + rnd() * 0.35);

@@ -11,6 +11,8 @@ import { MAGIC_SPOTS } from './spots-magic';
 export const RING = 0, // расходящееся кольцо
   ICE = 1, // шестигранный фронт холода, внутри гранёный узор
   BURN = 2; // тлеющий участок; r1 — сила
+/** Вода в слое ground. */
+export const WATER = 2;
 const SCENE = 64,
   HID = 128,
   /** Мест на кадр сверх пожаров: заклинания, землекопы, сотня с лишним щитов. */
@@ -54,22 +56,28 @@ void main(){
     gl_FragColor=vec4(min(k,vec3(cap))*o,o);return;
   }
   if(any(lessThan(vXZ,vec2(0.)))||any(greaterThanEqual(vXZ,vec2(side))))discard;
-  if(abs(texelFetch(high,ivec2(vXZ),0).r*255.*${RISE.toFixed(2)}-vO.y)>.3)discard;
+  float cell=texelFetch(high,ivec2(vXZ),0).r*255.;
+  // вода помечена прибавкой 64: вал Глубины по ней не идёт
+  if(cell>63.){if(vC.w==4.)discard;cell-=64.;}
+  if(abs(cell*${RISE.toFixed(2)}-vO.y)>.3)discard;
   // лёд, вал, трещины, гарь у обрыва и берега осыпаются рвано, а не по клетке
   if(vC.w!=0.&&vC.w!=3.&&(vC.w<8.||vC.w==14.)){
     vec2 q=clamp(vXZ+(vec2(noise(vXZ*4.3),noise(vXZ*4.3+19.))-.5)*.9,vec2(0.),vec2(side-1.));
-    if(abs(texelFetch(high,ivec2(q),0).r*255.*${RISE.toFixed(2)}-vO.y)>.3)discard;
+    if(abs(mod(texelFetch(high,ivec2(q),0).r*255.+.25,64.)*${RISE.toFixed(2)}-vO.y)>.3)discard;
   }
   vec2 xz=vXZ;
-  // волны и кольца — клетками 2×2 пикселя: край ступенчатый, а не перо
-  if(vO.w<.5&&(vC.w==0.||vC.w==4.||vC.w==5.||vC.w==14.)){vec2 o=mod(floor(gl_FragCoord.xy),2.)-.5;xz-=dFdx(vXZ)*o.x+dFdy(vXZ)*o.y;}
   // редеет и просвечивает цельными лоскутами: шахматка через пиксель читается как сбой картинки
   float chk=step(.5,noise(xz*5.+7.));
   vec2 p=xz-vO.xz;float r=length(p),R=vD.x,t=vD.y;
   vec3 c=vC.rgb;float a=0.;
   if(vC.w==0.){
     float w=.05+.07*(1.-t);
-    if(vO.w>.5&&abs(r-R)>fwidth(r)*.8)discard;
+    if(vO.w>.5){
+      // поверх толпы — кольцо взрыва: светлая линия между двумя тёмными
+      float d=abs(r-R)/fwidth(r);
+      if(d>2.6||(t>.6&&noise(xz*3.)<(t-.6)*2.5))discard;
+      gl_FragColor=vec4(d<1.2?vec3(.84,.5,.16):vec3(.12,.03,.01),1.);return;
+    }
     if(abs(r-R)<w){a=1.;c*=1.1-t*.5;if(t>.5&&chk<1.)discard;}
     else if(r<R&&r>R-.35*(1.-t))a=.25*(1.-t);
     else discard;
@@ -123,7 +131,8 @@ export class Decals {
       this.tex.value = this.high;
       this.side.value = l.size;
     }
-    (this.high.image.data as Uint8Array).set(l.layers.height);
+    const d = this.high.image.data as Uint8Array;
+    for (let i = 0; i < d.length; i++) d[i] = l.layers.height[i] + (l.layers.ground[i] === WATER ? 64 : 0);
     this.high.needsUpdate = true;
   }
   /** dim 0..3 — насколько бледнее: повтор на том же месте (лёд, вал). hid — поверх толпы, тонким контуром. */

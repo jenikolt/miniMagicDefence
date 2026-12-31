@@ -67,6 +67,8 @@ void main(){
     float spark=h*(r<1.6?1.:.35)*(1.-many*.14);
     col=mix(vCol*(core?.52+.2*flow:.34+.16*flow),hot,clamp(spark*.8+end*(core?.75:.25)+swell*.32,0.,1.));
     al=core||over>.5?1.:max(max(end,spark),swell)*.5+.5-many*.1;
+    // в прилив жила белая: луч не теряется над волной
+    if(core&&sw>0.){col=vec3(.86,1.1,1.08);al=1.;}
     if(twist){col=mix(col,vec3(1.45,1.7,1.65),.18+.6*end);al=1.;}
   }else if(kind==1.){
     // p0 > 0 — только хвостики у концов длиной p0: кому луч приписан, видно, поле боя чистое

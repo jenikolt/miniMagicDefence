@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import type { Enemy, SimEvent, State } from '../sim/schema';
-import { PPU, groundY } from '../core/layout';
+import { PPU, at, groundY } from '../core/layout';
 import { clamp } from '../core/anim';
 import { CLAY, CLAY_DARK, DEEP_HOT, DUST, EMBER, GALE, LIGHT_OF, RAY, RAY_HOT, SMOKE, type RGB } from './colors';
-import type { Decals } from './decals';
+import { WATER, type Decals } from './decals';
 import type { Clocks, Later } from './pool';
 import { FOCUS, type Ribbons } from './ribbons';
-import { CLOD, GUST, SMOKE as PUFF, SPARKLE, SPIKE, STAR, SWIRL, type Sprites } from './sprites';
+import { CLOD, GUST, SMOKE as PUFF, SPARKLE, STAR, STONE, SWIRL, type Sprites } from './sprites';
 import { DULL, WAVE, steps } from './spots-magic';
 type Shot = Extract<SimEvent, { e: 'shot' }>;
 type P = { x: number; y: number; z: number };
@@ -16,8 +16,8 @@ type P = { x: number; y: number; z: number };
 const LENS = 0.36,
   BLOW = 0.15,
   ROLL = 0.8,
-  /** Каменный зуб Глубины. */
-  TOOTH: RGB = [0.62, 0.4, 0.15];
+  /** Камень Глубины: серо-охристый, темнее дорог. */
+  ROCKY: RGB = [0.36, 0.29, 0.21];
 export class NewAttacks {
   private a = new THREE.Vector3();
   private b = new THREE.Vector3();
@@ -57,25 +57,24 @@ export class NewAttacks {
       f = e.hits.length ? this.ctx.entities.enemy(e.hits[0]) : null,
       top = f ? f.y + f.h * 0.5 : y + 0.6;
     sp.floor = -9;
-    sp.brush(GUST, GALE, BLOW, 20, 28 * power);
+    sp.brush(GUST, GALE, BLOW, 19, 23);
     for (let i = 0; i < (lush > 0.5 ? 2 : 1); i++) sp.put(sx, m.y - 0.1, sz, (x - sx) / BLOW, (top - m.y + 0.1) / BLOW, (z - sz) / BLOW, i * 0.07);
     // россыпь: средний серп поверх толпы, боковые под фигурами
-    const wide = Math.min(46, r * PPU * 0.95);
+    const wide = Math.min(33, r * PPU * 0.7);
     for (let i = -1; i < 2; i++) {
       if (lush < (i ? 0.45 : 0.22)) continue;
       const a = i * 0.75,
         vx = ux * Math.cos(a) + uz * Math.sin(a),
         vz = uz * Math.cos(a) - ux * Math.sin(a),
         v = r * (i ? 5 : 4.2);
-      sp.brush(GUST, GALE, 0.34, wide * 0.7, wide, 0, 4, false, i !== 0 || lush < 0.45);
+      sp.brush(GUST, GALE, 0.27, wide * 0.8, wide, 0, 4, false, i !== 0 || lush < 0.45);
       sp.put(x - vx * r * 0.3, i ? y + 0.3 : top + 0.2, z - vz * r * 0.3, vx * v, 0, vz * v, BLOW);
     }
     // виток над головами: по нему Вихрь узнают в гуще
-    const high = Math.max(1.3, top - y + 0.5);
-    for (let i = lush > 0.5 ? 0 : lush > 0.3 ? 1 : 2; i < 2; i++) {
-      const w = r * PPU * (i ? 1.25 : 0.7);
-      sp.brush(SWIRL, GALE, 0.42, w * 0.8, w, 0, 1, false, i < 1);
-      sp.put(x, y + 0.2 + high * i, z, ux * 1.6, 0.4, uz * 1.6, BLOW + i * 0.04);
+    if (lush > 0.3) {
+      const w = Math.min(45, r * PPU);
+      sp.brush(SWIRL, GALE, 0.28, w * 0.8, w, 0, 1, false, false);
+      sp.put(x, y + 0.2 + Math.max(1.3, top - y + 0.5), z, ux * 1.6, 0.4, uz * 1.6, BLOW);
     }
     sp.floor = y;
     sp.brush(PUFF, DUST, 0.6, 5, 11, -0.4, 2.5);
@@ -103,16 +102,29 @@ export class NewAttacks {
       sp.put(x + Math.sin(a) * 0.4, y + 0.3, z + Math.cos(a) * 0.4, Math.sin(a) * 2, 0.6, Math.cos(a) * 2);
     }
     steps(level, x, z, r, h => this.spots.put(WAVE, x, h, z, r, r, DEEP_HOT, ROLL, 0, false, lush > 0.7 ? 0 : lush > 0.4 ? 1 : 2));
-    clods(this.ctx, sp, rnd, x, z, r, Math.ceil(20 * this.rich * lush), when, 1);
+    // камни подскакивают на гребне, за ними пыль
+    clods(this.ctx, sp, rnd, x, z, r, Math.ceil(44 * this.rich * lush), when, 1.3, ROCKY, CLAY, STONE, 9);
+    sp.brush(PUFF, DUST, 0.5, 5, 10, -0.5, 2);
+    for (let i = Math.ceil(16 * this.rich * lush); i > 0; i--) {
+      const a = rnd() * 6.28,
+        q = 0.3 + 0.7 * rnd(),
+        px = x + Math.sin(a) * q * r,
+        pz = z + Math.cos(a) * q * r;
+      if (at(level, level.layers.ground, px, pz) === WATER) continue;
+      sp.floor = groundY(level, px, pz);
+      sp.put(px, sp.floor + 0.1, pz, Math.sin(a) * 0.8, 0.6, Math.cos(a) * 0.8, when(q));
+    }
     this.later.add(this.clock.game, x, y + 0.9, z, LIGHT_OF.depth, 0.9 * power * lush, 0.35, 0);
-    // под врагами из земли бьют каменные зубья — поверх толпы, не больше пяти: Глубину видно и там, где вал закрыт
-    sp.brush(SPIKE, TOOTH, 0.5, 21, 0, 0, 0, false, false);
+    // под врагами земля выбивает камни — поверх толпы, не больше пяти целей: Глубину видно и там, где вал закрыт
     for (let i = 0, n = Math.min(e.hits.length, Math.ceil(5 * lush)); i < n; i++) {
       const f = this.foe(state, e.hits[Math.floor((i * e.hits.length) / n)]);
       if (!f || f.layer === 'under') continue;
       const q = when(Math.hypot(f.x - x, f.z - z) / r);
       sp.floor = groundY(level, f.x, f.z);
-      for (let j = -1; j < 2; j++) sp.put(f.x + 0.3 + j * 0.22, sp.floor, f.z + 0.3 - j * 0.22, 0, 0, 0, q + (j + 1) * 0.03, 0, j ? 0.7 : 1);
+      for (let j = -1; j < 2; j++) {
+        sp.brush(STONE, j ? ROCKY : CLAY, 0.55, j ? 8 : 10, j ? 7 : 9, 13, 0, false, false);
+        sp.put(f.x + 0.3 + j * 0.2, sp.floor + 0.2, f.z + 0.3 - j * 0.2, j * 0.9, 3.6 - Math.abs(j) * 0.6, -j * 0.9, q);
+      }
     }
     // под землёй: глухая вспышка сквозь трещины там, где достало
     let left = 5;
@@ -163,7 +175,7 @@ export class NewAttacks {
   }
 }
 /** Комья подскакивают в круге в тот миг, когда до них доходит волна: when(доля радиуса) — секунд до неё. */
-export function clods(ctx: Ctx, sp: Sprites, rnd: () => number, x: number, z: number, r: number, n: number, when: (q: number) => number, jump: number, c0: RGB = CLAY, c1: RGB = CLAY_DARK) {
+export function clods(ctx: Ctx, sp: Sprites, rnd: () => number, x: number, z: number, r: number, n: number, when: (q: number) => number, jump: number, c0: RGB = CLAY, c1: RGB = CLAY_DARK, kind = CLOD, size = 5) {
   const a0 = rnd() * 6.28,
     up = Math.sqrt(jump);
   for (let i = 0; i < n; i++) {
@@ -171,9 +183,9 @@ export function clods(ctx: Ctx, sp: Sprites, rnd: () => number, x: number, z: nu
       q = Math.sqrt((i + 0.7) / n) * 0.97,
       px = x + Math.sin(a) * q * r,
       pz = z + Math.cos(a) * q * r;
-    if (!ctx.stage.sees(px, pz, 0.5)) continue;
+    if (!ctx.stage.sees(px, pz, 0.5) || (kind === STONE && at(ctx.sim.level, ctx.sim.level.layers.ground, px, pz) === WATER)) continue;
     sp.floor = groundY(ctx.sim.level, px, pz);
-    sp.brush(CLOD, i % 3 ? c0 : c1, 0.42 * up, i % 2 ? 4 : 5, 3, 13);
+    sp.brush(kind, i % 3 ? c0 : c1, 0.42 * up, size - (i % 3), size - 2, 13);
     sp.put(px, sp.floor + 0.02, pz, Math.sin(a) * 0.4, 2.6 * up, Math.cos(a) * 0.4, when(q));
   }
 }

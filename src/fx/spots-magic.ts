@@ -13,14 +13,8 @@ float crackle(vec2 p){
   for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),q=g+vec2(hash(i+g),hash(i+g+37.))*.9-f;float d=dot(q,q);if(d<a){b=a;a=d;}else if(d<b)b=d;}
   return sqrt(b)-sqrt(a);
 }
-/* сдвиг по земле к зрителю: им рисуется высота глыб и гребня */
+/* сдвиг по земле к зрителю: им рисуется высота гребня */
 const vec2 LIFT=vec2(.7071);
-/* глыба вала: 0 — пусто, иначе светлота верха */
-float slab(vec2 p,float R,float f,float sd,float t,float dim){
-  float n=floor(6.28*max(f,.25)*R*1.7),a=(atan(p.y,p.x)/6.28318+.5)*n,i=floor(a),h=hash(vec2(i,sd*61.)),g=hash(vec2(i+7.,sd*83.));
-  if(g<.18+t*.35+dim*.16||abs(fract(a)-.5)>.28+.2*h)return 0.;
-  return abs(length(p)-f*R+(h-.4)*1.1)<(.16+.22*g)*(1.-t*.4)?.35+.65*h:0.;
-}
 /* сколько до гребня прилива изнутри; гребень из языков */
 float surge(vec2 p,float R,float f,float sd){
   vec2 u=normalize(p);
@@ -33,7 +27,7 @@ void magicSpot(float kind,vec2 p,float r,float R,float t,float seed,float age,ve
   if(kind==3.){
     float in1=1.-t*t,w=.07/R;
     // край удара стоит на месте, четыре клина смотрят внутрь, малое кольцо сходится к середине
-    if(seed>.5)w=fwidth(q)*.7; // поверх толпы — тонкие кольца
+    if(seed>.5)w=fwidth(q)*1.1; // поверх толпы — кольца в два пикселя
     if(abs(q-1.)<w*1.3){a=1.;}
     else if(abs(q-in1)<w*(1.+t)){a=1.;c=c*.5+vec3(.75,.6,.35);}
     else if(q>.8&&q<1.&&abs(fract(an*4.)-.5)<(q-.78)*.16){a=1.;}
@@ -41,25 +35,27 @@ void magicSpot(float kind,vec2 p,float r,float R,float t,float seed,float age,ve
     else if(q<.22+.5*t){c=vec3(.01,.005,.02);a=.35+.4*t;}
     else if(q<1.){c*=.5;a=.08+.12*t;}
     else discard;
+    if(seed>.5)c*=min(1.,.84/max(c.r,c.g));
   }else if(kind==4.){
-    // вал: вздыбленные глыбы — светлый верх, тёмный бок к зрителю, под ними тень. Глыбы стоят врозь, поэтому это земля, а не круг
-    float dim=floor(seed),sd=fract(seed),f=1.-pow(1.-min(t*1.12,1.),1.7),h=.8*(1.-t*.6),s0=slab(p,R,f,sd,t,dim),s1=slab(p+LIFT*h*.5,R,f,sd,t,dim),s2=slab(p+LIFT*h,R,f,sd,t,dim);
-    if(s2>0.){a=1.;c=mix(vec3(.24,.16,.085),vec3(.47,.31,.15),s2);}
-    else if(s1>0.){a=1.;c=vec3(.13,.075,.045);}
-    else if(s0>0.){a=1.;c=vec3(.05,.03,.026);}
-    else if(slab(p-LIFT*.3,R,f,sd,t,dim)>0.&&t<.7){a=.55;c=vec3(.012,.01,.014);}
+    // вал: земля трескается за фронтом и пылит; камни скачут спрайтами (depth). Сплошного обода нет — это земля, а не круг
+    float dim=floor(seed),sd=fract(seed),f=1.-pow(1.-min(t*1.12,1.),1.7),n=noise(xz*1.7+sd*9.),d=f*R-r+(n-.5)*.7,k=1.-t,e=crackle(xz*2.1+sd*5.);
+    if(d<0.||d>1.5||n<.3+dim*.1+t*.2)discard;
+    float u=d/1.5;
+    if(e<.07*(1.-u)+.015){a=.95;c=vec3(.02,.013,.012);}
+    else if(e<.16*(1.-u)){a=.9;c=mix(vec3(.4,.27,.14),vec3(.2,.13,.07),u);}
+    else if(noise(xz*4.+sd*3.)>.4+u*.5){a=.34*(1.-u);c=vec3(.26,.2,.14);}
     else discard;
   }else if(kind==14.){
     // прилив: гребень приподнят — пенный верх, тёмный бок к зрителю; за ним катится масса с пенными полосами
     float sd=fract(seed),low=floor(seed),f=.3+.7*(1.-pow(1.-min(t*1.1,1.),2.)),k=1.-t,wide=(.75-.4*low)*(.35+.65*k),h=.75*(.35+.65*k);
     float b=surge(p,R,f,sd),u=surge(p+LIFT*h,R,f,sd),m=surge(p+LIFT*h*.5,R,f,sd),n=noise(xz*2.6+sd*9.),out1=smoothstep(.6,1.,t);
     if(n<out1*1.1)discard;
-    if(u>0.&&u<wide){a=1.;c=u<.2||noise(xz*3.4+vec2(t*9.,-t*7.))>.66?vec3(.6,.84,.8):u<wide*.6?vec3(.13,.7,.62):vec3(.05,.42,.38);}
-    else if((m>0.&&m<wide)||(b>0.&&b<wide)){a=.95;c=vec3(.012,.13,.14);}
+    if(u>0.&&u<wide){a=1.;c=u<.2||noise(xz*3.4+vec2(t*9.,-t*7.))>.66?vec3(.1,.29,.28):u<wide*.6?vec3(.035,.27,.26):vec3(.02,.17,.175);}
+    else if((m>0.&&m<wide)||(b>0.&&b<wide)){a=.95;c=vec3(.006,.055,.075);}
     else if(b>=wide&&b<wide+2.2*k){
       float g=noise(vec2(an*46.,b*1.3+t*5.)),q1=(b-wide)/(2.2*k);
-      if(g>.66&&q1<.8){a=.9;c=vec3(.2,.74,.68);}
-      else if(g>q1*.8){a=.5*(1.-q1*.6);c=vec3(.03,.36,.34);}
+      if(g>.66&&q1<.8){a=.8;c=vec3(.05,.27,.26);}
+      else if(g>q1*.8){a=.5*(1.-q1*.6);c=vec3(.012,.14,.15);}
       else discard;
     }else discard;
     c*=1.-.3*calm; // спокойный режим: волна тусклее

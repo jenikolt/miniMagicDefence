@@ -21,9 +21,11 @@ export const SPARKLE = 0, // светящийся квадрат, к концу 
   ROCK = 14, // метеор: корка, горящая со стороны падения; угол — куда летит на экране
   FEATHER = 15, // перо, падает качаясь
   CLOD = 16, // ком земли: светлый верх, тёмный низ
+  STONE = 18, // угловатый камень: тёмный контур, светлый верх
+  HIT = 19, // отметка на задетом заклинанием: уголок над головой
   FOAM = 17; // пенный круг прилива вокруг источника; добавка — сколько его цело
 /** Эти по умолчанию под фигурами врагов: огонь и пыль видны между ними и вокруг, силуэты целы. */
-const UNDER = new Set([FIRE, SMOKE, SPIKE, SWIRL, CLOD]);
+const UNDER = new Set([FIRE, SMOKE, SPIKE, SWIRL, CLOD, STONE]);
 const VERT = `
 attribute vec4 a0,a1,a2,a3,a4;
 uniform float over;varying vec2 vQ;flat varying vec3 vCol;flat varying vec4 vS;flat varying vec4 vDir; // vS: вид, размер, доля жизни, зерно; vDir: ось осколка, возраст, добавка
@@ -60,7 +62,7 @@ void main(){
   // нижняя половина спрайта лежит на земле в сторону зрителя, иначе её срежет склон
   float low=max(0.,c.y-(o.y+q.y));
   // огонь, шипы и комья, оставленные поверх толпы, встают перед соседями, а не между ними
-  v.z+=(over>.5&&(kind==1.||kind==4.||kind==7.||kind==16.)?1.7:kind==9.?9.:kind==6.?1.3:kind==8.?1.:kind==1.?.6:kind==11.?.05:kind==14.?4.:kind==12.||kind==13.?1.:.35)+low*${(1.74 / PPU).toFixed(5)};
+  v.z+=(over>.5&&(kind==1.||kind==4.||kind==7.||kind==16.||kind==18.)?1.7:kind==9.?9.:kind==6.?1.3:kind==19.?2.:kind==8.?1.:kind==1.?.6:kind==11.?.05:kind==14.?4.:kind==12.||kind==13.?1.:.35)+low*${(1.74 / PPU).toFixed(5)};
   gl_Position=vec4((o+q)/res*2.-1.,(projectionMatrix*v).z,1.);
   vQ=q;vCol=a2.rgb;vS=vec4(kind,N,t,a4.y);vDir=vec4(dir,age,kind==1.?a4.z:a4.w);
 }`;
@@ -75,8 +77,6 @@ void main(){
     if(t>.65&&hash(vec2(floor(age*20.),seed*91.))>.62)discard;
     c*=1.25-t*.75;
   }else if(kind==1.||kind==4.){
-    // крупный клуб — клетками 2×2
-    if(N>12.){q=floor(q*.5)*2.+.5;uv=(q+.5)/N*2.-1.;}
     float n=noise(q/max(1.6,N*.2)+vec2(seed*37.,seed*11.-age*5.)),r=length(uv);
     if(kind==1.){
       float h=1.2-r*.85+(n-.5)*(1.1-vDir.w*.5)-t*1.15+vDir.w;
@@ -130,19 +130,20 @@ void main(){
     if(t>.7||abs(r-(.12+t*1.2))>1.1/N*2.*.6)discard;
     gl_FragColor=vec4(c,1.)*.75*(1.-t/.7);return;
   }else if(kind==12.){
-    // порыв: толстый серп клетками 2×2 и три рваные струи за ним — видно, откуда и куда
-    uv=(floor(q*.5)*2.+1.)/N*2.-1.;
-    vec2 d=vDir.xy;float y=dot(uv,d),x=dot(uv,vec2(d.y,-d.x)),r=length(vec2(x,y)),b=length(vec2(x,y+.5+.2*t));
-    if(r<1.&&b>.98&&y>0.)c=r>.8?vec3(.66,.84,.6):c;
-    else if(y<.3&&y>-.95+t*.6&&abs(abs(x)-(x*x>.09?.52:0.))<1.6/N+.05&&fract(y*1.7+seed*5.+abs(x)*1.3+t*2.)<.62)c*=.6;
-    else discard;
-    if(t>.55&&hash(floor(q*.25)+seed*9.)<(t-.55)*2.2)discard;
+    // порыв: тонкий серп в два пикселя, к концам в один, и три струи в пиксель за ним — видно, откуда и куда
+    vec2 d=vDir.xy;float y=dot(uv,d),x=dot(uv,vec2(d.y,-d.x)),r=length(vec2(x,y)),px=2./N;
+    float w=px*(1.+2.*max(0.,y));
+    if(r<1.&&r>1.-w-px&&y>.2+.6*t)c=r<1.-w?vec3(.02,.07,.02):y>.75?vec3(.66,.84,.56):vec3(.36,.78,.24);
+    else{
+      float k=floor(x*2.6+.5),y0=-.95+.7*t+.25*hash(vec2(k,seed*31.));
+      if(abs(k)>1.||abs(x-k/2.6)>px*.55||y<y0||y>y0+.9-.5*t-.2*abs(k))discard;
+      c*=.75;
+    }
   }else if(kind==13.){
-    uv=(floor(q*.5)*2.+1.)/N*2.-1.;
     vec2 e=vec2(uv.x,uv.y*2.);float r=length(e),a=fract(atan(e.y,e.x)/6.28318+floor(age*24.)/24.*2.2+seed),u=fract(a*2.);
-    float w=(3.+7.*u)/N*2.;
-    if(r>1.||r<1.-w||u<.5+t*.35)discard;
-    c=u>.86?vec3(.66,.84,.6):r<1.-w*.6?c*.45:c;
+    float w=(1.+2.*u)/N*2.;
+    if(r>1.||r<1.-w-2./N||u<.4+t*.45)discard;
+    c=r<1.-w?vec3(.02,.07,.02):u>.85?vec3(.66,.84,.56):vec3(.36,.78,.24);
     c*=uv.y>0.?.6:1.;
   }else if(kind==14.){
     vec2 d=vDir.xy;float n=noise(q*.32+seed*19.),r=length(uv),edge=.8+.25*n,y=dot(uv,d);
@@ -154,11 +155,21 @@ void main(){
     if(abs(x)>max(.3*(1.-y*y),1./N)||abs(y)>1.)discard;
     c*=abs(x)*N<1.?1.5:x<0.?1.:.6;
   }else if(kind==17.){
-    // толстый, рваный, клетками 2×2
-    uv=(floor(q*.5)*2.+1.)/N*2.-1.;
-    vec2 e=vec2(uv.x,uv.y*2.);float r=length(e),n=noise(e*3.+vec2(clock.x*1.5,seed*9.)),w=max(.17,7./N);
+    vec2 e=vec2(uv.x,uv.y*2.);float r=length(e),n=noise(e*3.+vec2(clock.x*1.5,seed*9.)),w=max(.12,5./N);
     if(r>1.-.12*n||r<1.-w-.12*n||n<.95-vDir.w)discard;
-    c=r>1.-w*.4-.12*n?vec3(.6,.84,.8):uv.y>0.?c*.35:c*.62;
+    c=r>1.-w*.4-.12*n?vec3(.16,.42,.4):uv.y>0.?vec3(.015,.12,.12):vec3(.03,.24,.23);
+  }else if(kind==18.){
+    // многоугольник из трёх пар граней, у каждого камня свой
+    float a=seed*6.28,m=0.;
+    for(int i=0;i<3;i++){float b=a+float(i)*1.05+.3*sin(seed*40.+float(i)*2.);m=max(m,abs(dot(uv,vec2(cos(b),sin(b))))*(1.12+.3*fract(seed*17.+float(i)*.37)));}
+    if(m>1.)discard;
+    float l=dot(uv,vec2(-.45,.8))+(hash(floor(q*.5)+seed*31.)-.5)*.25;
+    c=m>1.-2.2/N?c*.12:l>.22?c*1.55:l>-.25?c:c*.5;
+  }else if(kind==19.){
+    // уголок вниз, 7×6 пикселей, в тёмной обводке: одна короткая фигура на врага, толпа не рябит
+    float x=abs(q.x-floor(N*.5)),y=q.y-x-1.;
+    if(x>4.||y<-1.||y>2.||(x>3.&&y>1.))discard;
+    if(x>3.||y<0.||y>1.)c=vec3(.05,.015,.01);
   }else if(kind==16.){
     vec2 a=abs(uv);
     if(a.x+a.y>1.45)discard;
