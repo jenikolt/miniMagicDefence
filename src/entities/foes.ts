@@ -7,15 +7,19 @@ import { PPU, PPU_Y } from '../core/layout';
 import { clamp, damp, ease } from '../core/anim';
 import { HABIT, Moves } from './moves';
 import type { Roofs } from './roofs';
+import { Crowd } from './loose';
 const MAX = 420, // 250 живых и лежащие
   LIE = 1.6, // секунд лежит и рассыпается
   /** Плавность на глаз: правила расталкивают толпу рывками, картинка догоняет их с этой скоростью, 1/с. */
   FOLLOW = 11,
+  /** Больше стольких белых вспышек разом — каждая слабее: удар по толпе не выбеливает её. */
+  BLINKS = 7,
   /** Радиус тени пехотинца, клетки. */
   SHADE = 0.36;
 const kinds = meta.kinds as Record<string, { base: number; h: number }>;
 /** Вид спрайта: пока нет своего — пехотинец. */
 const kindOf = (k: EnemyKind) => kinds[k] ?? kinds.infantry;
+const own = (n: number) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 /** Кратчайший поворот. */
 const turn = (d: number) => d - Math.round(d / (Math.PI * 2)) * Math.PI * 2;
 const sector = (dir: number) => ((Math.round(dir / (Math.PI / 4) - 1) % 8) + 8) % 8;
@@ -45,6 +49,14 @@ interface Foe {
   seen: boolean;
   act: Enemy['act'];
   h: number;
+  layer: Enemy['layer'];
+  /** Место по правилам и сдвиг картинки от него (loose.ts). */
+  rx: number;
+  rz: number;
+  ox: number;
+  oz: number;
+  /** Свой оттенок: соседи не сливаются. */
+  tone: number;
 }
 const VERT = `
 attribute vec3 iPos;attribute float iFrame;attribute vec4 iTint;attribute vec2 iMore;
@@ -100,6 +112,8 @@ export class Foes {
   private all = [this.pos, this.frame, this.tint, this.more, this.shade];
   private u;
   private lights: THREE.PointLight[] = [];
+  /** Показать можно там, где та же высота и нет воды, стены и башни. */
+  private crowd = new Crowd((rx, rz, x, z) => this.roofs.same(rx, rz, x, z));
   constructor(
     private ctx: Ctx,
     private roofs: Roofs,
@@ -149,6 +163,12 @@ export class Foes {
     this.map.clear();
     this.list.length = 0;
     for (const e of this.ctx.sim.state.enemies) this.add(e);
+    // продолженная партия: строй уже разошёлся
+    for (let i = 0; i < 40; i++) this.crowd.step(this.list, this.ctx.sim.level);
+    for (const f of this.list) {
+      f.x = f.px = f.nx = f.rx + f.ox;
+      f.z = f.pz = f.nz = f.rz + f.oz;
+    }
   }
   get(id: number) {
     return this.map.get(id) ?? null;
@@ -156,7 +176,7 @@ export class Foes {
   private add(e: Enemy) {
     const h = kindOf(e.kind).h,
       m = new Moves(e.kind, e.id, e.layer, this.roofs),
-      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h };
+      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h, layer: e.layer, rx: e.x, rz: e.z, ox: (own(e.id) - 0.5) * 0.5, oz: (own(e.id * 3) - 0.5) * 0.5, tone: 0.84 + 0.26 * own(e.id * 5) };
     m.settle(e);
     f.y = m.y;
     this.map.set(e.id, f);
@@ -167,16 +187,22 @@ export class Foes {
   step() {
     for (const e of this.ctx.sim.state.enemies) {
       const f = this.map.get(e.id) ?? this.add(e);
-      f.px = f.nx;
-      f.pz = f.nz;
-      f.nx = e.x;
-      f.nz = e.z;
+      f.layer = e.layer;
+      f.rx = e.x;
+      f.rz = e.z;
       f.act = e.act;
       f.m.take(e);
       f.chill = e.chill;
       f.burn = e.burn;
       f.hp = e.hp / e.maxHp;
       f.dir += turn(e.dir - f.dir) * 0.25;
+    }
+    this.crowd.step(this.list, this.ctx.sim.level);
+    for (const f of this.list) {
+      f.px = f.nx;
+      f.pz = f.nz;
+      f.nx = f.rx + f.ox;
+      f.nz = f.rz + f.oz;
     }
   }
   strike(id: number) {
@@ -200,7 +226,10 @@ export class Foes {
     const { stage, sim, alpha } = this.ctx,
       calm = this.ctx.settings.calm;
     let n = 0,
-      gone = false;
+      gone = false,
+      blinks = 0;
+    for (const f of this.list) if (f.flash > 0.1) blinks++;
+    const blink = (calm ? 0.3 : 0.8) * Math.min(1, BLINKS / (blinks || 1));
     for (const f of this.list) {
       if (f.dead >= 0) {
         f.dead += game;
@@ -236,7 +265,8 @@ export class Foes {
       this.more.setXY(n, m.sink > 0 ? Math.round(ease.in(m.sink) * f.h * PPU_Y) : 0, m.glow);
       this.shade.setXYZW(n, m.shx, m.ground, m.shz, Math.round(SHADE * HABIT[f.kind].shade * wide * 100) + dark);
       this.frame.setX(n, kindOf(f.kind).base + f.face * meta.cols + k + fade);
-      this.tint.setXYZW(n, (1 - cold * 0.45) * (1 + hot * 0.5), 1 - cold * 0.1 - hot * 0.12, (1 + cold * 0.45) * (1 - hot * 0.35), f.flash * (calm ? 0.3 : 0.8));
+      const q = f.tone;
+      this.tint.setXYZW(n, q * (1 - cold * 0.45) * (1 + hot * 0.5), q * (1 - cold * 0.1 - hot * 0.12), q * (1 + cold * 0.45) * (1 - hot * 0.35), f.flash * blink);
       n++;
     }
     if (gone)

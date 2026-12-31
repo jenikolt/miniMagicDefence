@@ -44,6 +44,17 @@ export class Roofs {
   ground(x: number, z: number) {
     return groundY(this.ctx.sim.level, x, z);
   }
+  /** Можно ли показать стоящего в (rx, rz) в точке (x, z): та же ступень, не вода, не стена и не башня. */
+  same(rx: number, rz: number, x: number, z: number) {
+    const { level } = this.ctx.sim,
+      S = level.size,
+      { x: cx, z: cz } = level.castle,
+      { height, ground } = level.layers;
+    if (x < 0 || z < 0 || x >= S || z >= S) return false;
+    if (Math.abs(x - cx - 0.5) < SIDE / 2 + 0.2 && Math.abs(z - cz - 0.5) < SIDE / 2 + 0.2) return false;
+    const i = Math.floor(z) * S + Math.floor(x);
+    return height[i] === height[Math.floor(rz) * S + Math.floor(rx)] && ground[i] !== 2 && !this.posts[i];
+  }
   private roof(x: number, z: number) {
     const c = this.ctx.sim.level.castle,
       i = Math.floor(((x - c.x - 0.5) / SIDE + 0.5) * N),
