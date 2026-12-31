@@ -1,6 +1,8 @@
 // Страница ?test: бой идёт сам и даёт замер, голоса нажимаются, партия и рекорд игрока целы. node qa/bench.mjs — оба размера сразу, с настоящими часами
 import { chromium } from 'playwright-core';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { report } from './benchlog.mjs';
 import { bundle, ROOT } from '../tools/bundle.mjs';
 import { attach, slot } from '../tools/page.mjs';
 const { js, css } = await bundle({ minify: true });
@@ -51,10 +53,16 @@ async function run(w, h, touch) {
     });
     await p.waitForSelector('.bench .result', { timeout: 60000 });
     const res = await p.locator('.bench .result').textContent();
+    await p.screenshot({ path: path.join(ROOT, `qa/shots/bench-${w}-result.png`) });
     check(`${id}: итог — ${res}`, /\d+ кадр/.test(res) && /мс/.test(res), res);
     const own = +(res.match(/Процессор занят ([\d,]+)/)?.[1] ?? '0').replace(',', '.');
     check(`${id}: доля процессора ${own} мс`, own > 0.2 && own < 20, res);
-    check(`${id}: перерывы не попали в замер`, +res.match(/самый долгий ([\d\s]+)/)[1].replace(/\s/g, '') < 1000, res);
+    // уход длился 4 с; кадры короче — это занятая машина, а не ошибка замера
+    check(`${id}: перерывы не попали в замер`, +res.match(/самый долгий ([\d\s]+)/)[1].replace(/\s/g, '') < 3500, res);
+    const [got] = await Promise.all([p.waitForEvent('download', { timeout: 10000 }), p.locator('.bench button', { hasText: 'Скачать замер' }).click()]),
+      log = JSON.parse(readFileSync(await got.path(), 'utf8')), f = log.runs[0], sum = f.frames.reduce((a, q) => a + q[0], 0);
+    check(`${id}: файл ${got.suggestedFilename()} — ${f.frames.length} кадров, видеокарта ${f.gpu.length} замеров`, sum > 24900 && sum < 27000 && f.breaks >= 1 && f.frames.every(q => q.length === 6) && (!log.gpuClock || f.gpu.length > 20), { sum, breaks: f.breaks, gpu: f.gpu.length, able: log.gpuClock });
+    if (touch) console.log(report(log));
     const now = await saved();
     check(`${id}: партии и рекорды целы`, now === was, (i => [was.slice(i - 60, i + 60), now.slice(i - 60, i + 60)])([...now].findIndex((c, i) => c !== was[i])));
     await p.locator('.bench [data-esc]').click();

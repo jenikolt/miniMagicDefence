@@ -3,6 +3,7 @@ import type { Ctx, Events, Part, Sim, SimEvent } from './types';
 import { STEP, type EnemyKind } from '../sim/schema';
 import { Emitter } from './events';
 import { Stage, pickQuality } from './stage';
+import { GpuClock } from './gpu';
 import { Assets } from './assets';
 import { loadSettings } from './settings';
 import { stubArt, stubAudio, stubEntities, stubFx, stubWorld } from './stubs';
@@ -24,6 +25,8 @@ export async function boot(canvas: HTMLCanvasElement) {
     assets = new Assets();
   document.body.classList.toggle('qa', qa);
   let shadows = 3;
+  const perf = { sim: 0, parts: 0, draw: 0, frames: 0 },
+    gpu = new GpuClock(stage.renderer.getContext() as WebGL2RenderingContext);
   const parts: { name: string; part: Part }[] = [],
     failed = new Set<string>(),
     guard = (name: string, f: () => void) => {
@@ -40,7 +43,8 @@ export async function boot(canvas: HTMLCanvasElement) {
   const ctx = {
     stage,
     quality,
-    load: () => perf.sim + perf.parts + perf.draw,
+    load: perf,
+    gpu,
     assets,
     events: new Emitter<Events>(),
     run: { paused: true, speed: 1 },
@@ -100,7 +104,6 @@ export async function boot(canvas: HTMLCanvasElement) {
   stage.onResize = (w, h) => post.resize(w, h);
 
   let time = 0;
-  const perf = { sim: 0, parts: 0, draw: 0, frames: 0 };
   function step(dt: number) {
     time += dt;
     tick(dt);
@@ -130,7 +133,9 @@ export async function boot(canvas: HTMLCanvasElement) {
       shadows--;
     }
     stage.renderer.info.reset();
+    gpu.begin();
     post.render();
+    gpu.end();
     perf.draw += performance.now() - t;
     perf.frames++;
   };

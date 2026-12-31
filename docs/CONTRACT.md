@@ -130,7 +130,7 @@ node qa/audio-late.mjs                                     # разборчив�
 pnpm run cpu                                               # толпа и поздние бои; мерить, пока другие не снимают
 ```
 
-Служебная страница `?test` (`src/game/bench.ts`): два поздних боя с замером кадров и все голоса игры (`Audio.voices()`, `Audio.sample(name)`). Она ничего не пишет в сохранения игрока, сторожит `node qa/bench.mjs`.
+Служебная страница `?test` (`src/game/bench.ts`): два поздних боя с замером кадров и все голоса игры (`Audio.voices()`, `Audio.sample(name)`). Она ничего не пишет в сохранения игрока, сторожит `node qa/bench.mjs`. После боя отдаёт файл с каждым кадром (`benchlog.ts`), время видеокарты меряет `GpuClock` (`ctx.gpu`, один кадр из десяти, включён только там); разбор — `node qa/benchlog.mjs`.
 
 ```sh
 pnpm run check && pnpm test

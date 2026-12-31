@@ -1,4 +1,5 @@
 // Договор между модулями. Правила — src/sim/schema.ts, числа изометрии — src/core/layout.ts.
+import type { GpuClock } from './gpu';
 import type * as THREE from 'three';
 import type { Cell, Level, Sim, SimEvent, TowerKind } from '../sim/schema';
 import type { Emitter } from './events';
@@ -155,8 +156,9 @@ export interface Settings {
 export interface Ctx {
   stage: Stage;
   quality: Quality;
-  /** Сколько миллисекунд процессор всего потратил на кадры: правила, части, отрисовка. */
-  load(): number;
+  /** Сколько миллисекунд процессор потратил с начала сеанса: правила, части, отрисовка. */
+  load: Readonly<{ sim: number; parts: number; draw: number }>;
+  gpu: GpuClock;
   assets: Assets;
   events: Emitter<Events>;
   /** Текущая партия; на заставке — показательная. */
