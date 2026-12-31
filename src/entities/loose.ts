@@ -30,6 +30,8 @@ export interface Loose {
   room: number;
   /** Сколько соседей рядом, сглажено. */
   near: number;
+  /** Сколько соседей заслоняют спереди, сглажено. */
+  over: number;
 }
 const REACH = 1.5,
   /** Сколько места на экране просит фигура, игровые пиксели: вбок и вглубь (задний ряд виден поверх переднего). */
@@ -71,7 +73,7 @@ export class Crowd {
       if (f.layer === 'under') {
         f.ox *= 0.8;
         f.oz *= 0.8;
-        f.vx = f.vz = f.near = 0;
+        f.vx = f.vz = f.near = f.over = 0;
         continue;
       }
       const x = f.rx + f.ox,
@@ -83,7 +85,8 @@ export class Crowd {
         z1 = cell(z + 1);
       let pu = 0,
         pv = 0,
-        near = 0;
+        near = 0,
+        over = 0;
       for (let cz = cell(z - 1); cz <= z1; cz++)
         for (let cx = x0; cx <= x1; cx++)
           for (let j = head[cz * S + cx]; j >= 0; j = link[j]) {
@@ -99,6 +102,7 @@ export class Crowd {
             if (d >= 1.25) continue;
             near++;
             if (d >= 1) continue;
+            if (dx + dz < 0) over++;
             if (d < 1e-3) {
               u = f.id < q.id ? 1 : -1;
               v = 0;
@@ -108,6 +112,7 @@ export class Crowd {
             pv += v * k;
           }
       f.near += (near - f.near) * (rush ? 0.3 : 0.04);
+      f.over += (over - f.over) * (rush ? 0.3 : 0.04);
       const l = Math.sqrt(pu * pu + pv * pv),
         s = l > 1 ? PUSH / l : PUSH,
         // идущий то нагоняет соседей, то отстаёт; стоящий никуда не гуляет
