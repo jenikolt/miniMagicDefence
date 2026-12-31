@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PPU } from '../core/layout';
 import type { RGB } from './colors';
 import { GLSL, Pool, material, type Clocks } from './pool';
+import { PATH_FRAG } from './sprites-paths';
 /** Виды частиц. */
 export const SPARKLE = 0, // светящийся квадрат, к концу мигает и гаснет
   FIRE = 1, // клуб огня: белый → рыжий → сажа
@@ -47,33 +48,37 @@ void main(){
   }
   float k=a3.w,run=k>0.?(1.-exp(-k*age))/k:age;
   vec3 p=life<0.?a0.xyz:a0.xyz+a1.xyz*run-vec3(0.,.5*a3.z*age*age,0.);
+  if(kind==20.){float w=a1.y+a3.z*age,R=a1.x*exp(-k*age);p=a0.xyz+vec3(cos(w)*R,a1.z*age,sin(w)*R);}
   p.y=max(p.y,a4.x);
   if(kind==11.){float q=clock.y/1.1+a4.y*9.,n=mod(floor(q),911.);t=fract(q);p=a0.xyz+vec3(hash(vec2(n,a4.y*53.))-.5,0.,hash(vec2(a4.y*31.,n))-.5)*.9;}
   float sz=kind>=8.&&kind<12.?a3.x:mix(a3.x,a3.y,t);
-  if(kind==7.)sz=a3.x*min(1.,age/.09)*(1.-smoothstep(.72,1.,t));
+  if(kind==7.||kind==21.)sz=a3.x*min(1.,age/(kind==7.?.09:.06))*(1.-smoothstep(kind==7.?.72:.9,1.,t));
   float N=floor(sz+.5);
   if(N<1.)return;
   vec2 c=toPx(p),q=position.xy*N,o=floor(c-N*.5+.5);
-  if(kind==7.)o=vec2(o.x,floor(c.y)-1.);
+  if(kind==7.||kind==21.||kind==26.)o=vec2(o.x,floor(c.y)-(kind==21.?3.:1.));
   vec2 dir=vec2(sin(a4.z),cos(a4.z));
   if(kind==15.){float w=sin(age*5.+a4.y*20.);p.xz+=vec2(.7,-.7)*w*.18;c=toPx(p);o=floor(c-N*.5+.5);dir=vec2(cos(w*.9),sin(w*.9)+.25);}
   if((kind==2.||kind==12.)&&dot(a1.xyz,a1.xyz)>.01){vec2 d=toPx(p+(a1.xyz*exp(-k*age)-vec3(0.,a3.z*age,0.))*.1)-c;if(dot(d,d)>1e-4)dir=normalize(d);}
+  if(kind==20.)dir=vec2(0.,1.);
   vec4 v=viewMatrix*vec4(p,1.);
   // нижняя половина спрайта лежит на земле в сторону зрителя, иначе её срежет склон
   float low=max(0.,c.y-(o.y+q.y));
   // огонь, шипы и комья, оставленные поверх толпы, встают перед соседями, а не между ними
-  v.z+=(over>.5&&(kind==1.||kind==4.||kind==7.||kind==16.||kind==18.)?1.7:kind==9.?9.:kind==6.?1.3:kind==19.?2.:kind==8.?1.:kind==1.?.6:kind==11.?.05:kind==14.?4.:kind==12.||kind==13.?1.:.35)+low*${(1.74 / PPU).toFixed(5)};
+  v.z+=(over>.5&&(kind==1.||kind==4.||kind==7.||kind==16.||kind==18.||kind==25.)?1.7:kind==20.||kind==21.||kind==26.?.8:kind>=22.&&kind<25.?1.5:kind==9.?9.:kind==6.?1.3:kind==19.?2.:kind==8.?1.:kind==1.?.6:kind==11.?.05:kind==14.?4.:kind==12.||kind==13.?1.:.35)+low*${(1.74 / PPU).toFixed(5)};
   gl_Position=vec4((o+q)/res*2.-1.,(projectionMatrix*v).z,1.);
-  vQ=q;vCol=a2.rgb;vS=vec4(kind,N,t,a4.y);vDir=vec4(dir,age,kind==1.?a4.z:a4.w);
+  vQ=q;vCol=a2.rgb;vS=vec4(kind,N,t,a4.y);vDir=vec4(dir,age,kind==1.?a4.z:kind==20.?step(0.,sin(a1.y+a3.z*age)):a4.w);
 }`;
 const FRAG = `
 varying vec2 vQ;flat varying vec3 vCol;flat varying vec4 vS;flat varying vec4 vDir;
 ${GLSL}
+${PATH_FRAG}
 void main(){
   float kind=vS.x,N=vS.y,t=vS.z,seed=vS.w,age=vDir.z;
   vec2 q=floor(vQ),uv=(q+.5)/N*2.-1.;
   vec3 c=vCol;
-  if(kind==0.){
+  if(kind>=20.)pathSprite(kind,q,uv,N,t,seed,age,vDir,c);
+  else if(kind==0.){
     if(t>.65&&hash(vec2(floor(age*20.),seed*91.))>.62)discard;
     c*=1.25-t*.75;
   }else if(kind==1.||kind==4.){

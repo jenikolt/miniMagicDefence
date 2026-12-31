@@ -8,7 +8,8 @@ import { DUST, EMBER, STONE_DARK, type RGB } from './colors';
 import { RING, type Decals } from './decals';
 import type { Cover } from './foes-cover';
 import { EXIT, FURROW, MOUND, PIT, SINK, VENT } from './spots-foes';
-import { CRUMB, SMOKE as PUFF, SPARKLE, type Sprites } from './sprites';
+import { CRUMB, SMOKE as PUFF, SPARKLE, STONE, type Sprites } from './sprites';
+import { PLATE } from './sprites-paths';
 /** Секунд роет вверх на месте выхода: DIGGER.rise в правилах. */
 const RISE_T = 3,
   /** Звеньев борозды и клеток между ними; секунд она держится, когда землекоп вышел. */
@@ -16,7 +17,9 @@ const RISE_T = 3,
   GAP = 0.42,
   FADE = 2.5,
   TRACKS = 48,
-  EXITS = 24;
+  EXITS = 24,
+  /** Старый Крот против землекопа: во сколько раз больше бугор и шире борозда. */
+  MOLE = 2.15;
 /** Земля по видам: трава, камень, вода, болото, брод. */
 export const SOIL: readonly RGB[] = [
   [0.15, 0.088, 0.052],
@@ -41,6 +44,8 @@ interface Track {
   left: number;
   live: boolean;
   shown: boolean;
+  /** Во сколько раз шире обычной. */
+  wide: number;
 }
 interface Exit {
   key: number;
@@ -62,7 +67,7 @@ interface Hump {
 }
 type Ev<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;
 export class Digs {
-  private tracks: Track[] = Array.from({ length: TRACKS }, () => ({ id: -1, x: new Float32Array(LINKS), z: new Float32Array(LINKS), a: new Float32Array(LINKS), head: 0, n: 0, left: 0, live: false, shown: true }));
+  private tracks: Track[] = Array.from({ length: TRACKS }, () => ({ id: -1, x: new Float32Array(LINKS), z: new Float32Array(LINKS), a: new Float32Array(LINKS), head: 0, n: 0, left: 0, live: false, shown: true, wide: 1 }));
   private exits: Exit[] = Array.from({ length: EXITS }, () => ({ key: -1, x: 0, z: 0, n: 0, far: 0, rise: 9, sign: false }));
   private humps: Hump[] = Array.from({ length: TRACKS + EXITS }, () => ({ x: 0, y: 0, z: 0, k: 0, big: 0 }));
   private e = 0;
@@ -105,14 +110,15 @@ export class Digs {
       t = spare;
       t.id = e.id;
       t.n = t.head = 0;
+      t.wide = e.kind === 'mole' ? MOLE : 1;
       // пришёл из сохранения: борозда сразу лежит позади; нырнул сейчас — ещё не накопал
-      for (let i = this.old ? LINKS - 1 : 0; i >= 0; i--) this.link(t, x - Math.sin(e.dir) * GAP * i, z - Math.cos(e.dir) * GAP * i, e.dir);
+      for (let i = this.old ? LINKS - 1 : 0; i >= 0; i--) this.link(t, x - Math.sin(e.dir) * GAP * t.wide * i, z - Math.cos(e.dir) * GAP * t.wide * i, e.dir);
     }
     t.live = t.shown = true;
     t.left = FADE;
     const dx = x - t.x[t.head],
       dz = z - t.z[t.head];
-    if (dx * dx + dz * dz > GAP * GAP) this.link(t, x, z, Math.atan2(dx, dz));
+    if (dx * dx + dz * dz > (GAP * t.wide) ** 2) this.link(t, x, z, Math.atan2(dx, dz));
   }
   private link(t: Track, x: number, z: number, a: number) {
     t.head = (t.head + 1) % LINKS;
@@ -146,7 +152,7 @@ export class Digs {
     for (let i = 0; i < this.h; i++) {
       const q = this.humps[i];
       if ((q.x - x) ** 2 + (q.z - z) ** 2 > 0.45) continue;
-      q.big = Math.min(1.4, q.big + 0.07);
+      if (q.big < 1.4) q.big = Math.min(1.4, q.big + 0.07);
       return true;
     }
     return false;
@@ -185,20 +191,31 @@ export class Digs {
     for (const t of this.tracks) t.live = false;
     let under = 0;
     for (const e of s.enemies) if (e.layer === 'under' && e.hp > 0) under++;
-    for (const e of s.enemies) {
-      if (e.layer !== 'under' || e.hp <= 0) continue;
-      const f = ctx.entities.enemy(e.id),
+    // Крот первым: соседние землекопы сливаются с его бугром, а не он с их
+    for (let pass = 0; pass < 2; pass++) for (const e of s.enemies) {
+      if (e.layer !== 'under' || e.hp <= 0 || (e.kind === 'mole') !== (pass === 0)) continue;
+      const mole = pass === 0,
+        f = ctx.entities.enemy(e.id),
         x = f ? f.x : e.x,
         z = f ? f.z : e.z,
         rise = e.rise > 0 ? Math.max(0.001, e.rise - ctx.alpha * STEP) : 0;
       this.track(e, x, z);
       if (e.goal) this.exit(e, x, z, rise);
       if (rise > 0 || !stage.sees(x, z, 1)) continue;
-      if (this.joins(x, z)) {
+      if (!mole && this.joins(x, z)) {
         this.drop(e.id);
         continue;
       }
-      this.hump(x, z, 0, 1);
+      this.hump(x, z, mole ? 0.12 : 0, mole ? MOLE : 1);
+      if (mole && rnd() < game * 26 * this.rich) {
+        const y = groundY(level, x, z),
+          a = rnd() * 6.283;
+        sp.floor = y;
+        sp.brush(rnd() < 0.4 ? STONE : CRUMB, this.soil(x, z), 0.65, rnd() < 0.4 ? 8 : 4, 3, 10, 0, false, false);
+        sp.put(x + Math.sin(a) * 0.6, y + 0.35, z + Math.cos(a) * 0.6, Math.sin(a) * 1.4, 2 + rnd() * 1.6, Math.cos(a) * 1.4);
+        sp.brush(PUFF, DUST, 0.8, 8, 16, -0.4, 2);
+        sp.put(x - Math.sin(e.dir) * 0.7, y + 0.1, z - Math.cos(e.dir) * 0.7, Math.sin(a), 0.4, Math.cos(a));
+      }
       // комья летят из-под бугра; толпа не сорит больше дюжины
       if (rnd() < game * 9 * this.rich * Math.min(1, 12 / under)) {
         const y = groundY(level, x, z);
@@ -243,16 +260,16 @@ export class Digs {
         const j = (t.head - i + LINKS) % LINKS,
           x = t.x[j],
           z = t.z[j];
-        spots.hold(FURROW, x, groundY(level, x, z), z, 0.36, (1 - (i / LINKS) * 0.85) * w, this.soil(x, z), t.a[j]);
+        spots.hold(FURROW, x, groundY(level, x, z), z, 0.36 * t.wide, (1 - (i / LINKS) * 0.85) * w, this.soil(x, z), t.a[j]);
       }
     }
     for (let i = 0; i < this.h; i++) {
       const q = this.humps[i];
-      if (!q.k && this.arrived(q.x, q.z)) continue;
+      if (q.big < MOLE && !q.k && this.arrived(q.x, q.z)) continue;
       const hid = this.cover.hides(q.x, q.y + 0.35, q.z),
         w = Math.round(13 * q.big) * 2;
       spots.hold(MOUND, q.x, q.y, q.z, w, Math.round(13 * q.big + 3 * q.k), hid ? BEHIND : this.soil(q.x, q.z), q.k, hid);
-      if (q.k) spots.hold(VENT, q.x, q.y + 0.1, q.z, w + 6, 16 + 26 * q.k, WARN, q.k, hid);
+      if (q.k > 0.12 || (q.k && q.big < MOLE)) spots.hold(VENT, q.x, q.y + 0.1, q.z, w + 6, 16 + 26 * q.k, WARN, q.k, hid);
     }
   }
   private burst(n: number, x: number, y: number, z: number, v: number, up: number, spread: number, delay = 0) {
@@ -274,6 +291,9 @@ export class Digs {
     const y = groundY(ctx.sim.level, e.x, e.z),
       soil = this.soil(e.x, e.z);
     sp.floor = y;
+    let mole = false;
+    for (const q of ctx.sim.state.enemies) if (q.id === e.enemy) mole = q.kind === 'mole';
+    if (mole) this.heave(e.x, y, e.z, soil);
     // двенадцатый за кадр уже не сорит: первые показали всё
     if (this.left > 0) {
       sp.brush(CRUMB, soil, 0.95, 4, 3, 10);
@@ -288,7 +308,24 @@ export class Digs {
       ctx.marks.add('crack', e.x, e.z, 0.8, 0.45);
       ctx.stage.shake(0.12);
     }
-    this.spots.put(PIT, e.x, y, e.z, 0.4, 0.72, soil, 5);
+    this.spots.put(PIT, e.x, y, e.z, 0.4, mole ? 1.5 : 0.72, soil, 5);
+  }
+  /** Крот вылезает: плиты дёрна встают дыбом, пыль кольцом. */
+  private heave(x: number, y: number, z: number, soil: RGB) {
+    const { sp, rnd } = this;
+    for (let i = Math.ceil(22 * this.rich); i > 0; i--) {
+      const a = i * 2.4,
+        v = 1.2 + rnd() * 1.6;
+      sp.brush(i % 3 ? STONE : PLATE, i % 2 ? soil : STONE_DARK, 1, i % 3 ? 9 : 15, 8, 11, 0, false, i % 3 > 0);
+      sp.put(x + Math.sin(a) * 0.6, y + 0.1, z + Math.cos(a) * 0.6, Math.sin(a) * v, 3 + rnd() * 3, Math.cos(a) * v);
+    }
+    sp.brush(PUFF, DUST, 1.2, 13, 24, -0.5, 2);
+    for (let i = Math.ceil(14 * this.rich); i > 0; i--) {
+      const a = (i / 14) * 6.283;
+      sp.put(x + Math.sin(a) * 0.7, y + 0.15, z + Math.cos(a) * 0.7, Math.sin(a) * 3, 0.5, Math.cos(a) * 3);
+    }
+    this.spots.put(RING, x, y, z, 0.9, 2.6, BLAST, 0.5);
+    this.ctx.stage.shake(0.35);
   }
   /** Ушёл вниз: земля проваливается воронкой. */
   burrow(e: Ev<'burrow'>) {

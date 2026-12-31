@@ -6,8 +6,10 @@ import { RISE } from '../core/layout';
 import type { RGB } from './colors';
 import { GLSL, Pool, material, type Clocks } from './pool';
 import { FOE_SPOTS, FOE_VERT } from './spots-foes';
+import { BOSS_SPOTS } from './spots-boss';
 import { MAGIC_SPOTS } from './spots-magic';
-/** Номера: 0–2 общие, 3–7 и 14 заклинания, 8–13 следы врагов, 16–23 стоячие, 24–31 ленты. Дальше признаки: часы сцены и «за преградой». */
+import { PATH_SPOTS } from './spots-paths';
+/** Номера: 0–2 общие, 3–7 и 14 заклинания, 8–13 следы врагов, 16–23 стоячие, 24–31 ленты, 32–39 лежачие пути башен, 40–47 приёмы вожаков. Дальше признаки: часы сцены и «за преградой». */
 export const RING = 0, // расходящееся кольцо
   ICE = 1, // шестигранный фронт холода, внутри гранёный узор
   BURN = 2; // тлеющий участок; r1 — сила
@@ -28,9 +30,10 @@ void main(){
   float kind=mod(a2.w,64.),age=(mod(a2.w,128.)>=64.?clock.y:clock.x)-a0.w,life=a1.w,t=life<0.?a1.y:age/life;
   gl_Position=vec4(2.,2.,2.,1.);
   // лежачее — под лучами и врагами; стоячее и «за преградой» — поверх
-  if(life==0.||(life>0.&&(age<0.||t>=1.))||(kind>=16.||a2.w>=128.)!=(over>.5))return;
+  bool up=kind>=16.&&kind<32.;
+  if(life==0.||(life>0.&&(age<0.||t>=1.))||(up||a2.w>=128.)!=(over>.5))return;
   vC=vec4(a2.rgb,kind);vO=vec4(a0.xyz,a2.w>=128.?1.:0.);
-  if(kind>=16.){
+  if(up){
     if(kind<24.)stand(kind,t);else strip(kind,t);
     if(vO.w>.5)gl_Position.z=-.97;
     return;
@@ -48,9 +51,11 @@ varying vec2 vXZ;flat varying vec4 vC;flat varying vec4 vD;flat varying vec4 vO;
 ${GLSL}
 ${MAGIC_SPOTS}
 ${FOE_SPOTS}
+${PATH_SPOTS}
+${BOSS_SPOTS}
 void main(){
   // vO.w — рисуем поверх преграды или толпы: каждый рисунок оставляет от себя только контур или кольцо, без заливки
-  if(vC.w>=16.){
+  if(vC.w>=16.&&vC.w<32.){
     vec3 k=vC.rgb;float o=0.;
     if(vC.w<24.)foeStand(vC.w,vXZ,vD,vO.xyz,k,o);else foeStrip(vC.w,vXZ,vD,k,o);
     gl_FragColor=vec4(min(k,vec3(cap))*o,o);return;
@@ -61,7 +66,7 @@ void main(){
   if(cell>63.){if(vC.w==4.)discard;cell-=64.;}
   if(abs(cell*${RISE.toFixed(2)}-vO.y)>.3)discard;
   // лёд, вал, трещины, гарь у обрыва и берега осыпаются рвано, а не по клетке
-  if(vC.w!=0.&&vC.w!=3.&&(vC.w<8.||vC.w==14.)){
+  if(vC.w!=0.&&vC.w!=3.&&(vC.w<8.||vC.w==14.||vC.w>=32.)&&vC.w!=40.){
     vec2 q=clamp(vXZ+(vec2(noise(vXZ*4.3),noise(vXZ*4.3+19.))-.5)*.9,vec2(0.),vec2(side-1.));
     if(abs(mod(texelFetch(high,ivec2(q),0).r*255.+.25,64.)*${RISE.toFixed(2)}-vO.y)>.3)discard;
   }
@@ -96,6 +101,8 @@ void main(){
     else{a=(e>.42?.5:.3)*k/(1.+dim*1.5);c*=.6;}
     c*=min(1.,.84/max(c.r,max(c.g,c.b)));
   }else if((vC.w>=3.&&vC.w<8.)||vC.w==14.)magicSpot(vC.w,p,r,R,t,vD.z,vD.w,xz,chk,c,a);
+  else if(vC.w>=40.)bossSpot(vC.w,p,r,R,t,vD.z,vXZ,chk,c,a);
+  else if(vC.w>=32.)pathSpot(vC.w,p,r,R,t,vD.z,vD.w,vXZ,chk,c,a);
   else if(vC.w>=8.)foeSpot(vC.w,p,r,R,t,vD.z,vXZ,chk,c,a);
   else{
     float n=noise(vXZ*2.6+vec2(0.,-vD.w*.5)),m=noise(vXZ*7.+vec2(vD.w*.35,vD.w*-.9)),edge=R*(.82+.3*n);
@@ -139,6 +146,11 @@ export class Decals {
   put(kind: number, x: number, y: number, z: number, r0: number, r1: number, c: RGB, life: number, delay = 0, scene = false, dim = 0, hid = false) {
     const born = (scene ? this.clock.scene : this.clock.game) + delay;
     this.write(this.pool.next(born + life, scene), kind + (scene ? SCENE : 0) + (hid ? HID : 0), x, y, z, born, r0, r1, this.rnd() * 0.99 + dim, life, c);
+  }
+  /** То же, но зерно задаёт вызывающий: направление, сила повтора. */
+  cast(kind: number, x: number, y: number, z: number, r: number, c: RGB, life: number, delay: number, seed: number, hid = false) {
+    const born = this.clock.game + delay;
+    this.write(this.pool.next(born + life, false), kind + (hid ? HID : 0), x, y, z, born, r, r, seed, life, c);
   }
   /** Пятно на этот кадр: k 0..1 приходит в рисунок долей t; hid — рисовать поверх преграды, тонким контуром. */
   hold(kind: number, x: number, y: number, z: number, r: number, k: number, c: RGB, seed = 0, hid = false) {

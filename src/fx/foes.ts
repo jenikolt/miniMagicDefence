@@ -6,6 +6,8 @@ import type { Enemy, SimEvent, State } from '../sim/schema';
 import type { Beams } from './beams';
 import { MANA, MANA_HOT, WARD, type RGB } from './colors';
 import { RING, type Decals } from './decals';
+import { BossFx } from './bosses';
+import { Combos } from './combos';
 import { Cover } from './foes-cover';
 import { Digs } from './foes-dig';
 import { Lobs } from './foes-lob';
@@ -34,6 +36,8 @@ export class FoeFx {
   private cover: Cover;
   private digs: Digs;
   private lobs: Lobs;
+  private bosses: BossFx;
+  private combos: Combos;
   private tip = new THREE.Vector3();
   private hitId = new Int32Array(HITS).fill(-1);
   private hitT = new Float32Array(HITS);
@@ -49,8 +53,8 @@ export class FoeFx {
     private sp: Sprites,
     _lines: Ribbons,
     private spots: Decals,
-    _later: Later,
-    _clock: Clocks,
+    later: Later,
+    clock: Clocks,
     private rnd: () => number,
     private rich: number,
     private beams?: Beams,
@@ -58,16 +62,21 @@ export class FoeFx {
     this.cover = new Cover(ctx);
     this.digs = new Digs(ctx, sp, spots, this.cover, rnd, rich);
     this.lobs = new Lobs(ctx, sp, spots, this.cover, rnd, rich);
+    this.bosses = new BossFx(ctx, sp, spots, later, clock, this.cover, rnd, rich);
+    this.combos = new Combos(ctx, sp, later, clock, rnd, rich);
   }
   reset() {
     this.cover.build();
     this.digs.reset();
     this.lobs.reset();
+    this.combos.reset();
     this.hitId.fill(-1);
     this.sipId.fill(-1);
   }
   on(e: SimEvent) {
-    if (e.e === 'surface') this.digs.surface(e);
+    if (e.e === 'trick') this.bosses.on(e);
+    else if (e.e === 'combo') this.combos.show(e);
+    else if (e.e === 'surface') this.digs.surface(e);
     else if (e.e === 'burrow') this.digs.burrow(e);
     else if (e.e === 'blocked') this.lobs.block(e);
     else if (e.e === 'built' || e.e === 'gone') this.cover.build();
@@ -136,6 +145,7 @@ export class FoeFx {
     this.broke = 0;
     this.digs.update(game, s);
     this.lobs.update(game, s);
+    this.bosses.update(game, s);
     for (let i = 0; i < HITS; i++) if (this.hitId[i] >= 0 && (this.hitT[i] -= game) <= 0) this.hitId[i] = -1;
     for (let i = 0; i < SIPS; i++) if (this.sipId[i] >= 0 && (this.sipT[i] -= game) <= 0) this.sipId[i] = -1;
     let shells = 0;

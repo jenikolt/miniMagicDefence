@@ -7,6 +7,7 @@ import { clamp } from '../core/anim';
 import { CLAY, CLAY_DARK, DEEP_HOT, DUST, EMBER, GALE, LIGHT_OF, RAY, RAY_HOT, SMOKE, type RGB } from './colors';
 import { WATER, type Decals } from './decals';
 import type { Clocks, Later } from './pool';
+import { RayPaths } from './paths-wind';
 import { FOCUS, type Ribbons } from './ribbons';
 import { CLOD, GUST, SMOKE as PUFF, SPARKLE, STAR, STONE, SWIRL, type Sprites } from './sprites';
 import { DULL, WAVE, steps } from './spots-magic';
@@ -31,7 +32,13 @@ export class NewAttacks {
     private clock: Clocks,
     private rnd: () => number,
     private rich: number,
-  ) {}
+  ) {
+    this.rays = new RayPaths(ctx, sp, lines, clock, rnd);
+  }
+  private rays: RayPaths;
+  reset() {
+    this.rays.reset();
+  }
   /** Живой враг по номеру. */
   private foe(s: State, id: number): Enemy | null {
     for (const e of s.enemies) if (e.id === id) return e.hp > 0 ? e : null;
@@ -39,6 +46,7 @@ export class NewAttacks {
   }
   /** Светильник раз в удар и слабый: башен может быть много. */
   ray(e: Shot) {
+    if (e.path === 'a') this.rays.hit(e);
     const f = this.ctx.entities.enemy(e.hits[0]);
     let heat = 0;
     for (const t of this.ctx.sim.state.towers) if (t.id === e.tower) heat = t.heat;
@@ -126,7 +134,13 @@ export class NewAttacks {
         sp.put(f.x + 0.3 + j * 0.2, sp.floor + 0.2, f.z + 0.3 - j * 0.2, j * 0.9, 3.6 - Math.abs(j) * 0.6, -j * 0.9, q);
       }
     }
-    // под землёй: глухая вспышка сквозь трещины там, где достало
+    this.buried(e, r, when);
+  }
+  /** Под землёй: глухая вспышка сквозь трещины там, где достало. */
+  buried(e: Shot, r: number, when: (q: number) => number) {
+    const { sp, rnd } = this,
+      { level, state } = this.ctx.sim,
+      { x, z } = e.at;
     let left = 5;
     for (const id of e.hits) {
       const f = this.foe(state, id);
@@ -152,6 +166,11 @@ export class NewAttacks {
         f = e && this.ctx.entities.enemy(e.id),
         m = this.ctx.entities.muzzle(t.id);
       if (!f || !m || (!this.ctx.stage.sees(f.x, f.z, 2) && !this.ctx.stage.sees(m.x, m.z, 2))) continue;
+      if (t.path) {
+        if (t.path === 'a') this.rays.fan(t, m, LENS, spit);
+        else this.rays.needle(t, m, f, LENS, spit);
+        continue;
+      }
       b.set(f.x, f.y + f.h * 0.55, f.z);
       const l = Math.hypot(b.x - m.x, b.z - m.z) || 1,
         h = clamp(t.heat, 0, 1);

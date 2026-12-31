@@ -5,6 +5,8 @@ import { at, groundY } from '../core/layout';
 import { clamp } from '../core/anim';
 import { EMBER, FROST, FROST_HOT, HOT, SMOKE, SPARK, SPARK_HOT, STEAM, LIGHT_OF, type RGB } from './colors';
 import { NewAttacks } from './attacks-new';
+import { FLOW, Paths } from './paths';
+import { RIVER } from './spots-paths';
 import { ICE, type Decals } from './decals';
 import { Density } from './density';
 import { steps } from './spots-magic';
@@ -34,7 +36,9 @@ export class Attacks {
     private rich: number,
   ) {
     this.more = new NewAttacks(ctx, sp, lines, spots, later, clock, rnd, rich);
+    this.paths = new Paths(ctx, sp, lines, spots, later, clock, rnd, rich, (e, r, when) => this.more.buried(e, r, when));
   }
+  private paths: Paths;
   private more: NewAttacks;
   private dense = new Density();
   /** Гроза: огонь шипит под дождём. */
@@ -43,6 +47,7 @@ export class Attacks {
     this.storm = this.ctx.sim.level.mission.modifiers.includes('storm');
     this.ids.fill(-1);
     this.dense.reset();
+    this.more.reset();
     // пожары из сохранения уже разгорелись
     const f = this.ctx.sim.state.fires;
     for (let i = 0; i < Math.min(FIRES, f.length); i++) {
@@ -65,6 +70,7 @@ export class Attacks {
     const power = Math.min(1.5, 0.85 + 0.1 * e.level + 0.35 * e.boost),
       // в гуще поздней волны бьют десятки башен: повтор на том же месте скромнее, враги видны
       lush = this.dense.take(KINDS.indexOf(e.kind), e.at.x, e.at.z, Math.max(0.8, e.r), this.clock.game);
+    if (this.paths.shot(e, m, y, power, lush)) return;
     if (e.kind === 'spark') this.spark(e, m, power, lush);
     else if (e.kind === 'flame') this.flame(e, m, y, power, lush);
     else if (e.kind === 'gale') this.more.gale(e, m, y, power, lush);
@@ -207,17 +213,24 @@ export class Attacks {
       if (k < 0) {
         k = spare;
         this.ids[k] = f.id;
-        this.born[k] = now + FLY * 0.8;
+        // русло Реки загорается по порядку
+        const way = this.flow(s, i),
+          prev = way >= -9 && i ? this.ids.indexOf(s.fires[i - 1].id) : -1;
+        this.born[k] = prev >= 0 && s.fires[i - 1].tower === f.tower && s.fires[i].id === s.fires[i - 1].id + 1 ? Math.max(now, this.born[prev] + FLOW) : now + FLY * 0.8;
       }
       const force = clamp((now - this.born[k]) * 4, 0, 1) * clamp(f.left * 1.4, 0, 1);
       if (force <= 0 || !this.ctx.stage.sees(f.x, f.z, f.r + 1)) continue;
       const y = groundY(level, f.x, f.z);
-      this.spots.burn(f.x, y, f.z, f.r, force, EMBER);
+      const way = this.flow(s, i),
+        river = way >= -9;
+      if (river) this.spots.hold(RIVER, f.x, y, f.z, f.r, force, EMBER, way);
+      else this.spots.burn(f.x, y, f.z, f.r, force, EMBER);
       sp.floor = y;
-      if (rnd() < game * 15 * f.r * thin * force) {
+      // у Реки огонь низкий и редкий — видно русло; раздутый ветром горит выше и гуще
+      if (rnd() < game * (river ? 6 : 15) * (f.fanned ? 1.8 : 1) * f.r * thin * force) {
         const a = rnd() * 6.28,
-          q = f.r * 0.85 * Math.sqrt(rnd());
-        sp.brush(FIRE, WHITE, 0.6, 9 + rnd() * 4, 4, -1.6, 1);
+          q = f.r * (river ? 0.55 : 0.85) * Math.sqrt(rnd());
+        sp.brush(FIRE, WHITE, f.fanned ? 0.7 : 0.6, (river ? 7 : 9) + rnd() * 4 + (f.fanned ? 4 : 0), 4, f.fanned ? -3 : -1.6, 1);
         sp.put(f.x + Math.sin(a) * q, y + 0.12, f.z + Math.cos(a) * q, 0, 0.55, 0);
       }
       if (rnd() < game * 3 * f.r * thin * force) {
@@ -244,6 +257,18 @@ export class Attacks {
         sp.brush(FIRE, WHITE, 0.4, 7, 3, -1.5, 0, false, false);
         sp.put(f.x, f.y + f.h * (0.4 + rnd() * 0.5), f.z, 0, 0.7, 0);
       }
+  }
+  /** Куда течёт Огненная река в этом пожаре, радианы; −99 — обычный пожар. Полоса лежит в State подряд: номера идут один за другим. */
+  private flow(s: State, i: number) {
+    const f = s.fires[i];
+    let river = false;
+    for (const t of s.towers) if (t.id === f.tower) river = t.kind === 'flame' && t.path === 'a';
+    if (!river) return -99;
+    const p = s.fires[i + 1],
+      q = s.fires[i - 1];
+    if (p && p.id === f.id + 1 && p.tower === f.tower) return Math.atan2(p.x - f.x, p.z - f.z);
+    if (q && q.id === f.id - 1 && q.tower === f.tower) return Math.atan2(f.x - q.x, f.z - q.z);
+    return 0;
   }
   private alive(id: number, s: State) {
     for (const f of s.fires) if (f.id === id) return true;

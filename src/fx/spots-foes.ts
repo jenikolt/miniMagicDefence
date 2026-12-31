@@ -1,6 +1,7 @@
 // Рисунки следов врагов для слоя decals.ts: лежачие (место выхода, борозда, тени, воронки), стоячие лицом к зрителю
 // (бугор, щит, снаряд, столб комьев) и ленты между двумя точками (мана к пожирателю, нить шамана).
 import { PPU, PPU_Y } from '../core/layout';
+import { BOSS_STRIP } from './spots-boss';
 export const EXIT = 8, // место выхода: разрытая земля, трещины, кольцо-часы; доля — сколько уже прорыто вверх
   FURROW = 9, // звено борозды; доля — свежесть, зерно — направление
   SHADE = 10, // тень снаряда
@@ -32,13 +33,13 @@ void stand(float kind,float t){
 void strip(float kind,float t){
   vec4 A=projectionMatrix*viewMatrix*vec4(a0.xyz,1.),B=projectionMatrix*viewMatrix*vec4(a1.xyz,1.);
   vec2 a=floor((A.xy*.5+.5)*res),b=floor((B.xy*.5+.5)*res),d=b-a;
-  float L=max(length(d),1.),w=kind==24.?8.:11.;
+  float L=max(length(d),1.),w=kind==24.?8.:kind==26.?6.:11.;
   d/=L;
   vec2 n=vec2(-d.y,d.x),e=vec2(position.x*(L+4.)-2.,(position.y*2.-1.)*w);
   gl_Position=vec4((a+.5+d*e.x+n*e.y)/res*2.-1.,mix(A.z,B.z,position.x)-.006,1.);
   vXZ=e;vD=vec4(L,w,hash(a0.xz),kind==24.?clock.y:t);
 }`;
-export const FOE_SPOTS = `
+export const FOE_SPOTS = `${BOSS_STRIP}
 /* Лежачие. p — от середины, R — радиус, t — доля. */
 void foeSpot(float kind,vec2 p,float r,float R,float t,float seed,vec2 xz,float chk,inout vec3 c,inout float a){
   float q=r/R;
@@ -69,7 +70,7 @@ void foeSpot(float kind,vec2 p,float r,float R,float t,float seed,vec2 xz,float 
     else discard;
   }else if(kind==9.){
     // борозда: тёмное дно, по краям отвалы, светлый со стороны света
-    float s=sin(seed),o=cos(seed),u=dot(p,vec2(s,o)),v=dot(p,vec2(o,-s)),n=noise(xz*6.),w=.15+.1*n;
+    float s=sin(seed),o=cos(seed),u=dot(p,vec2(s,o)),v=dot(p,vec2(o,-s)),n=noise(xz*6.),w=(.15+.1*n)*R/.36;
     if(abs(u)>R*.98||n>t*1.6+.1)discard;
     if(abs(v)<w*.62){c=c*.16;a=.92;}
     else if(abs(v)<w*1.55&&n>.28){c*=-p.x-p.y>0.?.62:1.25;a=1.;}
@@ -159,6 +160,7 @@ void foeStand(float kind,vec2 q,vec4 d,vec3 at,inout vec3 c,inout float a){
 void foeStrip(float kind,vec2 q,vec4 d,inout vec3 c,inout float a){
   float L=d.x,s=q.x/L,z=d.z;q=floor(q+.5);
   if(s<0.||s>1.)discard;
+  if(kind==26.){threat(q,d,c,a);return;}
   if(kind==24.){
     // широко у луча, узко у хобота; капли бегут к пожирателю
     float w=mix(5.5,1.4,pow(s,.6)),mid=sin(s*9.-d.w*11.+z*9.)*w*.45*(1.-s),v=q.y-mid,u=fract((q.x-d.w*46.)/11.+z);

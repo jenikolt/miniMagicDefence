@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import { STEP, type Crystal, type Enemy, type State, type Tower } from '../sim/schema';
 import { MAX_CRYSTALS } from '../core/layout';
-import { LEECH, TIDE } from '../sim/numbers';
+import { LEECH, TIDE, TURN } from '../sim/numbers';
 import { clamp, damp, ease, lerp } from '../core/anim';
 import { DRY, MANA, MANA_DIM, MANA_HOT, TINT } from './colors';
 import { DASH, DOTS } from './ribbons';
@@ -41,12 +41,14 @@ interface Ray {
   flow: number;
   phase: number;
   drip: number;
+  /** Погашен Змеем: ждёт, пока кристалл оживёт. */
+  mute: boolean;
 }
 const knots = () => Array.from({ length: KNOTS }, () => new THREE.Vector3());
 export class Beams {
   private rays: Ray[] = Array.from({ length: MAX_CRYSTALS }, () => ({
     pos: knots(), ids: Array(KNOTS).fill(-1), n: 1, goal: knots(), want: Array(KNOTS).fill(-1), m: 1,
-    pivot: 0, from: new THREE.Vector3(), turn: 0.6, soft: 0, reach: 0, out: 0, lost: 0, flow: 0, phase: 0, drip: 0,
+    pivot: 0, from: new THREE.Vector3(), turn: 0.6, soft: 0, reach: 0, out: 0, lost: 0, flow: 0, phase: 0, drip: 0, mute: false,
   }));
   private tip = new THREE.Vector3();
   private tail = new THREE.Vector3();
@@ -66,6 +68,7 @@ export class Beams {
     for (const r of this.rays) {
       r.n = r.m = 1;
       r.out = r.flow = r.lost = r.soft = r.reach = 0;
+      r.mute = false;
     }
     // продолжение партии: лучи уже светят, разворачивать их заново не нужно
     for (const c of this.ctx.sim.state.crystals) {
@@ -191,10 +194,26 @@ export class Beams {
     }
     let same = m === r.m;
     for (let i = 1; i < m && same; i++) same = r.want[i] === this.id(c, i);
-    if (!same) this.turn(r, c, m);
+    if (!same) {
+      this.turn(r, c, m);
+      r.mute = false;
+    }
     r.out = Math.min(1, r.out + dt * 8);
     const left = Math.max(0, c.turning - this.ctx.alpha * STEP),
       moving = left > 0;
+    // Змей погасил кристалл: он никуда не поворачивает, до башни тянутся только серые обрывки
+    r.mute = moving && (r.mute || left > TURN + 0.05);
+    if (r.mute) {
+      r.n = m;
+      r.pivot = r.reach = m - 1;
+      r.soft = r.flow = 0;
+      for (let i = 0; i < m; i++) {
+        r.pos[i].copy(r.goal[i]);
+        r.ids[i] = r.want[i];
+      }
+      for (let i = 0; i < m - 1; i++) this.wire.line(r.pos[i], r.pos[i + 1], DRY, 1, DOTS, 0, -time * 3, 11);
+      return;
+    }
     if (!moving && r.soft > 0) r.soft = Math.max(0, r.soft - dt);
     const k = moving ? 1 - left / r.turn : 1 - r.soft / SOFT;
     if (k < 1 && r.pivot < m - 1) {

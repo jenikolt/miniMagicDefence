@@ -40,7 +40,11 @@ export const MANA = from(pal.mana, 1.15),
   STONE_DARK = from(pal.stoneDark, 0.7),
   DUST: RGB = [0.13, 0.115, 0.115],
   SMOKE: RGB = [0.05, 0.05, 0.065],
-  IRON = from(pal.steel, 0.7);
+  IRON = from(pal.steel, 0.7),
+  /** Вожаки: ярость рога, бледный вой и коконы, светлое горло Змея. */
+  RAGE = from(pal.rage, 1.4),
+  HOWLING = from(pal.cocoon, 1),
+  THROAT = from(pal.throat, 1.1);
 export const TINT: Record<TowerKind, RGB> = { spark: SPARK, flame: EMBER, frost: FROST, gale: GALE, ray: RAY, depth: DEEP };
 export const HOT: Record<TowerKind, RGB> = { spark: SPARK_HOT, flame: [1.8, 1.25, 0.5], frost: FROST_HOT, gale: GALE_HOT, ray: RAY_HOT, depth: DEEP_HOT };
 /** Цвета вспышек-светильников. */

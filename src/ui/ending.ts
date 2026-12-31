@@ -64,7 +64,7 @@ export function endingView(s: State, level: Level, won: { all: boolean; map: boo
     e.advice ? el('p', 'advice', e.advice) : null,
     c.bars.length > 1 ? el('h3', '', 'Летопись') : null,
     c.bars.length > 1 ? course(c.bars, s.castle.maxHp) : null,
-    c.story.length ? el('p', 'story', c.story.join(' ')) : null,
+    c.story.length ? el('p', 'story', c.story.map(q => `${q}.`).join(' ')) : null,
     heroes.length ? el('h3', '', 'Отличились') : null,
     heroes.length ? el('div', 'heroes', map, el('ul', '', ...heroes)) : null,
     lords.length ? el('h3', '', 'Вожаки') : null,

@@ -2,15 +2,23 @@
 import type { Ctx } from '../core/types';
 import type { SimEvent } from '../sim/schema';
 import { groundY } from '../core/layout';
-import { DEEP, DEEP_HOT, DUST, EMBER, FROST, FROST_HOT, GALE, IRON, MANA, MANA_DIM, MANA_HOT, RAY, RAY_HOT, SMOKE, SPARK, SPARK_HOT, STONE_DARK, WARD, type RGB } from './colors';
+import { DEEP, DEEP_HOT, DUST, EMBER, FROST, FROST_HOT, GALE, IRON, MANA, MANA_DIM, MANA_HOT, RAY, RAY_HOT, HOWLING, SMOKE, SPARK, SPARK_HOT, STONE_DARK, WARD, type RGB } from './colors';
 import { RING, type Decals } from './decals';
-import { CRUMB, FEATHER, FIRE, SHARD, SMOKE as PUFF, SPARKLE, type Sprites } from './sprites';
+import { isBoss } from '../sim/bosses';
+import { CRUMB, FEATHER, FIRE, SHARD, SMOKE as PUFF, SPARKLE, STAR, STONE, type Sprites } from './sprites';
+import { PLATE } from './sprites-paths';
+import { HOWL } from './spots-boss';
 const WHITE: RGB = [1, 1, 1],
   WING: RGB = [0.24, 0.16, 0.21],
   EARTH: RGB = [0.27, 0.17, 0.095],
   PLANK: RGB = [0.36, 0.2, 0.11],
   HAZE: RGB = [WARD[0] * 0.55, WARD[1] * 0.55, WARD[2] * 0.55],
-  CLOAK: RGB = [0.13, 0.07, 0.14];
+  CLOAK: RGB = [0.13, 0.07, 0.14],
+  CAPE: RGB = [0.5, 0.05, 0.05],
+  BONE: RGB = [0.62, 0.55, 0.42],
+  FUR: RGB = [0.24, 0.21, 0.22],
+  SCALE: RGB = [0.12, 0.21, 0.27],
+  SAIL: RGB = [0.42, 0.14, 0.09];
 type Death = Extract<SimEvent, { e: 'death' }>;
 type Burst = (n: number, x: number, y: number, z: number, v: number, up: number, delay?: number, spread?: number) => void;
 export class Deaths {
@@ -25,7 +33,8 @@ export class Deaths {
   show(e: Death) {
     if (!this.ctx.stage.sees(e.x, e.z, 1)) return;
     const { sp } = this,
-      big = e.kind === 'armor' || e.kind === 'siege' ? 1.5 : e.kind === 'pack' ? 0.7 : 1,
+      boss = isBoss(e.kind),
+      big = boss ? 2.6 : e.kind === 'armor' || e.kind === 'siege' ? 1.5 : e.kind === 'pack' ? 0.7 : 1,
       f = this.ctx.entities.enemy(e.enemy),
       g = groundY(this.ctx.sim.level, e.x, e.z),
       under = e.layer === 'under',
@@ -36,7 +45,62 @@ export class Deaths {
     // рассыпается там, где его видели, а не там, где его числили правила
     const at = f && !under ? f : e;
     this.how(e, at.x, at.z, n, y, big);
-    this.who(e, at.x, at.z, y, g, under);
+    if (boss) this.fall(e.kind, at.x, at.z, y, g);
+    else this.who(e, at.x, at.z, y, g, under);
+  }
+  /** Гибель вожака: общий удар по земле и своя россыпь; вторая волна через полсекунды, когда рухнет тело. */
+  private fall(kind: Death['kind'], x: number, z: number, y: number, g: number) {
+    const { sp, burst, rich, ctx, spots } = this,
+      many = (n: number) => Math.ceil(n * rich),
+      late = 0.5;
+    ctx.stage.shake(0.5);
+    ctx.flashes.pop(x, y + 0.6, z, '#ffd9a0', ctx.settings.calm ? 0.8 : 2.2, 0.6);
+    sp.brush(STAR, [1.7, 1.4, 0.8], 0.22, ctx.settings.calm ? 23 : 47, 17);
+    sp.put(x, y, z, 0, 0, 0);
+    spots.put(HOWL, x, g, z, 3, 3, HOWLING, 0.8);
+    spots.put(HOWL, x, g, z, 3, 3, HOWLING, 0.8, 0, false, 0, true);
+    // тело рухнуло: пыль кольцом и трещины
+    sp.floor = g;
+    sp.brush(PUFF, DUST, 1.3, 13, 25, -0.5, 2.1);
+    burst(many(16), x, g + 0.2, z, 4.4, 0.7, late, 0.5);
+    sp.brush(CRUMB, STONE_DARK, 0.9, 4, 3, 10);
+    burst(many(12), x, g + 0.1, z, 2.8, 3.4, late, 0.5);
+    spots.put(RING, x, g, z, 0.6, 2.4, EARTH, 0.5, late);
+    ctx.marks.add('crack', x, z, 1.5, 0.7);
+    if (kind === 'warlord') {
+      // плащ клочьями, железо, щепки рога
+      sp.brush(SHARD, CAPE, 1.4, 13, 8, 4, 1.4);
+      burst(many(14), x, y, z, 3, 3.6, 0, 0.3);
+      sp.brush(PLATE, IRON, 1, 10, 9, 10);
+      burst(many(8), x, y, z, 2.6, 4.4, 0.05, 0.2);
+      sp.brush(SHARD, BONE, 1.1, 11, 8, 9);
+      burst(many(6), x, y + 0.5, z, 2.2, 4.6);
+    } else if (kind === 'brood') {
+      // клочья шерсти висят в воздухе, коконы лопаются бледными скорлупками
+      sp.brush(FEATHER, FUR, 2.2, 10, 9, 0.9, 1.6);
+      burst(many(16), x, y, z, 3, 2.2, 0, 0.4);
+      sp.brush(SHARD, HOWLING, 1, 11, 6, 9);
+      burst(many(14), x, y, z, 2.8, 4.2, 0.08, 0.3);
+      sp.brush(PUFF, CLOAK, 1.2, 11, 21, -0.8, 1.6);
+      burst(many(6), x, y - 0.2, z, 1.4, 0.9, 0, 0.3);
+    } else if (kind === 'wyrm') {
+      // выпитая мана вырывается, чешуя и паруса крыльев опадают
+      sp.brush(SPARKLE, MANA_HOT, 1.2, 4, 1, 6, 0.7);
+      burst(many(26), x, y, z, 3.4, 5);
+      sp.brush(FEATHER, SAIL, 2, 12, 11, 1.2, 1.4);
+      burst(many(9), x, y, z, 2.8, 2.4, 0, 0.3);
+      sp.brush(SHARD, SCALE, 1.1, 9, 6, 8);
+      burst(many(15), x, y, z, 2.8, 3);
+      spots.put(RING, x, g, z, 0.5, 2, MANA_DIM, 0.5, 0.15);
+    } else {
+      // каменная спина раскалывается валунами
+      sp.brush(PLATE, STONE_DARK, 1.2, 19, 15, 11);
+      burst(many(7), x, y, z, 2.4, 5, 0, 0.3);
+      sp.brush(STONE, STONE_DARK, 1.1, 11, 9, 11);
+      burst(many(14), x, y, z, 2.8, 4.6, 0, 0.3);
+      sp.brush(CRUMB, EARTH, 1, 5, 3, 10);
+      burst(many(16), x, g + 0.3, z, 2.6, 5, 0.03, 0.4);
+    }
   }
   private how(e: Death, x: number, z: number, n: number, y: number, big: number) {
     const { sp, burst } = this;

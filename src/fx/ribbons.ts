@@ -11,7 +11,10 @@ export const BEAM = 0, // flow (меньше нуля — выпит: рваны
   TORN = 5, // порванный луч: p0 — конец, где порвалось, p1 — зерно; идёт и на паузе
   FOCUS = 6, // удар башни Луч: сходится от линзы к цели; p0 — накал, p1 — время
   SKY = 7, // мана неба падает на призму темени; p0 — сила, p1 — сдвиг
-  COMET = 8; // хвост метеора, конец линии — сам камень; p0 — время
+  COMET = 8, // хвост метеора, конец линии — сам камень; p0 — время
+  SMITE = 9, // Разряд: толстая молния крупными изломами в тёмной обводке; p0 — размах, p1 — зерно
+  NEEDLE = 10, // Игла: ровный тонкий луч без ореола; p0 — накал, p1 — время
+  FAN = 11; // Веер: один из трёх пучков; p0 — накал, p1 — время, p2 — сила вспышки
 const VERT = `
 uniform float over,hid;attribute vec4 a0,a1,a2,a3;
 flat varying vec3 vCol;flat varying vec4 vP,vL;flat varying vec4 vT; // vP: вид и три числа; vL: начало и конец в пикселях; vT: толщина, доля жизни, возраст
@@ -27,15 +30,16 @@ void main(){
   if(L<1.)return;
   // молнию фигуры врагов не заслоняют: она на клетку ближе к зрителю, холмы и стены — заслоняют
   d/=L;
-  float w=a2.w*.5+2.+(kind==3.?a3.y*1.5+6.:kind==0.?4.+floor(mod(a3.w,16.))*.25:0.);
+  float w=a2.w*.5+2.+(kind==3.||kind==9.?a3.y*1.5+6.:kind==0.?4.+floor(mod(a3.w,16.))*.25:0.);
   vec2 p=mix(a,b,position.x)+.5+d*(position.x*2.-1.)*2.+vec2(-d.y,d.x)*position.y*w;
-  gl_Position=vec4(p/res*2.-1.,mix(A.z,B.z,position.x)-(kind==3.||kind==6.?.016:.002),1.);
+  gl_Position=vec4(p/res*2.-1.,mix(A.z,B.z,position.x)-(kind==3.||kind==6.||kind>=9.?.016:.002),1.);
   vCol=a2.rgb;vP=vec4(kind,a3.yzw);vL=vec4(a,b);vT=vec4(a2.w,t,age,L);
 }`;
 const FRAG = `
 uniform float hid,over;flat varying vec3 vCol;flat varying vec4 vP,vL;flat varying vec4 vT;
 ${GLSL}
 float jag(float x,float s){float i=floor(x);return mix(hash(vec2(i,s)),hash(vec2(i+1.,s)),x-i)*2.-1.;}
+float zag(float x,float s){float i=floor(x);return mix((mod(i,2.)*2.-1.)*(.35+.65*hash(vec2(i,s))),(1.-mod(i,2.)*2.)*(.35+.65*hash(vec2(i+1.,s))),x-i);}
 float bend(float m,float M,float s){return vP.y*min(1.,min(m,M-m)/9.)*(jag(m/6.,s)*.75+jag(m/2.5,s+7.)*.35);}
 void main(){
   vec2 p=floor(gl_FragCoord.xy),e=p-vL.xy,D=vL.zw-vL.xy;
@@ -89,6 +93,26 @@ void main(){
     if(t>.55&&hash(vec2(floor(m/4.),sd))<(t-.45)*1.6)discard;
     col=out0<=(w>2.5&&t<.3?1.:0.)&&t<.7?vCol*.35+vec3(1.05,.95,1.2):vCol*(twig&&out0>0.?.75:.8);
     col*=1.-t*.45;
+  }else if(kind==9.){
+    // пять-шесть крупных изломов вместо мелкой дрожи; первую треть жизни сплошная, потом худеет и рвётся
+    float t=vT.y,g=max(8.,M/7.),sd=vP.z,sw=min(1.,min(m,M-m)/7.)*vP.y,a=sw*zag(m/g,sd),b=min(1.,min(m+1.,M-m-1.)/7.)*vP.y*zag((m+1.)/g,sd),
+      out0=max(min(a,b)-k,k-max(a,b))*max(c,.75),hw=w*.5*(t<.3?1.:max(.12,1.5-t*1.65));
+    if(out0>hw+1.||(t>.8&&hash(vec2(floor(m/6.),sd))<(t-.75)*3.))discard;
+    col=out0>hw?vec3(.05,.015,.12):out0>hw*.45?vCol:vec3(1.75,1.6,1.85);
+  }else if(kind==10.){
+    // накал — ярче и на пиксель толще; кромка тёмная, поэтому линия видна и на светлом
+    float H=vP.y,W=H>.7?3.:H>.25?2.:1.,hw=W*.5;
+    r=abs(k-(mod(W,2.)<.5?.5:0.))*c;
+    if(r>=hw+1.)discard;
+    if(r>=hw){col=vec3(.2,.07,.01);al=.75;}
+    else col=mix(vCol*.75,vec3(1.9,1.85,1.7),min(1.,.25+H));
+  }else if(kind==11.){
+    // клин: у линзы игла, у цели раструб в w пикселей, внутри прозрачно
+    float x=s/L,hw=max(.6,w*.5*x),H=vP.y;
+    if(r>hw+.4)discard;
+    if(r<.6){col=mix(vCol,vec3(1.8,1.7,1.35),.3+.5*H*vP.w);}
+    else if(r>hw-.7){col=vec3(1.4,.85,.16)*(.55+.45*vP.w);}
+    else{col=vec3(1.2,.7,.12);al=.16+.2*vP.w;}
   }else if(kind==5.){
     // догорает от разрыва к другому концу, позади остаются тающие обрывки
     float t=vT.y,q=vP.y>.5?L-s:s,edge=q-L*min(1.,t*1.7);
@@ -147,9 +171,9 @@ export class Ribbons {
     if (o >= 0) this.write(o, a.x, a.y, a.z, 0, b.x, b.y, b.z, -1, c, width, kind, p0, p1, p2);
   }
   /** Звено молнии, гаснет само по игровому времени. */
-  bolt(ax: number, ay: number, az: number, bx: number, by: number, bz: number, c: RGB, width: number, amp: number, seed: number, delay: number, life: number) {
+  bolt(ax: number, ay: number, az: number, bx: number, by: number, bz: number, c: RGB, width: number, amp: number, seed: number, delay: number, life: number, kind = BOLT) {
     const born = this.clock.game + delay;
-    this.write(this.pool.next(born + life, false), ax, ay, az, born, bx, by, bz, life, c, width, BOLT, amp, seed, 0);
+    this.write(this.pool.next(born + life, false), ax, ay, az, born, bx, by, bz, life, c, width, kind, amp, seed, 0);
   }
   /** Порванный отрезок луча: догорает сам по времени сцены. */
   torn(a: THREE.Vector3, b: THREE.Vector3, c: RGB, width: number, at: number, seed: number) {
