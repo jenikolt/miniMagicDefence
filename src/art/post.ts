@@ -32,7 +32,9 @@ void main(){
       c*=1.+seen*(k>.35?.38*k:k<-.35?.34*k:0.);
     }
   }
-  vec3 g=texture2D(glow,v).rgb*bloom;
+  /* сияние ступенями, как рисуют пикселями: кольца с чёткой кромкой вместо мягкого ореола. По краю кольца — шашечка в один ряд */
+  vec3 g=texture2D(glow,v).rgb*bloom;float gm=max(g.r,max(g.g,g.b));
+  if(gm>0.){float e=log2(gm/.018)*.8+(mod(float(p.x+p.y),2.)-.5)*.16,k=floor(clamp(e+1.,0.,5.));g*=k<.5?0.:.018*exp2((k-.6)/.8)/gm;}
   /* дымка погоды ложится на землю; враги, лучи и яркая магия остаются чистыми */
   c=mix(c,haze.rgb,haze.a*(s.a>.97?.25:1.)*(1.-smoothstep(.25,.8,max(c.r,max(c.g,c.b)))));c+=g;
   /* сжатие по самому яркому каналу: сильный свет сохраняет цвет */
@@ -43,7 +45,7 @@ void main(){
   c=pow(max(c,0.),vec3(1./2.2));
   /* ступени яркости, оттенок цел; узор только в сиянии, где есть плавный переход */
   y=max(max(c.r,c.g),max(c.b,1e-3));
-  float q=floor(y*26.+(bayer(p)-.5)*mix(.04,.7,smoothstep(.004,.05,g.r+g.g+g.b))+.5)/26.;
+  float q=floor(y*26.+(bayer(p)-.5)*.04+.5)/26.;
   gl_FragColor=vec4(c*q/y*(1.-dot(v-.5,v-.5)*.3),1.);
 }`;
 const BLUR = `uniform sampler2D map;uniform vec2 dir;uniform float cut;varying vec2 v;
