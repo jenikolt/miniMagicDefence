@@ -8,6 +8,7 @@ import { cool, shoot } from './shots';
 import { aimSiege, atWall, dig, fly, leech, lob, sink, ward } from './minds';
 import { spells } from './spells';
 import { plainFoe } from './migrate';
+import { balk, isBoss, trick } from './bosses';
 import {
   STEP,
   type Enemy,
@@ -20,6 +21,8 @@ import {
   type State,
   type Tower,
   type TowerKind,
+  type ComboKind,
+  type Deed,
 } from './schema';
 
 /** Сколько врагов сразу бьют одну башню: остальные проходят мимо. */
@@ -79,7 +82,19 @@ export class Battle {
     return this.level.layers.height[t.cell.z * this.level.size + t.cell.x];
   }
   range(t: Tower) {
-    return N.reach(t.kind, t.level, N.lift(this.level, this.heightAt(t)));
+    return N.reach(t.kind, t.level, N.lift(this.level, this.heightAt(t)), t.path);
+  }
+  /** Башни не стало: её дела остаются в летописи. Помним сорок самых славных. */
+  bury(t: Tower, end: Deed['end']) {
+    const { id, kind, path, level, cell, since, kills, dealt, aided, bosses } = t,
+      list = this.s.stats.fallen;
+    list.push({ id, kind, path, level, cell, since, until: this.s.wave, kills, dealt, aided, bosses, end });
+    if (list.length > 40) list.splice(list.reduce((m, q, i) => (q.dealt + q.aided * 20 < list[m].dealt + list[m].aided * 20 ? i : m), 0), 1);
+  }
+  /** Сочетание стихий сработало. */
+  combo(kind: ComboKind, at: { x: number; z: number }, r: number, hits: number[], ev: SimEvent[]) {
+    const n = this.s.stats.combos;
+    ev.push({ e: 'combo', kind, at, r, hits, first: !n[kind]++ });
   }
 
   // ——— мана
@@ -164,7 +179,7 @@ export class Battle {
       // второй луч: всё, что сверх обычного расхода, — в силу
       const goal =
         beams * tide > 1 || (beams && peak[i])
-          ? Math.min(1, Math.max(0, ((beams * beam * eff * k + peak[i]) / N.drain(t.kind, t.level) - 1) / N.BOOST.need))
+          ? Math.min(1, Math.max(0, ((beams * beam * eff * k + peak[i]) / N.drain(t.kind, t.level, t.path) - 1) / N.BOOST.need))
           : 0;
       t.boost += Math.max(-1.5 * STEP, Math.min(1.5 * STEP, goal - t.boost));
       const each = beams ? give / eff / beams / STEP : 0;
@@ -199,6 +214,11 @@ export class Battle {
       cx = this.level.castle.x + 0.5,
       cz = this.level.castle.z + 0.5;
     for (const t of s.towers) {
+      if (t.numb > 0) {
+        t.numb = Math.max(0, t.numb - STEP);
+        cool(t);
+        continue;
+      }
       t.reload = Math.max(0, t.reload - STEP * (1 + N.BOOST.rate * t.boost));
       if (t.reload > 0) continue;
       // цель — кто ближе к замку; Стужа сначала тех, кто ещё не замёрз
@@ -238,7 +258,7 @@ export class Battle {
       }
       t.hungry = false;
       t.mana -= cost;
-      t.reload = 1 / N.KIND[t.kind].rate;
+      t.reload = 1 / (N.KIND[t.kind].rate * N.wayOf(t.kind, t.path).rate);
       shoot(this, t, best, ev);
     }
   }
@@ -251,16 +271,23 @@ export class Battle {
       ev.push({ e: 'ward', enemy: e.id, broken: e.ward <= 0 });
       if (amount <= 0) return;
     }
+    if (t) t.dealt += Math.min(amount, e.hp);
     e.hp -= amount;
     ev.push({ e: 'hurt', enemy: e.id, by, amount });
     if (e.hp > 0) return;
     const { s } = this,
-      points = t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.pow(e.power, N.BOUNTY.grow)) : 0, // за погибших о стену не платят
+      points = e.born ? 0 : t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.pow(e.power, N.BOUNTY.grow)) : 0, // за погибших о стену не платят
       rep = s.stats.reports.at(-1);
     s.points += points;
     s.score += points;
     s.stats.kills[e.kind]++;
     if (t) t.kills++;
+    const tale = isBoss(e.kind) ? s.stats.bosses.find(q => q.id === e.id) : undefined;
+    if (tale) {
+      tale.by = t || by !== 'spark' ? by : 'wall';
+      tale.tower = t?.id ?? null;
+      if (t) t.bosses++;
+    }
     if (rep) {
       rep.kills++;
       rep.points += points;
@@ -289,11 +316,15 @@ export class Battle {
       }
       if (!top) continue;
       e.burn = 0.5;
-      this.hurt(e, (top.dps + (sum - top.dps) * N.FIRE.rest) * N.FOE[e.kind].flame * STEP * 5, this.byId.get(top.tower), 'flame', ev);
+      this.hurt(e, (top.dps + (sum - top.dps) * N.FIRE.rest) * this.soak(e, N.FOE[e.kind].flame) * STEP * 5, this.byId.get(top.tower), 'flame', ev);
     }
   }
 
   // ——— враги
+  /** Какая доля урона проходит: в расколотые латы — почти вся. */
+  soak(e: Enemy, k: number) {
+    return e.crack > 0 ? Math.max(k, N.COMBO.crack.armor) : k;
+  }
   /** Болото и брод замедляют. */
   wade(e: Enemy) {
     return wade(this.level.layers.ground[this.field.cell(e.x, e.z)]);
@@ -303,7 +334,7 @@ export class Battle {
   }
   speed(e: Enemy) {
     return (
-      N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * (e.layer === 'ground' ? this.wade(e) : 1) * (0.94 + 0.12 * N.own(e.id * 7))
+      N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : e.rage > 0 ? N.RAGE.speed : 1) * (e.layer === 'ground' ? this.wade(e) : 1) * (0.94 + 0.12 * N.own(e.id * 7))
     );
   }
   spawn(kind: Enemy['kind'], gate: number, power: number, ev: SimEvent[]) {
@@ -333,6 +364,10 @@ export class Battle {
         prey: null,
         reload: 0,
       };
+    if (isBoss(kind)) {
+      e.trick = N.TRICK[kind].first;
+      s.stats.bosses.push({ id: e.id, kind, wave: s.wave, by: null, tower: null, broke: 0, harm: 0, tricks: 0 });
+    }
     s.enemies.push(e);
     ev.push({ e: 'spawn', enemy: e.id, gate });
   }
@@ -366,16 +401,27 @@ export class Battle {
       if (e.chill > 0) e.chill = Math.max(0, e.chill - STEP);
       if (e.burn > 0) e.burn = Math.max(0, e.burn - STEP);
       if (e.wind > 0) e.wind = Math.max(0, e.wind - STEP);
+      if (e.rage > 0) e.rage = e.chill > 0 ? 0 : Math.max(0, e.rage - STEP);
+      if (e.crack > 0) e.crack = Math.max(0, e.crack - STEP);
       if (e.down > 0) {
-        // лежит оглушённый; летун потом поднимется
+        // лежит оглушённый; летун потом поднимется. Сбитый вожак теряет замах
         e.act = 'walk';
-        if ((e.down = Math.max(0, e.down - STEP)) === 0 && e.kind === 'flyer') {
+        if (e.omen > 0) balk(e, ev);
+        if ((e.down = Math.max(0, e.down - STEP)) === 0 && f.layer === 'air' && e.layer === 'ground') {
           e.layer = 'air';
           ev.push({ e: 'takeoff', enemy: e.id });
         }
         continue;
       }
       if (e.kind === 'shaman') ward(this, e, ev);
+      if (isBoss(e.kind)) {
+        if (trick(this, e, ev)) {
+          e.act = 'cast';
+          if (e.mark) this.turn(e, e.mark.x - e.x, e.mark.z - e.z);
+          continue;
+        }
+        if (e.act === 'cast') e.act = 'walk';
+      }
       if (e.layer === 'air') {
         fly(this, e, ev);
         continue;
@@ -390,7 +436,7 @@ export class Battle {
       if (e.kind === 'siege') aimSiege(this, e);
       else if (atWall(this, e)) e.prey = 'castle';
       else if (e.prey === 'castle') e.prey = null;
-      if (e.kind === 'digger' && sink(this, e, ev)) continue;
+      if (f.layer === 'under' && sink(this, e, ev)) continue;
       if (e.kind === 'leech' && e.prey !== 'castle' && typeof e.prey !== 'number' && leech(this, e, ev)) continue;
       if (e.prey === null && c >= 0) {
         const way = field.next[c] >= 0 ? field.tower[field.next[c]] : 0,
@@ -425,6 +471,7 @@ export class Battle {
         if (this.posts.has(p.id)) continue;
         const points = Math.round(p.spent * (p.hill ? N.WRECK.back : N.WRECK.field));
         s.points += points;
+        if ('kind' in p) this.bury(p, 'broken');
         ev.push({ e: 'gone', tower: p.id, cell: p.cell, kind: 'kind' in p ? p.kind : 'relay', why: 'broken', points });
       }
       s.towers = s.towers.filter(t => this.posts.has(t.id));
@@ -447,7 +494,7 @@ export class Battle {
       e.reload = f.every * 0.5;
     }
     this.turn(e, (t ? t.cell.x : castle.x) + 0.5 - e.x, (t ? t.cell.z : castle.z) + 0.5 - e.z);
-    e.reload -= STEP * (e.chill > 0 ? 0.6 : 1);
+    e.reload -= STEP * (e.chill > 0 ? 0.6 : e.rage > 0 ? N.RAGE.hit : 1);
     if (e.reload > 0) return;
     e.reload += f.every;
     const amount = f.hit * (t ? Math.pow(e.power, 0.9) : Math.sqrt(e.power) * N.WALL.k);
@@ -477,6 +524,8 @@ export class Battle {
       if (t.hp > 0) return false;
       s.stats.lost++;
       s.stats.broke[kind]++;
+      const tale = isBoss(kind) && s.stats.bosses.find(q => q.id === enemy);
+      if (tale) tale.broke++;
       if (rep) rep.towersLost++;
       this.byId.delete(t.id);
       this.posts.delete(t.id);
@@ -488,6 +537,8 @@ export class Battle {
     s.castle.hp -= lost;
     if (rep) rep.castleLost += lost;
     s.stats.harm[kind] += lost;
+    const tale = isBoss(kind) && s.stats.bosses.find(q => q.id === enemy);
+    if (tale) tale.harm += lost;
     s.stats.breach[Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n'] += lost;
     return false;
   }

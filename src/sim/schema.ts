@@ -7,9 +7,20 @@ export const STEP = 1 / 30;
 /** gale — Вихрь, ray — Луч (башня; луч маны из замка — beam), depth — Глубина. */
 export type TowerKind = 'spark' | 'flame' | 'frost' | 'gale' | 'ray' | 'depth';
 export const TOWER_KINDS: readonly TowerKind[] = ['spark', 'flame', 'frost', 'ray', 'gale', 'depth'];
-/** flyer — летун, digger — землекоп, siege — осадный, leech — пожиратель маны, shaman — шаман. */
-export type EnemyKind = 'infantry' | 'pack' | 'armor' | 'flyer' | 'digger' | 'siege' | 'leech' | 'shaman';
-export const ENEMY_KINDS: readonly EnemyKind[] = ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman'];
+/** Путь башни: на третьем уровне выбирают один из двух и навсегда. Имена и слова — PATHS в game/content.ts, числа — PATH в numbers.ts. */
+export type Path = 'a' | 'b';
+export const PATH_IDS: readonly Path[] = ['a', 'b'];
+/** Рядовые: flyer — летун, digger — землекоп, siege — осадный, leech — пожиратель маны, shaman — шаман. */
+export type TroopKind = 'infantry' | 'pack' | 'armor' | 'flyer' | 'digger' | 'siege' | 'leech' | 'shaman';
+export const ENEMY_KINDS: readonly TroopKind[] = ['infantry', 'pack', 'armor', 'flyer', 'digger', 'siege', 'leech', 'shaman'];
+/** Вожаки: warlord — Воевода (рогом гонит войско вперёд), brood — Праматерь стаи (рожает зверей), wyrm — Змей (летит и гасит лучи), mole — Старый Крот (роет и проваливает башни). */
+export type BossKind = 'warlord' | 'brood' | 'wyrm' | 'mole';
+export const BOSS_KINDS: readonly BossKind[] = ['warlord', 'brood', 'wyrm', 'mole'];
+export type EnemyKind = TroopKind | BossKind;
+export const ALL_KINDS: readonly EnemyKind[] = [...ENEMY_KINDS, ...BOSS_KINDS];
+/** Сочетания стихий: shatter — разряд по замёрзшим, spread — Вихрь раздувает пожар, crack — Луч раскалывает замёрзшие латы. */
+export type ComboKind = 'shatter' | 'spread' | 'crack';
+export const COMBO_KINDS: readonly ComboKind[] = ['shatter', 'spread', 'crack'];
 /** Заклинания замка тратят ману хранилища: метеор, дрожь земли, купол, прилив. */
 export type SpellKind = 'meteor' | 'quake' | 'dome' | 'tide';
 export const SPELL_KINDS: readonly SpellKind[] = ['meteor', 'quake', 'dome', 'tide'];
@@ -59,7 +70,7 @@ export interface Mission {
   source: number;
   /** Множитель бюджета волн. */
   waves: number;
-  enemyWeights: Record<EnemyKind, number>;
+  enemyWeights: Record<TroopKind, number>;
   /** Не больше двух. */
   modifiers: ModifierId[];
 }
@@ -83,7 +94,7 @@ export interface Level {
 }
 export const LEVEL_V = 3;
 /** Версия состояния партии. */
-export const STATE_V = 3;
+export const STATE_V = 4;
 /** Сторона квадрата замка в клетках (нечётная). */
 export const CASTLE = 5;
 
@@ -122,6 +133,42 @@ export interface Tower {
   /** Только Луч: кого жжёт (id) и как разогрелся, 0..1. Смена цели остужает. */
   target: number | null;
   heat: number;
+  /** Выбранный путь; null — ниже третьего уровня или башня из старой партии: ей путь дают даром. */
+  path: Path | null;
+  /** Секунд молчит: Крот провалил под ней землю. */
+  numb: number;
+  /** Для летописи: волна постройки, нанесённый урон, скольких задержала (холод, порыв, оковы), сколько вожаков добила. */
+  since: number;
+  dealt: number;
+  aided: number;
+  bosses: number;
+}
+/** Дела башни, которой больше нет: летопись помнит и таких. */
+export interface Deed {
+  id: number;
+  kind: TowerKind;
+  path: Path | null;
+  level: number;
+  cell: Cell;
+  since: number;
+  until: number;
+  kills: number;
+  dealt: number;
+  aided: number;
+  bosses: number;
+  end: 'broken' | 'sold';
+}
+/** Судьба вожака. by — чем добит ('wall' — стена), tower — вид и путь лежат в башне или в Deed; null — дошёл до конца. */
+export interface BossTale {
+  id: number;
+  kind: BossKind;
+  wave: number;
+  by: TowerKind | SpellKind | 'wall' | null;
+  tower: number | null;
+  /** Сломал построек, снял со стены, сколько раз применил приём. */
+  broke: number;
+  harm: number;
+  tricks: number;
 }
 /** Ретранслятор: кристалл на мачте. Две службы. Проводит луч мимо утёса: любой луч к закрытой башне сам идёт через него.
  * Делит луч: если навести кристалл на сам ретранслятор, мана расходится по видимым ему башням рядом. Хрупкий. */
@@ -152,7 +199,8 @@ export interface Enemy {
   /** Секунд до конца замедления и горения. */
   chill: number;
   burn: number;
-  act: 'walk' | 'hit';
+  /** cast — вожак замахнулся приёмом и стоит. */
+  act: 'walk' | 'hit' | 'cast';
   /** Кого бьёт: id башни или ретранслятора, 'castle', 'beam' — пожиратель пьёт луч кристалла beam, или null. */
   prey: number | 'castle' | 'beam' | null;
   /** Секунд до следующего удара. */
@@ -169,6 +217,16 @@ export interface Enemy {
   /** Только пожиратель: чей луч пьёт (номер кристалла) и сколько маны уже выпил. */
   beam: number | null;
   fed: number;
+  /** Секунд ярости после рога Воеводы: идёт и бьёт быстрее. Холод её гасит. */
+  rage: number;
+  /** Секунд латы расколоты: огонь и молния берут их почти как голых. */
+  crack: number;
+  /** Рождён Праматерью: очков не даёт. */
+  born: boolean;
+  /** Только вожак: секунд до приёма; секунд замаха (0 — не замахнулся); куда придётся удар. */
+  trick: number;
+  omen: number;
+  mark: { x: number; z: number; r: number } | null;
 }
 /** Горящий участок земли. */
 export interface Fire {
@@ -179,6 +237,8 @@ export interface Fire {
   left: number;
   dps: number;
   tower: number;
+  /** Вихрь уже раздул: второй раз не растёт. */
+  fanned: boolean;
 }
 /** Купол: удары по постройкам и стене под ним не доходят. */
 export interface Dome {
@@ -224,6 +284,8 @@ export interface WaveReport {
   towersLost: number;
   early: number;
   seconds: number;
+  /** Здоровье замка, когда волна кончилась. */
+  hp: number;
 }
 export interface Stats {
   kills: Record<EnemyKind, number>;
@@ -241,6 +303,11 @@ export interface Stats {
   broke: Record<EnemyKind, number>;
   /** Сколько раз сотворено каждое заклинание. */
   casts: Record<SpellKind, number>;
+  /** Сколько раз сработало каждое сочетание. */
+  combos: Record<ComboKind, number>;
+  /** Башни, которых больше нет, и вожаки — для летописи. */
+  fallen: Deed[];
+  bosses: BossTale[];
   reports: WaveReport[];
 }
 export interface State {
@@ -287,7 +354,8 @@ export type Command =
   | { do: 'relay'; cell: Cell }
   /** sell, repair, aim: tower — и башня, и ретранслятор. */
   | { do: 'sell'; tower: number }
-  | { do: 'upgrade'; tower: number }
+  /** path обязателен со второго уровня на третий. Башня из старой партии, третьего уровня и выше без пути, получает его даром и уровня не прибавляет. */
+  | { do: 'upgrade'; tower: number; path?: Path }
   | { do: 'repair'; tower: number }
   | { do: 'aim'; crystal: number; tower: number | null }
   | { do: 'source' }
@@ -302,8 +370,9 @@ export type Result = { ok: true; id?: number } | { ok: false; why: string };
 export type SimEvent =
   /** spark: hits — цепь целей по порядку; flame: at — середина нового пожара; frost: at, r — круг холода;
    * gale: at, r — порыв, hits — кого задел (сбитым летунам придёт down); ray: hits — одна цель, пять раз в секунду, накал — tower.heat;
-   * depth: at — сама башня, r — волна по земле, hits — кого достала. */
-  | { e: 'shot'; tower: number; kind: TowerKind; level: number; boost: number; hits: number[]; at: { x: number; z: number }; r: number }
+   * depth: at — сама башня, r — волна по земле, hits — кого достала.
+   * path меняет форму: Река — несколько пожаров полосой (State.fires), Жерло — взрыв в круге r, Веер — hits до трёх целей, Смерч — hits стянуты к at. */
+  | { e: 'shot'; tower: number; kind: TowerKind; path: Path | null; level: number; boost: number; hits: number[]; at: { x: number; z: number }; r: number }
   | { e: 'hurt'; enemy: number; by: TowerKind | SpellKind; amount: number }
   /** Щит шамана принял удар; broken — лопнул. */
   | { e: 'ward'; enemy: number; broken: boolean }
@@ -326,12 +395,17 @@ export type SimEvent =
   | { e: 'shield'; enemy: number; hits: number[] }
   /** Пожиратель присосался к лучу кристалла; насытился и пошёл дальше. */
   | { e: 'drink'; enemy: number; crystal: number }
+  /** Приём вожака. omen — замахнулся (место и радиус уже известны), strike — сработал, broken — его сбили с ног и приём сорван.
+   * hits: у Воеводы — кто рассвирепел, у Праматери — кого родила, у Змея и Крота — какие башни задеты. */
+  | { e: 'trick'; enemy: number; kind: BossKind; stage: 'omen' | 'strike' | 'broken'; at: { x: number; z: number }; r: number; hits: number[]; tower: number | null }
+  /** Сочетание стихий: одно событие на выстрел. first — впервые за партию. */
+  | { e: 'combo'; kind: ComboKind; at: { x: number; z: number }; r: number; hits: number[]; first: boolean }
   | { e: 'sated'; enemy: number }
   /** Заклинание сотворено; метеор ещё летит, его удар — impact. */
   | { e: 'cast'; spell: SpellKind; at: { x: number; z: number }; r: number }
   | { e: 'impact'; at: { x: number; z: number }; r: number; hits: number[] }
   | { e: 'built'; tower: number; kind: TowerKind | 'relay' }
-  | { e: 'upgraded'; tower: number }
+  | { e: 'upgraded'; tower: number; path: Path | null }
   | { e: 'repaired'; tower: number }
   /** points — сколько очков вернулось в кошелёк. */
   | { e: 'gone'; tower: number; cell: Cell; kind: TowerKind | 'relay'; why: 'sold' | 'broken'; points: number }
@@ -380,8 +454,10 @@ export interface Sim {
   can(c: Command): Result;
   /** Цена команды сейчас; для продажи — сколько вернётся. */
   price(c: Command): number;
-  /** Свойства башни вида kind уровня level на холме высотой height (0 — в поле). */
-  info(kind: TowerKind, level?: number, height?: number): TowerInfo;
+  /** Свойства башни вида kind уровня level на холме высотой height (0 — в поле), с третьего уровня — на пути path. */
+  info(kind: TowerKind, level?: number, height?: number, path?: Path | null): TowerInfo;
+  /** Вожаки волны n на этой карте (пусто — волна без вожака). */
+  bosses(n: number): BossKind[];
   /** Дорога маны из замка к клетке: [] — напрямую, [id…] — через ретрансляторы, null — закрыто утёсом. */
   route(cell: Cell): number[] | null;
   /** Матрица size×size: 0 — луч доходит, 1 — тень утёса. Готовые ретрансляторы её уменьшают. Один и тот же массив, пока сеть не изменилась. */

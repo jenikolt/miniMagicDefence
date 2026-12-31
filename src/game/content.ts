@@ -4,7 +4,7 @@ export { MODIFIERS, mapName, mapNotes, type MapNote } from './content-map';
 import { RELAY as MAST, sourceCost } from '../sim/numbers';
 import { bestCast } from '../sim/aid';
 import { promising } from '../sim/masts';
-import type { EnemyKind, Level, Side, SpellKind, State, TowerKind } from '../sim/schema';
+import type { ComboKind, EnemyKind, Level, Path, Side, SpellKind, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
   spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая и мокрые враги', bad: 'панцирники' },
   flame: {
@@ -22,6 +22,39 @@ export const TOWERS: Record<TowerKind, { name: string; about: string; good: stri
   },
   gale: { name: 'Вихрь', about: 'Роняет летунов на землю и отбрасывает лёгких', good: 'летуны', bad: 'тяжёлых не сдвинет, ранит слабо' },
   depth: { name: 'Глубина', about: 'Бьёт под землёй всех, кто рядом', good: 'землекопы', bad: 'летуны; остальных едва тревожит' },
+};
+/** Два пути третьего уровня: name — имя, about — что меняется, good — против кого. */
+export const PATHS: Record<TowerKind, Record<Path, { name: string; about: string; good: string }>> = {
+  spark: {
+    a: { name: 'Гроза', about: 'Молния проходит через девятерых и почти не слабеет', good: 'стаи и толпы' },
+    b: { name: 'Разряд', about: 'Два удара вместо цепи, зато латы их не держат', good: 'панцирники, осадные, вожаки' },
+  },
+  flame: {
+    a: { name: 'Огненная река', about: 'Поджигает целую полосу дороги, и горит она дольше', good: 'длинные колонны' },
+    b: { name: 'Жерло', about: 'Стреляет реже, но взрывом: бьёт сразу и всех в круге', good: 'быстрые и латы' },
+  },
+  frost: {
+    a: { name: 'Вьюга', about: 'Круг холода шире и держится дольше', good: 'толпы, рядом с другими башнями' },
+    b: { name: 'Оковы', about: 'Круг меньше, но враг застывает на месте', good: 'прорыв, латы' },
+  },
+  ray: {
+    a: { name: 'Веер', about: 'Жжёт троих сразу, каждого слабее', good: 'отряды' },
+    b: { name: 'Игла', about: 'Бьёт дальше и раскаляется вдвое сильнее, но дольше переводит взгляд', good: 'вожаки, осадные' },
+  },
+  gale: {
+    a: { name: 'Смерч', about: 'Стягивает врагов в кучу под огонь других башен', good: 'толпы, рядом с Пламенем' },
+    b: { name: 'Шквал', about: 'Отбрасывает вдвое дальше, даже тяжёлых', good: 'летуны, прорыв' },
+  },
+  depth: {
+    a: { name: 'Разлом', about: 'Бьёт и тех, кто наверху, и сбивает их с ног', good: 'пехота рядом с башней' },
+    b: { name: 'Гул', about: 'Слышит дальше и выбрасывает землекопов наружу', good: 'землекопы' },
+  },
+};
+/** Сочетания стихий: need — какие две башни нужны рядом, about — что выходит. */
+export const COMBOS: Record<ComboKind, { name: string; need: [TowerKind, TowerKind]; about: string }> = {
+  shatter: { name: 'Стужа и Искра', need: ['frost', 'spark'], about: 'Молния бьёт замёрзших в полтора раза сильнее' },
+  spread: { name: 'Пламя и Вихрь', need: ['flame', 'gale'], about: 'Ветер раздувает пожар: он шире и горит дольше' },
+  crack: { name: 'Стужа и Луч', need: ['frost', 'ray'], about: 'Замёрзшие латы трескаются, и их берёт любой огонь' },
 };
 /** Призма: about — что делает, how — куда ставить. */
 export const RELAY = {
@@ -63,6 +96,10 @@ export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: str
     answer: 'Пламя или Искра, а луч можно увести',
   },
   shaman: { name: 'Шаман', many: 'Шаманы', about: 'Закрывает соседей щитом: пока щит цел, им не больно', answer: 'Пламя или Искра' },
+  warlord: { name: 'Воевода', many: 'Воевода', about: 'Трубит в рог, и войско вокруг бежит и бьёт быстрее', answer: 'Луч, а Стужа гасит ярость войска' },
+  brood: { name: 'Праматерь стаи', many: 'Праматерь стаи', about: 'На ходу рожает зверей, пока жива', answer: 'Луч по ней, Искра по зверятам' },
+  wyrm: { name: 'Змей', many: 'Змей', about: 'Летит от башни к башне, выпивает запас и гасит её лучи', answer: 'Вихрь роняет его, Луч жжёт. Погасший луч заменит другой кристалл' },
+  mole: { name: 'Старый Крот', many: 'Старый Крот', about: 'Роет под башнями: земля проседает, и башня молчит', answer: 'Глубина, а Дрожь земли срывает подкоп' },
 };
 
 /** Шаг обучения: goal виден всегда, hint — после паузы без действия. ready и done знают партию и карту; без карты шаги идут везде. */
@@ -218,6 +255,34 @@ const CULPRIT: Record<EnemyKind, { broke: string; ruined: string; towers: TowerK
     towers: ['flame', 'spark'],
     none: 'Щит шамана первым снимают Пламя и Искра: они бьют сразу многих.',
     few: 'Метеор в середину отряда бьёт и щиты, и самого шамана.',
+  },
+  warlord: {
+    broke: 'Стену проломил Воевода',
+    ruined: 'ломал Воевода',
+    towers: ['ray'],
+    none: 'Воеводу прожигает Луч: он один долго стоит под лучом, и накал растёт.',
+    few: 'Рог Воеводы гонит войско вперёд. Стужа гасит ярость, а Дрожь земли срывает замах.',
+  },
+  brood: {
+    broke: 'Стену прогрызла Праматерь стаи',
+    ruined: 'ломала Праматерь стаи',
+    towers: ['ray', 'spark'],
+    none: 'Праматерь надо убить раньше, чем она наплодит стаю: Луч по ней, Искра по зверятам.',
+    few: 'Чем дольше живёт Праматерь, тем больше зверей. Встречайте её у края долины.',
+  },
+  wyrm: {
+    broke: 'Стену разбил Змей',
+    ruined: 'ломал Змей',
+    towers: ['gale', 'ray'],
+    none: 'Змея роняет на землю Вихрь, а дальше его жгут все.',
+    few: 'Змей гасит лучи той башни, что светит ярче. Сразу дайте ей другой кристалл.',
+  },
+  mole: {
+    broke: 'Стену подкопал Старый Крот',
+    ruined: 'ломал Старый Крот',
+    towers: ['depth'],
+    none: 'Крота под землёй достаёт только Глубина, а Дрожь земли выбросит его наружу.',
+    few: 'Крот целит в самую сильную башню. Закройте её Куполом, когда земля пойдёт трещинами.',
   },
 };
 const chief = (o: Record<EnemyKind, number>) => (Object.entries(o) as [EnemyKind, number][]).sort((a, b) => b[1] - a[1])[0];

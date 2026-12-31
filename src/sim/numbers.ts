@@ -1,6 +1,7 @@
 // Все числа баланса и формулы цен. Проверяются ботами: node qa/bots.mjs, выводы — docs/GAME.md.
 import { SPELLS, TOWERS } from '../game/content';
-import type { EnemyKind, Layer, Level, SpellInfo, SpellKind, State, Tower, TowerInfo, TowerKind } from './schema';
+import { traits, type Face } from './face';
+import type { BossKind, EnemyKind, Layer, Level, Path, SpellInfo, SpellKind, State, Tower, TowerInfo, TowerKind } from './schema';
 
 /** Мана в секунду через один кристалл. */
 export const BEAM = 4;
@@ -70,15 +71,69 @@ export const REACHES: Record<TowerKind, readonly Layer[]> = {
 /** Два луча: чаще, сильнее, но мана тратится быстрее, чем растёт урон. pierce — какую долю брони пробивает тогда Искра. */
 export const BOOST = { rate: 0.35, damage: 0.5, shot: 0.9, need: 1.2, pierce: 0.4 };
 
+// ——— пути третьего уровня
+/** Поля — поправки к обычной башне: damage, rate, shot — во сколько раз, range и r — на сколько клеток. Остальное своё у каждого пути. */
+export interface Way {
+  damage: number;
+  rate: number;
+  shot: number;
+  range: number;
+  r: number;
+  /** Искра: целей больше, затухание, длина прыжка. Искра и Жерло: доля урона, которую держат латы (не меньше). */
+  chain: number;
+  fade: number;
+  jump: number;
+  armor: number;
+  /** Пламя: пожаров полосой, во сколько раз дольше горят; blast — удар сразу, в секундах горения. */
+  trail: number;
+  left: number;
+  blast: number;
+  /** Стужа: холод дольше, секунд; hold — сковать на месте, секунд. */
+  chill: number;
+  hold: number;
+  /** Луч: целей разом, накал, лишняя пауза на смену цели. */
+  targets: number;
+  hot: number;
+  turn: number;
+  /** Вихрь: pull — стягивает к середине, push — во сколько раз дальше отбрасывает, grip — доля веса, которая ещё держит, down — секунд лежит дольше, air — больнее летунам. */
+  pull: number;
+  push: number;
+  grip: number;
+  down: number;
+  air: number;
+  /** Глубина: ground — доля урона по тем, кто наверху, stun — секунд сбивает с ног, eject — выбрасывает землекопов. */
+  ground: number;
+  stun: number;
+  eject: number;
+}
+const way = (o: Partial<Way>): Way => ({
+  damage: 1, rate: 1, shot: 1, range: 0, r: 0, chain: 0, fade: 0, jump: 0, armor: 0, trail: 1, left: 1, blast: 0, chill: 0, hold: 0,
+  targets: 1, hot: 0, turn: 0, pull: 0, push: 1, grip: 1, down: 0, air: 1, ground: 0, stun: 0, eject: 0, ...o,
+});
+export const PLAIN = way({});
+export const PATH: Record<TowerKind, Record<Path, Way>> = {
+  spark: { a: way({ chain: 4, fade: 0.9, jump: 0.8 }), b: way({ damage: 2.1, chain: -3, armor: 0.7 }) },
+  flame: { a: way({ damage: 0.75, trail: 3, left: 1.4 }), b: way({ rate: 0.6, left: 0.5, blast: 2.6, r: 0.5, armor: 0.7 }) },
+  frost: { a: way({ r: 1.2, chill: 1.2 }), b: way({ damage: 3, r: -0.4, hold: 1.1 }) },
+  ray: { a: way({ damage: 0.42, targets: 3 }), b: way({ damage: 0.9, hot: 7, turn: 0.5, range: 0.8 }) },
+  gale: { a: way({ damage: 1.8, r: 0.7, pull: 1 }), b: way({ damage: 1.2, push: 1.8, grip: 0.5, down: 1.6, air: 1.5 }) },
+  depth: { a: way({ ground: 0.5, stun: 0.5 }), b: way({ damage: 1.2, range: 1.8, eject: 1 }) },
+};
+export const wayOf = (kind: TowerKind, path?: Path | null): Way => (path ? PATH[kind][path] : PLAIN);
+/** Сочетания: shatter — Искра по замёрзшему (мокрый бьётся своим множителем, берётся больший); spread — порыв раздувает пожар: шире и дольше, один раз; crack — секунд латы расколоты, доля урона сквозь них и прибавка Лучу. */
+export const COMBO = { shatter: 1.5, spread: { r: 0.45, left: 1.8 }, crack: { left: 4, armor: 0.75, ray: 1.25 } };
+
 /** Высота, которая идёт в счёт дальности. В тумане все видят одинаково: ни холм не помогает, ни поле не мешает. */
 export const lift = (l: Level, height: number) => (l.mission.modifiers.includes('fog') ? 0 : height || -RANGE.low);
-export const reach = (kind: TowerKind, level: number, height: number) =>
-  KIND[kind].range + height * RANGE.step + (Math.min(level, 3) - 1) * RANGE.level;
-export const shotCost = (t: Tower) => KIND[t.kind].shot * drainK(t.level) * (1 + BOOST.shot * t.boost);
-export const drain = (kind: TowerKind, level: number) => KIND[kind].shot * drainK(level) * KIND[kind].rate;
+export const reach = (kind: TowerKind, level: number, height: number, path?: Path | null) =>
+  KIND[kind].range + height * RANGE.step + (Math.min(level, 3) - 1) * RANGE.level + wayOf(kind, path).range;
+export const shotCost = (t: Tower) => KIND[t.kind].shot * wayOf(t.kind, t.path).shot * drainK(t.level) * (1 + BOOST.shot * t.boost);
+export const drain = (kind: TowerKind, level: number, path?: Path | null) =>
+  KIND[kind].shot * wayOf(kind, path).shot * drainK(level) * KIND[kind].rate * wayOf(kind, path).rate;
 /** Запас башни: на столько секунд стрельбы. */
 export const TANK = { time: 9 };
-export const maxMana = (kind: TowerKind, level: number) => Math.round(drain(kind, level) * TANK.time + KIND[kind].shot * 0.5);
+export const maxMana = (kind: TowerKind, level: number, path?: Path | null) =>
+  Math.round(drain(kind, level, path) * TANK.time + KIND[kind].shot * wayOf(kind, path).shot * 0.5);
 /** Ретранслятор: reach — докуда светит, split — на сколько башен делит, loss — доля маны, теряемая на каждом,
  * draw — во сколько раз больше обычного берёт у источника луч, наведённый на саму призму: кристаллы бережёт, источник нет. */
 export const RELAY = { cost: 30, grow: 1.4, reach: 8, split: 3, loss: 0.15, draw: 2, hp: 14 };
@@ -162,9 +217,26 @@ export const FOE: Record<EnemyKind, Foe> = {
   },
   leech: { hp: 60, speed: 1, hit: 1.5, every: 1.2, points: 10, cost: 1.5, spark: 1, flame: 1, size: 0.55, layer: 'ground', weight: 0.3 },
   shaman: { hp: 55, speed: 0.85, hit: 1, every: 1.5, points: 28, cost: 7, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.3 },
+  warlord: { hp: 520, speed: 0.55, hit: 7, every: 1.8, points: 110, cost: 26, spark: 0.35, flame: 0.4, size: 1, layer: 'ground', weight: 1 },
+  brood: { hp: 420, speed: 0.8, hit: 4, every: 1, points: 110, cost: 26, spark: 1, flame: 0.8, size: 1, layer: 'ground', weight: 0.9 },
+  wyrm: { hp: 340, speed: 0.75, hit: 3.5, every: 1.2, points: 110, cost: 26, spark: 0.8, flame: 1, size: 1, layer: 'air', weight: 0.9 },
+  mole: { hp: 420, speed: 0.6, hit: 6, every: 1.6, points: 110, cost: 26, spark: 0.5, flame: 0.7, size: 1, layer: 'under', weight: 0.95 },
 };
+/** Вожаки: каждая every-я волна; stay: 1 — хозяин долины возвращается каждый раз, 0 — вожаки сменяются по кругу; share — их доля бюджета (на двоих вдвое меньше каждому плюс надбавка duo); с оборота pair приходят вдвоём. */
+export const BOSS = { every: 10, share: 0.32, duo: 0.24, pair: 2, hold: 0.4, stay: 1 };
+/** Приём: every — секунд между приёмами, first — до первого, omen — замах, r — круг, left — сколько действует, reach — откуда достаёт;
+ * stands — стоит ли в замахе; many и kin — сколько зверят и какой доли силы матери. cold — во сколько раз холод замедляет подготовку. */
+export const TRICK = {
+  cold: 0.5,
+  warlord: { every: 11, first: 6, omen: 1.4, r: 5, left: 5, reach: 0, stands: true, many: 0, kin: 0 },
+  brood: { every: 9, first: 5, omen: 1.4, r: 1.6, left: 0, reach: 0, stands: true, many: 5, kin: 0.4 },
+  wyrm: { every: 10, first: 7, omen: 1.6, r: 0.8, left: 5, reach: 5.5, stands: true, many: 0, kin: 0 },
+  mole: { every: 12, first: 6, omen: 2, r: 0.8, left: 6, reach: 4.5, stands: false, many: 0, kin: 0 },
+} satisfies Record<BossKind, object> & { cold: number };
+/** Ярость после рога: идут и бьют быстрее. */
+export const RAGE = { speed: 1.45, hit: 1.3 };
 /** С какой волны приходит. */
-export const SINCE: Record<EnemyKind, number> = { infantry: 1, pack: 3, armor: 5, flyer: 7, digger: 9, siege: 12, leech: 14, shaman: 16 };
+export const SINCE: Record<EnemyKind, number> = { infantry: 1, pack: 3, armor: 5, flyer: 7, digger: 9, siege: 12, leech: 14, shaman: 16, warlord: 10, brood: 10, wyrm: 10, mole: 10 };
 /** Летун: hunts — доля тех, кто сворачивает к башням рядом (ближе near клеток), остальные летят к замку. */
 export const FLYER = { hunts: 0.35, near: 3 };
 /** Землекоп: rise — секунд роет вверх на месте выхода. За это время выход видно. */
@@ -207,12 +279,23 @@ export interface Climate {
   fire: number;
   /** Замечают ли враги башни в поле, проходя мимо. */
   alert: boolean;
+  /** Стихии этой земли: во сколько раз сильнее или слабее бьёт каждая башня. */
+  power: Record<TowerKind, number>;
 }
+/** Земля помогает одной стихии и мешает другой: своя у каждого лица карты. */
+export const HOME: Record<Face, Partial<Record<TowerKind, number>>> = {
+  river: { depth: 2.4, gale: 0.8, spark: 0.8 },
+  lakes: { gale: 2.2, flame: 0.7 },
+  swamp: { spark: 1.6, flame: 0.7 },
+  crags: { ray: 1.6, depth: 0.7, spark: 0.8 },
+  open: { flame: 2, spark: 0.7, ray: 0.8 },
+};
+const EVEN: Record<TowerKind, number> = { spark: 1, flame: 1, frost: 1, ray: 1, gale: 1, depth: 1 };
 export function climate(l: Level): Climate {
   const m = l.mission.modifiers,
     storm = m.includes('storm'),
     fog = m.includes('fog');
-  return { spark: storm ? STORM.spark : 1, fire: storm ? STORM.fire : m.includes('drought') ? DROUGHT.fire : 1, alert: !fog };
+  return { spark: storm ? STORM.spark : 1, fire: storm ? STORM.fire : m.includes('drought') ? DROUGHT.fire : 1, alert: !fog, power: l.mission.lesson ? EVEN : { ...EVEN, ...HOME[traits(l).face] } };
 }
 
 /** Стены огрызаются: каждый, кто их бьёт, получает разряд — столько урона в секунду. Один заблудший отряд замок не решит. */
@@ -225,20 +308,23 @@ export const BOUNTY = { grow: 0.7 };
 export const wavePoints = (n: number) => 25 + 6 * n;
 export const earlyPoints = (n: number, calm: number) => Math.round(calm * (1 + n * 0.15));
 
-export function info(l: Level, kind: TowerKind, level = 1, height = 0, standing = 0): TowerInfo {
+export function info(l: Level, kind: TowerKind, level = 1, height = 0, standing = 0, path: Path | null = null): TowerInfo {
   const k = KIND[kind],
     c = climate(l),
+    w = wayOf(kind, path),
     d =
       k.damage *
+      w.damage *
+      c.power[kind] *
       (kind === 'frost' ? frostK(level) : damageK(level)) *
-      (kind === 'flame' ? FIRE.left * c.fire : kind === 'spark' ? c.spark : 1);
+      (kind === 'flame' ? FIRE.left * w.left * c.fire + w.blast : kind === 'spark' ? c.spark : 1);
   return {
     ...TOWERS[kind],
     cost: level === 1 ? buildCost(kind, standing) : upgradeCost(kind, level - 1),
-    range: reach(kind, level, lift(l, height)),
+    range: reach(kind, level, lift(l, height), path),
     damage: Math.round(d),
-    rate: k.rate,
-    drain: drain(kind, level),
+    rate: k.rate * w.rate,
+    drain: drain(kind, level, path),
   };
 }
 

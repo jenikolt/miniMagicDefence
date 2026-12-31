@@ -1,7 +1,8 @@
 // Волны: бюджет, направления, порядок подхода.
-import { DIGGER, FOE, SINCE, roll } from './numbers';
+import { BOSS, DIGGER, FOE, SINCE, roll } from './numbers';
+import { bossesOf, isBoss } from './bosses';
 import { roads } from './roads';
-import { CASTLE, type EnemyKind, type Level, type State, type WavePlan } from './schema';
+import { CASTLE, type EnemyKind, type Level, type State, type TroopKind, type WavePlan } from './schema';
 /** Сначала волны растут быстро (игрок застраивается), к одиннадцатой — ещё раз (приходят новые враги, а улучшения уже по карману), потом ровно.
  * hump — прибавка к росту вокруг волны at, шириной wide; swell — какой частью прибавки растёт число, остальное — сила каждого. */
 export const WAVE = { start: 8, growth: 1.17, rush: 0.33, calm: 0.8, hump: 0.78, at: 6, wide: 1.9, swell: 0.42 };
@@ -12,12 +13,14 @@ export function budget(n: number) {
   return b;
 }
 /** Больше стольких в отряде — дальше растёт в основном сила, а не число. */
-const CROWD: Record<EnemyKind, number> = { infantry: 12, pack: 18, armor: 6, flyer: 11, digger: 8, siege: 4, leech: 7, shaman: 4 };
+const CROWD: Record<TroopKind, number> = { infantry: 12, pack: 18, armor: 6, flyer: 11, digger: 8, siege: 4, leech: 7, shaman: 4 };
 
 /** Отряд одного вида на столько бюджета. */
 export function squad(kind: EnemyKind, budget: number, gate: number): WavePlan['groups'][number] {
-  const raw = budget / FOE[kind].cost,
-    crowd = CROWD[kind],
+  const raw = budget / FOE[kind].cost;
+  // вожак всегда один: бюджет уходит в его силу
+  if (isBoss(kind)) return { kind, count: 1, gate, power: Math.max(1, +raw.toFixed(2)) };
+  const crowd = CROWD[kind],
     count = Math.max(1, Math.round(raw <= crowd ? raw : crowd * Math.pow(raw / crowd, WAVE.swell)));
   return { kind, count, gate, power: Math.max(1, +(raw / count).toFixed(2)) };
 }
@@ -32,7 +35,7 @@ export function planWave(s: State, level: Level): WavePlan {
     // новые враги приходят по одному; в железный поход латники раньше
     iron = want.armor > 1.5 ? 3 : 5,
     // перекос состава набирает силу к десятой волне: сначала игрок должен успеть найти ответ
-    lean = (k: EnemyKind) => 1 + (want[k] - 1) * Math.min(1, Math.max(0.25, (n - 2) / 8)),
+    lean = (k: TroopKind) => 1 + (want[k] - 1) * Math.min(1, Math.max(0.25, (n - 2) / 8)),
     pick = (ban: number[]) => {
       // туда, где вчера прорвались, идут охотнее; одно и то же направление дважды подряд не главное
       const w = level.gates.map((g, i) =>
@@ -48,7 +51,10 @@ export function planWave(s: State, level: Level): WavePlan {
     },
     groups: WavePlan['groups'] = [],
     add = (kind: EnemyKind, share: number, gate: number) => groups.push(squad(kind, share * B, gate)),
-    main = pick(last.length ? [last[0].gate] : []);
+    main = pick(last.length ? [last[0].gate] : []),
+    lords = bossesOf(level, n),
+    // вожак забирает часть бюджета волны, остальное — его войско
+    rest = 1 - lords.length * (lords.length > 1 ? BOSS.duo : BOSS.share);
   if (n === 1) add('infantry', 1, main);
   else if (n === 2) {
     add('infantry', 0.5, main);
@@ -68,11 +74,11 @@ export function planWave(s: State, level: Level): WavePlan {
     const parts = Math.min(5, 2 + (n > 5 ? 1 : 0) + (n > 11 ? 1 : 0) + (n > 17 ? 1 : 0)),
       // у волны есть лицо: орда, свора или железо
       face = roll(s),
-      kinds: [EnemyKind, number][] = [
+      kinds: [TroopKind, number][] = [
         ['infantry', lean('infantry') * (face < 0.4 ? 0.6 : 0.3)],
         ['pack', lean('pack') * (face >= 0.4 && face < 0.7 ? 0.6 : 0.28)],
         ['armor', n < iron ? 0 : lean('armor') * (face >= 0.7 ? 0.6 : 0.28)],
-        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((k): [EnemyKind, number] => [
+        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((k): [TroopKind, number] => [
           k,
           n < SINCE[k] ? 0 : want[k] * (k === 'shaman' ? 0.12 : 0.2),
         ]),
@@ -83,10 +89,10 @@ export function planWave(s: State, level: Level): WavePlan {
       share = Array.from({ length: parts }, () => 0.85 + roll(s) * 0.3),
       all = share.reduce((a, b) => a + b, 0);
     let prev = -1,
-      was: EnemyKind | null = null;
+      was: TroopKind | null = null;
     for (let i = 0; i < parts; i++) {
       let r = roll(s) * total,
-        kind: EnemyKind = 'infantry';
+        kind: TroopKind = 'infantry';
       for (const [k, w] of kinds)
         if ((r -= w) < 0) {
           kind = k;
@@ -96,7 +102,7 @@ export function planWave(s: State, level: Level): WavePlan {
       if (kind === 'armor' && groups.filter(g => g.kind === 'armor').length >= 1 + +(want.armor > 1.5) + (n > 12 ? 2 : 0))
         kind = 'infantry';
       // два отряда одного вида — характер волны, три — уже жребий
-      const many = (k: EnemyKind) => groups.filter(g => g.kind === k).length > 1;
+      const many = (k: TroopKind) => groups.filter(g => g.kind === k).length > 1;
       if (many(kind)) kind = (['infantry', 'pack', 'armor'] as const).find(k => !many(k))!;
       if (fresh && i === 1) kind = fresh;
       else if (kind === was && parts === 2) kind = kind === 'pack' ? 'infantry' : 'pack';
@@ -104,7 +110,9 @@ export function planWave(s: State, level: Level): WavePlan {
       const full = level.gates.flatMap((_, g) => (groups.filter(q => q.gate === g).length >= Math.ceil(parts / gates) ? [g] : [])),
         gate = i ? pick([prev, ...full]) : main;
       // знакомство с новым врагом — не экзамен: его отряд вдвое меньше
-      add(kind, (share[i] / all) * (kind === fresh ? 0.55 : 1), gate);
+      add(kind, (share[i] / all) * rest * (kind === fresh ? 0.55 : 1), gate);
+      // вожак идёт за первым отрядом, второй — с другой стороны
+      if (lords[i]) add(lords[i], lords.length > 1 ? BOSS.duo : BOSS.share, gate);
       prev = gate;
       was = kind;
     }

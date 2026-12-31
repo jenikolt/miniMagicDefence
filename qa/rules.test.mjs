@@ -47,7 +47,7 @@ test('у каждой земли свои гости, но новые враги
   // первая встреча с каждым — в свою волну и заранее объявлена, какая бы ни была земля
   for (const seed of [2, 5, 8, 11, 14, 17]) {
     const sim = M.createSim(M.makeLevel(seed)), s = sim.state;
-    for (const [k, n] of Object.entries(M.SINCE)) if (n > 5) { s.wave = n - 1; assert.ok(M.planWave(s, sim.level).groups.some(g => g.kind === k), `${k} на волне ${n}, карта ${seed}`); }
+    for (const k of M.ENEMY_KINDS) { const n = M.SINCE[k]; if (n < 6) continue; s.wave = n - 1; assert.ok(M.planWave(s, sim.level).groups.some(g => g.kind === k), `${k} на волне ${n}, карта ${seed}`); }
   }
 });
 test('учебная карта: ровная, без условий, четыре входа', () => {

@@ -3,7 +3,8 @@ import * as N from './numbers';
 import { Battle } from './battle';
 import { planWave, schedule } from './waves';
 import { cast, settle } from './spells';
-import { noFoes, noSpells, plainFoe } from './migrate';
+import { noCombos, noFoes, noSpells, plainFoe, plainTower } from './migrate';
+import { bossesOf } from './bosses';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
   STATE_V,
@@ -12,6 +13,7 @@ import {
   type Enemy,
   type EnemyKind,
   type Level,
+  type Path,
   type Result,
   type Sim,
   type SimEvent,
@@ -20,6 +22,7 @@ import {
 } from './schema';
 export { makeLevel } from './level';
 export { liftLevel, liftState } from './migrate';
+export { bossesOf, host, isBoss } from './bosses';
 export { Sight } from './sight';
 export { roads, walk } from './roads';
 
@@ -66,6 +69,9 @@ function fresh(level: Level): State {
         harm: noFoes(),
         broke: noFoes(),
         casts: noSpells(),
+        combos: noCombos(),
+        fallen: [],
+        bosses: [],
         reports: [],
       },
       nextId: 1,
@@ -122,10 +128,12 @@ export function createSim(level: Level, saved?: State): Sim {
       s.points += early;
       s.score += early;
       s.queue = schedule(s, s.next, level);
-      s.stats.reports.push({ n: s.wave, kills: 0, points: early, castleLost: 0, towersLost: 0, early, seconds: 0 });
+      s.stats.reports.push({ n: s.wave, kills: 0, points: early, castleLost: 0, towersLost: 0, early, seconds: 0, hp: s.castle.hp });
       out.push({ e: 'wave', n: s.wave });
     };
 
+  /** Башне из старой партии путь дают даром. */
+  const gifted = (t: Tower, path?: Path) => !!path && t.level > 2 && !t.path;
   function can(k: Command): Result {
     if (s.phase === 'over') return no('Замок пал. Строить больше незачем');
     const pay = () => {
@@ -153,8 +161,12 @@ export function createSim(level: Level, saved?: State): Sim {
       }
       case 'sell':
         return post(k.tower) ? YES : no('Этой башни уже нет');
-      case 'upgrade':
-        return find(k.tower) ? pay() : no('Этой башни уже нет');
+      case 'upgrade': {
+        const t = find(k.tower);
+        if (!t) return no('Этой башни уже нет');
+        if (t.level === 2 && !k.path) return no('Сначала выберите путь башни');
+        return pay();
+      }
       case 'repair': {
         const t = post(k.tower);
         if (!t) return no('Этой башни уже нет');
@@ -196,7 +208,7 @@ export function createSim(level: Level, saved?: State): Sim {
       case 'relay':
         return N.relayCost(s.relays.length);
       case 'upgrade':
-        return t && 'kind' in t ? N.upgradeCost(t.kind, t.level) : 0;
+        return t && 'kind' in t && !gifted(t, k.path) ? N.upgradeCost(t.kind, t.level) : 0;
       case 'sell':
         return t ? Math.round(t.spent * N.SELL_BACK * (0.3 + (0.7 * t.hp) / t.maxHp)) : 0;
       case 'repair':
@@ -238,6 +250,8 @@ export function createSim(level: Level, saved?: State): Sim {
           kills: 0,
           target: null,
           heat: 0,
+          ...plainTower(),
+          since: Math.max(1, s.wave + +(s.phase === 'calm')),
         });
         s.stats.built++;
         pend.push({ e: 'built', tower: id, kind: k.kind });
@@ -269,6 +283,7 @@ export function createSim(level: Level, saved?: State): Sim {
       case 'sell': {
         const t = post(k.tower)!;
         s.points += cost;
+        if ('kind' in t) b.bury(t, 'sold');
         s.towers = s.towers.filter(q => q !== t);
         s.relays = s.relays.filter(q => q !== t);
         pend.push({ e: 'gone', tower: t.id, cell: t.cell, kind: 'kind' in t ? t.kind : 'relay', why: 'sold', points: cost });
@@ -281,13 +296,14 @@ export function createSim(level: Level, saved?: State): Sim {
           share = t.hp / t.maxHp;
         s.points -= cost;
         t.spent += cost;
-        t.level++;
+        if (!gifted(t, k.path)) t.level++;
+        if (t.level > 2 && !t.path) t.path = k.path ?? null;
         t.maxHp = N.maxHp(t.level, t.hill);
         t.hp = share * t.maxHp;
-        const max = N.maxMana(t.kind, t.level);
-        t.mana += max - t.maxMana;
+        const max = N.maxMana(t.kind, t.level, t.path);
+        t.mana = Math.max(0, Math.min(max, t.mana + max - t.maxMana));
         t.maxMana = max;
-        pend.push({ e: 'upgraded', tower: t.id });
+        pend.push({ e: 'upgraded', tower: t.id, path: t.path });
         return YES;
       }
       case 'repair': {
@@ -348,6 +364,7 @@ export function createSim(level: Level, saved?: State): Sim {
     if (b.foes(ev)) release(ev);
     if (s.castle.hp <= 0) {
       s.castle.hp = 0;
+      if (rep) rep.hp = 0;
       s.phase = 'over';
       ev.push({ e: 'fall' });
     } else if (s.phase === 'wave' && !s.queue.length && !s.enemies.length) {
@@ -356,6 +373,7 @@ export function createSim(level: Level, saved?: State): Sim {
       s.points += gain;
       s.score += gain;
       r.points += gain;
+      r.hp = s.castle.hp;
       s.phase = 'calm';
       s.calm = N.CALM;
       for (const t of s.towers) t.hungry = false;
@@ -377,7 +395,8 @@ export function createSim(level: Level, saved?: State): Sim {
       pend = [];
       return p;
     },
-    info: (kind, lv = 1, h = 0) => N.info(level, kind, lv, h, s.towers.length),
+    info: (kind, lv = 1, h = 0, path = null) => N.info(level, kind, lv, h, s.towers.length, path),
+    bosses: n => bossesOf(level, n),
     sourceRate: lv => N.sourceRate(lv) * level.mission.source,
     route: cell => b.sight.route(cell),
     shadow: () => b.sight.shadow(),
@@ -421,5 +440,5 @@ export function crowd(s: State, level: Level, n: number, r0 = 6, r1 = 17, kinds:
   s.phase = 'wave';
   s.calm = null;
   if (!s.wave) s.wave = 1;
-  if (!s.stats.reports.length) s.stats.reports.push({ n: s.wave, kills: 0, points: 0, castleLost: 0, towersLost: 0, early: 0, seconds: 0 });
+  if (!s.stats.reports.length) s.stats.reports.push({ n: s.wave, kills: 0, points: 0, castleLost: 0, towersLost: 0, early: 0, seconds: 0, hp: s.castle.hp });
 }

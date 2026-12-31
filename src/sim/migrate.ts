@@ -26,8 +26,14 @@ export function liftLevel(l: Level): Level | null {
   return { ...l, mission: { ...m, enemyWeights: { ...evenly(), ...m.enemyWeights } }, hills: l.hills.map(hill) };
 }
 /** Поля врага, которых не было до третьей итерации. */
-export const plainFoe = () => ({ layer: 'ground' as const, ward: 0, down: 0, wind: 0, goal: null, rise: 0, beam: null, fed: 0 });
-export const noFoes = () => ({ infantry: 0, pack: 0, armor: 0, flyer: 0, digger: 0, siege: 0, leech: 0, shaman: 0 });
+export const plainFoe = () => ({
+  layer: 'ground' as const, ward: 0, down: 0, wind: 0, goal: null, rise: 0, beam: null, fed: 0,
+  rage: 0, crack: 0, born: false, trick: 0, omen: 0, mark: null,
+});
+/** Поля башни, которых не было до пятой. */
+export const plainTower = () => ({ path: null, numb: 0, since: 0, dealt: 0, aided: 0, bosses: 0 });
+export const noFoes = () => ({ infantry: 0, pack: 0, armor: 0, flyer: 0, digger: 0, siege: 0, leech: 0, shaman: 0, warlord: 0, brood: 0, wyrm: 0, mole: 0 });
+export const noCombos = () => ({ shatter: 0, spread: 0, crack: 0 });
 export const noSpells = () => ({ meteor: 0, quake: 0, dome: 0, tide: 0 });
 /** null — партия устарела: карту можно сыграть заново. */
 export function liftState(s: State): State | null {
@@ -35,9 +41,10 @@ export function liftState(s: State): State | null {
   return {
     ...s,
     v: STATE_V,
-    towers: s.towers.map(t => ({ ...t, target: t.target ?? null, heat: t.heat ?? 0 })),
+    towers: s.towers.map(t => ({ ...plainTower(), ...t, target: t.target ?? null, heat: t.heat ?? 0 })),
     relays: (s.relays ?? []).map(r => ({ ...r, crest: r.crest ?? false })),
     enemies: s.enemies.map(e => ({ ...e, ...plainFoe(), ...e })),
+    fires: s.fires.map(f => ({ ...f, fanned: f.fanned ?? false })),
     domes: s.domes ?? [],
     meteors: s.meteors ?? [],
     lobs: s.lobs ?? [],
@@ -47,9 +54,14 @@ export function liftState(s: State): State | null {
       ...s.stats,
       relays: s.stats.relays ?? 0,
       kills: { ...noFoes(), ...s.stats.kills },
-      harm: s.stats.harm ?? noFoes(),
-      broke: s.stats.broke ?? noFoes(),
+      harm: { ...noFoes(), ...s.stats.harm },
+      broke: { ...noFoes(), ...s.stats.broke },
       casts: s.stats.casts ?? noSpells(),
+      combos: { ...noCombos(), ...s.stats.combos },
+      fallen: s.stats.fallen ?? [],
+      bosses: s.stats.bosses ?? [],
+      // здоровье замка в прежних партиях не записывали: −1 — не знаем
+      reports: s.stats.reports.map(r => ({ ...r, hp: r.hp ?? -1 })),
     },
     crystals: s.crystals.map(c => ({ ...c, via: c.via ?? [] })),
   };

@@ -3,7 +3,7 @@ import { rng } from '../core/anim';
 import { traits, type Face } from '../sim/face';
 import { Sight } from '../sim/sight';
 import { SINCE } from '../sim/numbers';
-import type { EnemyKind, Level, ModifierId, State, TowerKind } from '../sim/schema';
+import type { EnemyKind, Level, ModifierId, State, TowerKind, TroopKind } from '../sim/schema';
 
 /** Условие карты: about — одной строкой, bad и good — чем грозит и чем помогает. */
 export const MODIFIERS: Record<ModifierId, { name: string; about: string; bad: string; good: string }> = {
@@ -172,13 +172,13 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
   return { line, advice, blind };
 }
 /** Кто из новых врагов ходит сюда чаще других: по весам самой карты, на прежних картах строки нет. */
-const GUESTS: Partial<Record<EnemyKind, string>> = {
+const GUESTS: Partial<Record<TroopKind, string>> = {
   flyer: 'зачастят летуны: понадобится Вихрь',
   digger: 'зачастят землекопы: понадобится Глубина',
   leech: 'зачастят пожиратели: уводите от них луч',
 };
 function guests(l: Level): MapNote | null {
-  const often = (Object.keys(GUESTS) as EnemyKind[]).find(k => l.mission.enemyWeights[k] >= 2);
+  const often = (Object.keys(GUESTS) as TroopKind[]).find(k => l.mission.enemyWeights[k] >= 2);
   return often ? { icon: often, text: `С ${SINCE[often]}-й волны ${GUESTS[often]}` } : null;
 }
 /** До четырёх строк карточки: что в карте особенного и что с этим делать. Сначала то, что сильнее меняет игру. */

@@ -29,6 +29,10 @@ export const HABIT: Record<EnemyKind, Habit> = {
   siege: { stride: 0.9, cue: { wind: 0.7, back: 1.3 }, shade: 1.5, lies: 2, hop: 0.3 },
   leech: { stride: 1, cue: { wind: 0.2, back: 0.4 }, shade: 1.1, lies: DIE - 1, hop: 0.7 },
   shaman: { stride: 1.1, cue: { wind: 0.25, back: 0.5 }, shade: 1, lies: DIE - 1, hop: 0.7 },
+  warlord: { stride: 1.4, cue: { wind: 0.5, back: 0.8 }, shade: 2, lies: 2, hop: 0.2 },
+  brood: { stride: 1.4, cue: { wind: 0.3, back: 0.5 }, shade: 2.2, lies: 2, hop: 0.3 },
+  wyrm: { stride: 1, cue: { wind: 0.4, back: 0.6 }, shade: 2.2, lies: DIE - 1, hop: 0 },
+  mole: { stride: 1.2, cue: { wind: 0.4, back: 0.6 }, shade: 2.2, lies: 2, hop: 0.2 },
 };
 const GRAVITY = 9,
   /** Насколько пикирует, клеток вниз и вперёд. */

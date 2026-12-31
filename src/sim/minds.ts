@@ -21,9 +21,10 @@ function closest(b: Battle, e: Enemy, r: number, ok: (p: Post) => boolean = () =
 /** Летун: прямо к замку поверх всего; часть сворачивает к башням по дороге. */
 export function fly(b: Battle, e: Enemy, ev: SimEvent[]) {
   const c = b.level.castle,
-    f = N.FOE.flyer;
+    f = N.FOE[e.kind],
+    wyrm = e.kind === 'wyrm';
   if (typeof e.prey === 'number' && !b.posts.has(e.prey)) e.prey = null;
-  if (e.prey === null && N.own(e.id * 5) < N.FLYER.hunts) e.prey = closest(b, e, N.FLYER.near)?.id ?? null;
+  if (e.prey === null && (wyrm || N.own(e.id * 5) < N.FLYER.hunts)) e.prey = closest(b, e, N.FLYER.near)?.id ?? null;
   const post = typeof e.prey === 'number' ? b.posts.get(e.prey)! : null,
     // у каждого своё место в воздухе вокруг цели
     a = N.own(e.id) * Math.PI * 2,
@@ -33,7 +34,7 @@ export function fly(b: Battle, e: Enemy, ev: SimEvent[]) {
     dx = x - e.x,
     dz = z - e.z,
     d = Math.hypot(dx, dz),
-    v = f.speed * (e.chill > 0 ? N.FROST.slow : 1) * STEP;
+    v = f.speed * (e.chill > 0 ? N.FROST.slow : e.rage > 0 ? N.RAGE.speed : 1) * STEP;
   if (d > 0.25) {
     e.act = 'walk';
     b.turn(e, dx, dz);
@@ -106,7 +107,7 @@ export function dig(b: Battle, e: Enemy, ev: SimEvent[]) {
     e.rise = N.DIGGER.rise;
     return;
   }
-  const v = Math.min(d, N.FOE.digger.speed * STEP);
+  const v = Math.min(d, N.FOE[e.kind].speed * STEP);
   b.turn(e, dx, dz);
   e.x += (dx / (d || 1)) * v;
   e.z += (dz / (d || 1)) * v;

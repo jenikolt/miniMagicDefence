@@ -1,6 +1,7 @@
 // Режиссёр звука: события правил и состояние боя → голоса, петли, музыка.
 import type { Audio, Ctx, Events, Level, SimEvent } from '../core/types';
 import type { Crystal, EnemyKind, State, Tower } from '../sim/schema';
+import { isBoss } from '../sim/bosses';
 import { groundY } from '../core/layout';
 import { Bank } from './bank';
 import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
@@ -24,7 +25,7 @@ const SPELLS = new Set<string>(['cast_meteor', 'impact', 'cast_quake', 'cast_dom
 const ROAR: Partial<Record<RecordName, number>> = { cast_meteor: 1, impact: 0.9, cast_quake: 1.1, cast_dome: 1, cast_tide: 1.5, wave: 2.3, calm: 2, source: 1.7, crystal: 1 };
 /** Осада: удар по замку раз в step звучит тяжело, и бой ему уступает; между такими — глуше, реже и с лёгкой уступкой. */
 const SIEGE = { step: 2.6, gap: [0.75, 1.15], soft: 0.92, wait: 1.15 } as const;
-const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2 };
+const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2, warlord: 6, brood: 6, wyrm: 6, mole: 6 };
 /** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
 export function threatOf(s: State, level: Level) {
   if (s.phase !== 'wave') return 0;
@@ -320,7 +321,8 @@ export class Sound implements Audio {
         if (this.clock - this.died < 0.085) break;
         if (
           this.play(
-            `die_${e.kind}`,
+            // голосов вожаков ещё нет: звукорежиссёр заменит
+            isBoss(e.kind) ? 'die_siege' : `die_${e.kind}`,
             'mob',
             Math.min(1.3, 0.85 + 0.15 * e.power),
             span(0.94, 1.06) / Math.min(1.2, 0.9 + 0.1 * e.power),

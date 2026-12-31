@@ -105,8 +105,8 @@ export function makeBot(M, sim, opt, seed) {
   }
   const dark = slots.filter(q => !sight.clear(c, q)), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const taken = q => [...s.towers, ...s.relays].some(t => t.cell.x === q.x && t.cell.z === q.z),
-    rangeOf = t => M.reach(t.kind, t.level, lift(hillAt(t.cell))),
-    heatAhead = t => s.next.groups.reduce((a, g) => a + (cover(t.cell, rangeOf(t), g.gate, t.kind) * g.count * M.FOE[g.kind].hp * g.power * M.FIT[t.kind][g.kind]) / 100, 0);
+    rangeOf = t => M.reach(t.kind, t.level, lift(hillAt(t.cell)), t.path),
+    heatAhead = t => s.next.groups.reduce((a, g) => a + (cover(t.cell, rangeOf(t), g.gate, t.kind) * g.count * M.FOE[g.kind].hp * g.power * M.fitOf(t, g.kind)) / 100, 0);
 
   function placeNow(kind) {
     const pool = (o.place === 'field' ? field : o.place === 'hill' ? slots : [...slots, ...field]).filter(q => !taken(q) && sim.route(q));
@@ -142,6 +142,8 @@ export function makeBot(M, sim, opt, seed) {
     const all = Object.values(o.mix).reduce((a, b) => a + b, 0);
     return Object.entries(o.mix).map(([k, w]) => [(w / all) * (s.towers.length + 1) - s.towers.filter(t => t.kind === k).length, k]).sort((a, b) => b[0] - a[0])[0][1];
   }
+  /** Путь: заданный стилем, наугад у новичка, иначе по тем, кто ходит. */
+  const pathOf = t => o.paths?.[t.kind] ?? (o.novice ? (R() < 0.5 ? 'a' : 'b') : M.bestPath(sim, t));
   function shop() {
     for (let guard = 0; guard < 40; guard++) {
       const wants = [], n = s.towers.length, beams = s.crystals.length;
@@ -162,8 +164,8 @@ export function makeBot(M, sim, opt, seed) {
         if (o.upgrades) {
           const w = M.threat(sim), all = Object.values(w).reduce((a, b) => a + b, 0);
           for (const t of s.towers) {
-            const fit = M.ENEMY_KINDS.reduce((a, e) => a + (w[e] * M.FIT[t.kind][e]) / all, 0), forge = t.level > 2 ? 1.7 : 1;
-            wants.push([(sim.price({ do: 'upgrade', tower: t.id }) * (o.w?.up ?? 1) * forge * 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, routes.reduce((a, _, g) => a + cover(t.cell, rangeOf(t), g, t.kind), 0) / 10)), { do: 'upgrade', tower: t.id }]);
+            const fit = M.ALL_KINDS.reduce((a, e) => a + (w[e] * M.fitOf(t, e)) / all, 0), forge = t.level > 2 ? 1.7 : 1;
+            wants.push([(sim.price({ do: 'upgrade', tower: t.id }) * (o.w?.up ?? 1) * forge * 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, routes.reduce((a, _, g) => a + cover(t.cell, rangeOf(t), g, t.kind), 0) / 10)), { do: 'upgrade', tower: t.id, ...(t.level === 2 ? { path: pathOf(t) } : {}) }]);
           }
         }
       }
@@ -189,7 +191,7 @@ export function makeBot(M, sim, opt, seed) {
   /** С призмами: каждый следующий луч туда, где от него больше пользы. */
   function share(heat) {
     sight.build(s.relays);
-    const want = new Map(), hot = s.towers.map(t => ({ id: t.id, h: heat(t) ** 0.5, got: 0, need: M.drain(t.kind, t.level) })).filter(q => q.h > 0),
+    const want = new Map(), hot = s.towers.map(t => ({ id: t.id, h: heat(t) ** 0.5, got: 0, need: M.drain(t.kind, t.level, t.path) })).filter(q => q.h > 0),
       hubs = s.relays.map(r => ({ id: r.id, crest: r.crest, to: sight.feeds(r.cell, s.towers).map(id => hot.find(q => q.id === id)).filter(Boolean) })).filter(q => q.to.length);
     // темя кормит само
     for (const r of hubs) if (r.crest) for (const q of r.to) q.got += sim.crest.gift / r.to.length;
@@ -238,7 +240,7 @@ export function makeBot(M, sim, opt, seed) {
     for (const e of s.enemies) {
       const d = Math.hypot(e.x - x, e.z - z);
       if (d > r + 1.2 || !can.includes(e.layer)) continue;
-      v += (d <= r ? 1 : 0.5) * Math.sqrt(e.hp + e.ward) * (e.layer === 'under' ? 1.5 : M.FIT[t.kind][e.kind]);
+      v += (d <= r ? 1 : 0.5) * Math.sqrt(e.hp + e.ward) * (e.layer === 'under' ? 1.5 : M.fitOf(t, e.kind));
     }
     return v ? Math.min(v, 60) * M.damageK(t.level) * (1.25 - (0.25 * t.mana) / t.maxMana) : 0;
   };

@@ -1,9 +1,9 @@
 // Что сейчас полезнее всего: чистая логика для подсказок. Интерфейс решает, как показать; бот «по_подсказкам» играет только по ней.
-import { bestCast, FIT, lackKind, STRAIGHT, threat } from './aid';
+import { bestCast, bestPath, fitOf, lackKind, STRAIGHT, threat } from './aid';
 import { bestMast } from './masts';
 import { lines, roads } from './roads';
 import { BEAM, FOE, lift, REACHES, reach } from './numbers';
-import { ENEMY_KINDS, type Cell, type Command, type Level, type Sim, type Tower, type TowerKind } from './schema';
+import { ALL_KINDS, type Cell, type Command, type Level, type Sim, type Tower, type TowerKind } from './schema';
 export interface Hint {
   /** relay — призма на темени накормит башни или, внизу, осветит закрытые места; cast — пора колдовать; dark — башня в тени утёса без луча: призму не ставили или её сломали. */
   why: 'relay' | 'dark' | 'free' | 'repair' | 'cover' | 'source' | 'crystal' | 'upgrade' | 'hungry' | 'double' | 'dry' | 'wall' | 'cast';
@@ -16,7 +16,7 @@ export interface Hint {
   broken?: boolean;
 }
 const top = (l: Level, c: Cell) => l.layers.height[c.z * l.size + c.x],
-  range = (l: Level, t: Tower) => reach(t.kind, t.level, lift(l, top(l, t.cell))),
+  range = (l: Level, t: Tower) => reach(t.kind, t.level, lift(l, top(l, t.cell)), t.path),
   /** Сколько клеток пути накрывает башня: для Вихря и Глубины путь — прямая, для остальных — дорога. */
   cover = (l: Level, gate: number, c: Cell, r: number, kind: TowerKind) =>
     (STRAIGHT[kind] ? lines(l)[gate] : roads(l)[gate].way).reduce((n, p) => n + +(Math.hypot(p.x - c.x - 0.5, p.z - c.z - 0.5) <= r), 0);
@@ -157,7 +157,7 @@ export function hint(sim: Sim): Hint | null {
         let n = 0;
         for (const e of s.enemies)
           if (REACHES[t.kind].includes(e.layer) && Math.hypot(e.x - t.cell.x - 0.5, e.z - t.cell.z - 0.5) <= r + 0.8)
-            n += FOE[e.kind].cost * e.power * Math.min(1.2, FIT[t.kind][e.kind]);
+            n += FOE[e.kind].cost * e.power * Math.min(1.2, fitOf(t, e.kind));
         return n;
       },
       hot = s.towers.map(t => {
@@ -213,11 +213,13 @@ export function hint(sim: Sim): Hint | null {
       });
       if (beams < 8) add(n > beams * 1.4 ? 0.5 : 1, { why: 'crystal', command: { do: 'crystal' } });
       for (const t of s.towers) {
-        const fit = ENEMY_KINDS.reduce((a, e) => a + (foes[e] * FIT[t.kind][e]) / all, 0),
+        // башня из старой партии: путь даром
+        if (t.level > 2 && !t.path) add(0, { why: 'upgrade', command: { do: 'upgrade', tower: t.id, path: bestPath(sim, t) } });
+        const fit = ALL_KINDS.reduce((a, e) => a + (foes[e] * fitOf(t, e)) / all, 0),
           road = l.gates.reduce((a, _, g) => a + (cover(l, g, t.cell, range(l, t), t.kind) * soon[g]) / calm, 0) / 10;
         add((t.level > 2 ? 1.36 : 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, road)), {
           why: 'upgrade',
-          command: { do: 'upgrade', tower: t.id },
+          command: { do: 'upgrade', tower: t.id, ...(t.level === 2 ? { path: bestPath(sim, t) } : {}) },
         });
       }
     }
