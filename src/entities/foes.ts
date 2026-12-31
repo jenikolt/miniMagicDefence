@@ -12,10 +12,12 @@ const MAX = 420, // 250 живых и лежащие
   LIE = 1.6, // секунд лежит и рассыпается
   /** Плавность на глаз: правила расталкивают толпу рывками, картинка догоняет их с этой скоростью, 1/с. */
   FOLLOW = 11,
-  /** Больше стольких белых вспышек разом — каждая слабее: удар по толпе не выбеливает её. */
-  BLINKS = 7,
+  /** Больше стольких вспышек разом — каждая слабее: удар по толпе не выбеливает её. */
+  BLINKS = 5,
+  /** Не чаще раза в столько секунд: под частым огнём враг не горит белым. */
+  AGAIN = 0.4,
   /** Радиус тени пехотинца, клетки. */
-  SHADE = 0.36;
+  SHADE = 0.4;
 const kinds = meta.kinds as Record<string, { base: number; h: number }>;
 /** Вид спрайта: пока нет своего — пехотинец. */
 const kindOf = (k: EnemyKind) => kinds[k] ?? kinds.infantry;
@@ -41,6 +43,14 @@ interface Foe {
   /** Высота, удар, падение — всё, чего нет в правилах. */
   m: Moves;
   flash: number;
+  /** Секунд до новой вспышки. */
+  rest: number;
+  /** 0..1 — видна ли полоска здоровья (bars.ts). */
+  tell: number;
+  /** Идёт один, а не в толпе. */
+  lone: boolean;
+  /** 0 — полоска короткая, 1 — полная. */
+  long: number;
   chill: number;
   burn: number;
   power: number;
@@ -55,14 +65,25 @@ interface Foe {
   rz: number;
   ox: number;
   oz: number;
+  vx: number;
+  vz: number;
+  still: boolean;
+  busy: boolean;
+  tx: number;
+  tz: number;
+  far: number;
+  way: number;
+  room: number;
+  near: number;
   /** Свой оттенок: соседи не сливаются. */
   tone: number;
 }
 const VERT = `
-attribute vec3 iPos;attribute float iFrame;attribute vec4 iTint;attribute vec2 iMore;
+attribute vec3 iPos;attribute float iFrame;attribute vec4 iTint;attribute vec3 iMore;
 uniform vec2 res,sheet;uniform float size,grow;uniform vec2 foot;uniform vec3 lp[6],lc[6];
-varying vec2 vUv;varying vec4 vTint;varying vec3 vLit;varying float vFade;varying vec2 vPx,vShift;varying float vGlow;
+varying vec2 vUv;varying vec4 vTint;varying vec3 vLit;varying float vFade;varying vec2 vPx,vShift;varying float vGlow,vEdge;
 void main(){
+  vEdge=iMore.z;
   // уходящий в землю опускается, а всё ниже её линии срезано
   float sunk=iMore.x;vec2 at=vec2(position.x,max(position.y,(foot.y*min(1.,sunk*.3)+sunk)/size*step(.5,sunk)));
   vec4 c=projectionMatrix*viewMatrix*vec4(iPos,1.);
@@ -85,18 +106,26 @@ void main(){vec4 t=texture2D(map,vUv);if(t.a<.5||h(vPx)<vFade)discard;
   // магия на спрайте: разгораются только яркие насыщенные пиксели
   float hi=max(t.r,max(t.g,t.b)),lo=min(t.r,min(t.g,t.b));c+=t.rgb*vGlow*1.6*smoothstep(.3,.6,hi-lo);
   if(vFade>0.&&h(vPx)<vFade+.12)c=vec3(2.2,1.6,.8);
-  gl_FragColor=vec4(mix(c,vec3(1.6),vTint.a),1.);}`;
+  // вспышка: свой цвет ярче и чуть белого, тёмный контур остаётся тёмным
+  c+=(t.rgb*1.7+.35)*vTint.a*1.7*smoothstep(.015,.09,hi);
+  gl_FragColor=vec4(c,1.);}`;
 /** Тот же силуэт в карту сдвигов; закрытое другими отбрасывается по глубине кадра. */
 const MOVE = `
 uniform sampler2D map,dep;varying vec2 vUv;varying float vFade;varying vec2 vPx,vShift;
 float h(vec2 p){return fract(sin(dot(floor(p),vec2(12.9,78.2)))*43758.5);}
 void main(){if(texture2D(map,vUv).a<.5||h(vPx)<vFade||abs(texelFetch(dep,ivec2(gl_FragCoord.xy),0).r-gl_FragCoord.z)>1e-4)discard;
   gl_FragColor=vec4(vShift,gl_FragCoord.z,1.);}`;
-const GHOST = `uniform sampler2D map;uniform vec3 ghost;varying vec2 vUv;varying float vFade;varying vec4 vTint;varying vec3 vLit;varying vec2 vPx;
-void main(){/* через клетку: видно и врага, и то, за чем он */if(texture2D(map,vUv).a<.5||vFade>0.||mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5)discard;gl_FragColor=vec4(ghost,1.);}`;
-const SHADOW_V = `attribute vec4 iShade;varying vec2 v;varying float k;
-void main(){v=position.xy;float r=floor(iShade.w)/100.;k=fract(iShade.w);gl_Position=projectionMatrix*viewMatrix*vec4(iShade.xyz+vec3(position.x*r,.03,position.y*r),1.);}`;
-const SHADOW_F = `varying vec2 v;varying float k;void main(){if(dot(v,v)>1.||k<.02)discard;gl_FragColor=vec4(vec3(.02,.02,.06)*step(k,.43),k);}`;
+/** За преградой: тонкий контур и едва заметная заливка. Смешивание по наибольшему — в толпе заливка не густеет. */
+const GHOST = `uniform sampler2D map;uniform vec2 sheet;uniform vec3 ghost;varying vec2 vUv;varying float vFade,vEdge;
+float a(float x,float y){return texture2D(map,vUv+vec2(x,y)/sheet).a;}
+void main(){if(vFade>0.||a(0.,0.)<.5)discard;
+  float edge=1.-step(.5,min(min(a(1.,0.),a(-1.,0.)),min(a(0.,1.),a(0.,-1.))));gl_FragColor=vec4(ghost*mix(.13,vEdge,edge),0.);}`;
+/** Идущий по земле отбрасывает тень от солнца, вправо; у летуна (знак минус) — ровный круг под брюхом. */
+const SHADOW_V = `attribute vec4 iShade;varying vec2 v;varying float k,fly;
+void main(){v=position.xy;float w=abs(iShade.w),r=floor(w)/100.;k=fract(w);fly=step(iShade.w,0.);
+  vec2 d=vec2(.93,-.37),o=v*r;if(fly<.5)o+=d*(dot(v,d)*.55+.42)*r;
+  gl_Position=projectionMatrix*viewMatrix*vec4(iShade.xyz+vec3(o.x,.03,o.y),1.);}`;
+const SHADOW_F = `varying vec2 v;varying float k,fly;void main(){if(dot(v,v)>1.||k<.02)discard;gl_FragColor=vec4(vec3(.004,.004,.012)*(1.-fly),k);}`;
 export class Foes {
   private map = new Map<number, Foe>();
   private list: Foe[] = [];
@@ -105,8 +134,8 @@ export class Foes {
   private pos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
   private frame = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1);
   private tint = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
-  /** Сколько пикселей фигуры под землёй; накал магии. */
-  private more = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2);
+  /** Сколько пикселей фигуры под землёй; накал магии; сила контура за преградой: в толпе слабее, линии соседей ложатся друг на друга. */
+  private more = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
   /** Тень: место на земле; сотые доли радиуса + густота. */
   private shade = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
   private all = [this.pos, this.frame, this.tint, this.more, this.shade];
@@ -131,7 +160,7 @@ export class Foes {
       lp: { value: v3() },
       lc: { value: v3() },
       day: { value: new THREE.Color(1.05, 1.0, 1.0) },
-      ghost: { value: new THREE.Color(0.3, 0.07, 0.11) },
+      ghost: { value: new THREE.Color(0.62, 0.13, 0.16) },
     };
     const foot = meta.foot[1] / meta.size;
     for (const a of this.all) a.setUsage(THREE.DynamicDrawUsage);
@@ -154,7 +183,7 @@ export class Foes {
     };
     // силуэт проверяется против холмов и построек, поэтому рисуется до самих врагов
     add(this.disc, SHADOW_V, SHADOW_F, 1, { transparent: true, depthWrite: false });
-    add(this.geo, VERT, GHOST, 2, { depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: true });
+    add(this.geo, VERT, GHOST, 2, { depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
     add(this.geo, VERT, BODY, 3, { transparent: true });
     add(this.geo, VERT, MOVE, 1, { depthTest: false, depthWrite: false, blending: THREE.NoBlending }, ctx.stage.movers);
     ctx.stage.scene.traverse(o => (o as THREE.PointLight).isPointLight && this.lights.push(o as THREE.PointLight));
@@ -164,8 +193,9 @@ export class Foes {
     this.list.length = 0;
     for (const e of this.ctx.sim.state.enemies) this.add(e);
     // продолженная партия: строй уже разошёлся
-    for (let i = 0; i < 40; i++) this.crowd.step(this.list, this.ctx.sim.level);
+    for (let i = 0; i < 50; i++) this.crowd.step(this.list, this.ctx.sim.level, true);
     for (const f of this.list) {
+      f.vx = f.vz = 0;
       f.x = f.px = f.nx = f.rx + f.ox;
       f.z = f.pz = f.nz = f.rz + f.oz;
     }
@@ -176,26 +206,44 @@ export class Foes {
   private add(e: Enemy) {
     const h = kindOf(e.kind).h,
       m = new Moves(e.kind, e.id, e.layer, this.roofs),
-      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h, layer: e.layer, rx: e.x, rz: e.z, ox: (own(e.id) - 0.5) * 0.5, oz: (own(e.id * 3) - 0.5) * 0.5, tone: 0.84 + 0.26 * own(e.id * 5) };
+      f: Foe = { id: e.id, kind: e.kind, x: e.x, y: 0, z: e.z, px: e.x, pz: e.z, nx: e.x, nz: e.z, dir: e.dir, face: sector(e.dir), walk: (e.id * 0.37) % 1, m, flash: 0, chill: 0, burn: 0, power: e.power, hp: 1, dead: -1, seen: true, act: e.act, h, layer: e.layer, rx: e.x, rz: e.z, ox: (own(e.id) - 0.5) * 0.5, oz: (own(e.id * 3) - 0.5) * 0.5, vx: 0, vz: 0, still: false, busy: false, tx: 0, tz: 0, far: -1, way: 0, room: 0.7 + 0.65 * own(e.id * 11), near: 0, rest: 0, tell: 0, lone: false, long: 0, tone: 0.84 + 0.26 * own(e.id * 5) };
     m.settle(e);
     f.y = m.y;
+    this.aim(f, e);
     this.map.set(e.id, f);
     this.list.push(f);
     return f;
+  }
+  /** Стоит ли и до кого должен доставать: строй не уводит бьющего от его цели. */
+  private aim(f: Foe, e: Enemy) {
+    f.still = e.act !== 'walk' || e.down > 0;
+    f.busy = f.m.hit >= 0 || f.m.drink > 0.5 || e.down > 0;
+    f.far = -1;
+    if (e.act !== 'hit' || e.kind === 'siege' || e.prey === null || e.prey === 'beam') return;
+    const c = this.ctx.sim.level.castle,
+      p = e.prey === 'castle' ? c : this.roofs.spot(e.prey as number);
+    if (!p) return;
+    f.tx = p.x + 0.5;
+    f.tz = p.z + 0.5;
+    f.far = Math.hypot(f.tx - e.x, f.tz - e.z) + 0.15;
   }
   /** После каждого шага правил: запомнить прежнее и новое место. */
   step() {
     for (const e of this.ctx.sim.state.enemies) {
       const f = this.map.get(e.id) ?? this.add(e);
       f.layer = e.layer;
+      if (e.act === 'walk') f.way += Math.hypot(e.x - f.rx, e.z - f.rz);
       f.rx = e.x;
       f.rz = e.z;
+      this.aim(f, e);
       f.act = e.act;
       f.m.take(e);
       f.chill = e.chill;
       f.burn = e.burn;
       f.hp = e.hp / e.maxHp;
-      f.dir += turn(e.dir - f.dir) * 0.25;
+      // бьющий смотрит на цель с того места, где показан
+      const to = f.far >= 0 ? Math.atan2(f.tx - f.nx, f.tz - f.nz) : e.dir;
+      f.dir += turn(to - f.dir) * 0.25;
     }
     this.crowd.step(this.list, this.ctx.sim.level);
     for (const f of this.list) {
@@ -214,7 +262,9 @@ export class Foes {
   }
   hurt(id: number) {
     const f = this.map.get(id);
-    if (f) f.flash = Math.max(f.flash, 0.75);
+    if (!f || f.rest > 0) return;
+    f.flash = 0.6;
+    f.rest = AGAIN;
   }
   die(id: number) {
     const f = this.map.get(id);
@@ -229,7 +279,7 @@ export class Foes {
       gone = false,
       blinks = 0;
     for (const f of this.list) if (f.flash > 0.1) blinks++;
-    const blink = (calm ? 0.3 : 0.8) * Math.min(1, BLINKS / (blinks || 1));
+    const blink = (calm ? 0.25 : 0.8) * Math.min(1, BLINKS / (blinks || 1));
     for (const f of this.list) {
       if (f.dead >= 0) {
         f.dead += game;
@@ -242,12 +292,13 @@ export class Foes {
           z = damp(f.z, f.pz + (f.nz - f.pz) * alpha, FOLLOW, game);
         // ноги идут ровно столько, сколько прошло тело; крылья машут и на месте
         if (f.kind === 'flyer') f.walk = (f.walk + game * f.m.flaps()) % 1;
-        else if (f.act === 'walk' && f.m.down <= 0) f.walk = (f.walk + Math.hypot(x - f.x, z - f.z) / HABIT[f.kind].stride) % 1;
+        else if (f.m.hit < 0 && f.m.down <= 0) f.walk = (f.walk + Math.hypot(x - f.x, z - f.z) / HABIT[f.kind].stride) % 1;
         f.x = x;
         f.z = z;
         if (Math.abs(turn(f.dir - Math.PI / 4 - (f.face * Math.PI) / 4)) > Math.PI / 8 + 0.14) f.face = sector(f.dir);
       }
-      f.flash = Math.max(0, f.flash - dt * 6);
+      f.flash = Math.max(0, f.flash - dt * 5);
+      f.rest = Math.max(0, f.rest - dt);
       const m = f.m;
       m.update(game, f.x, f.z, f.dir, f.act === 'walk', f.dead >= 0);
       f.y = m.y + m.bob(f.walk);
@@ -260,10 +311,10 @@ export class Foes {
       const up = Math.max(0, f.y - m.ground),
         // тень летуна гуще прочих: по ней видно, что он в воздухе и над каким местом
         wide = f.kind === 'flyer' ? 1 - 0.1 * Math.cos(f.walk * Math.PI * 2) : 1,
-        dark = fade > 0.4 ? 0 : (f.kind === 'flyer' ? Math.max(0.45, 0.95 / (1 + up * 0.18)) : 0.42 / (1 + up)) * (1 - m.sink) * (m.ground > this.roofs.ground(m.shx, m.shz) + 0.1 ? 0.55 : 1); // на крыше замка бледнее: край круга висит над стеной
+        dark = fade > 0.4 ? 0 : (f.kind === 'flyer' ? Math.max(0.45, 0.95 / (1 + up * 0.18)) : 0.68 / (1 + up)) * (1 - m.sink) * (m.ground > this.roofs.ground(m.shx, m.shz) + 0.1 ? 0.55 : 1); // на крыше замка бледнее: край круга висит над стеной
       this.pos.setXYZ(n, f.x + Math.sin(f.dir) * m.push, f.y, f.z + Math.cos(f.dir) * m.push);
-      this.more.setXY(n, m.sink > 0 ? Math.round(ease.in(m.sink) * f.h * PPU_Y) : 0, m.glow);
-      this.shade.setXYZW(n, m.shx, m.ground, m.shz, Math.round(SHADE * HABIT[f.kind].shade * wide * 100) + dark);
+      this.more.setXYZ(n, m.sink > 0 ? Math.round(ease.in(m.sink) * f.h * PPU_Y) : 0, m.glow, 1 - 0.84 * clamp((f.near - 1) / 7, 0, 1));
+      this.shade.setXYZW(n, m.shx, m.ground, m.shz, (f.kind === 'flyer' ? -1 : 1) * (Math.round(SHADE * HABIT[f.kind].shade * wide * 100) + dark));
       this.frame.setX(n, kindOf(f.kind).base + f.face * meta.cols + k + fade);
       const q = f.tone;
       this.tint.setXYZW(n, q * (1 - cold * 0.45) * (1 + hot * 0.5), q * (1 - cold * 0.1 - hot * 0.12), q * (1 + cold * 0.45) * (1 - hot * 0.35), f.flash * blink);

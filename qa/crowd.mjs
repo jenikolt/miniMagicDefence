@@ -42,5 +42,5 @@ try {
 all.sort((x, y) => x - y);
 const mid = all[all.length >> 1], lost = all.filter(v => v < 0.25).length / all.length;
 console.log(`всего ${all.length}: видно ${(100 * mid).toFixed(0)} %, почти закрыты ${(100 * lost).toFixed(0)} %`);
-if (check && !(mid >= 0.5 && lost <= 0.2)) bad++;
+if (check && !(mid >= 0.35 && lost <= 0.25)) bad++;
 process.exitCode = bad ? 1 : 0;

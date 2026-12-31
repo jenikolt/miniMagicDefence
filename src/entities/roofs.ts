@@ -11,6 +11,7 @@ export class Roofs {
   /** Высоты замка от его основания; модель одна, меряем один раз. */
   private castle: Float32Array | null = null;
   private posts = new Uint8Array(0);
+  private spots = new Map<number, { x: number; z: number }>();
   constructor(private ctx: Ctx) {}
   measure(castle: THREE.Object3D, source: THREE.Object3D | null) {
     if (this.castle) return;
@@ -39,7 +40,16 @@ export class Roofs {
       n = level.size * level.size;
     if (this.posts.length !== n) this.posts = new Uint8Array(n);
     else this.posts.fill(0);
-    for (const l of [state.towers, state.relays]) for (const p of l) this.posts[p.cell.z * level.size + p.cell.x] = 1;
+    this.spots.clear();
+    for (const l of [state.towers, state.relays])
+      for (const p of l) {
+        this.posts[p.cell.z * level.size + p.cell.x] = 1;
+        this.spots.set(p.id, p.cell);
+      }
+  }
+  /** Клетка башни или призмы. */
+  spot(id: number) {
+    return this.spots.get(id) ?? null;
   }
   ground(x: number, z: number) {
     return groundY(this.ctx.sim.level, x, z);

@@ -30,7 +30,7 @@ export function createEntities(ctx: Ctx): Entities {
     update(dt, time, game) {
       foes.update(dt, game);
       builds.update(dt, time, game);
-      bars.update(foes, time);
+      bars.update(foes, dt, time);
     },
     muzzle: id => builds.muzzle(id),
     crystal: id => builds.crystal(id),
