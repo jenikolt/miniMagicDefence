@@ -1,5 +1,5 @@
 // Галерея: все важные кадры за один проход, два браузера сразу. Одни и те же позы до и после правки.
-// node qa/gallery.mjs --name=base4 [--only=late,towers,m-] [--list] — пишет qa/shots/<name>-<поза>.png и листы <name>-sheet-<группа>.png
+// node qa/gallery.mjs --name=base4 [--only=late,towers,m-] [--list] [--grey] — пишет qa/shots/<name>-<поза>.png и листы <name>-sheet-<группа>.png, с --grey ещё и серые
 import { chromium } from 'playwright-core';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -20,6 +20,9 @@ const FOES = `const s=P.createSim(P.makeLevel(7));s.level.layers.height.fill(0);
   s.state.enemies.length=Math.min(32,s.state.enemies.length);const K=ALL;let i=0;for(const e of s.state.enemies){const k=K[i%8],r=(i/8)|0;e.kind=k;e.layer=k==='flyer'?'air':'ground';e.x=33+(i%8)*1.25-r*1.5;e.z=36-(i%8)*1.25-r*1.5;e.dir=r*Math.PI/2+.3;i++}
   s.step=()=>[];c.use(s);c.stage.look(35.5,29,1);`;
 const spell = (k, w = 0) => `P.crowd(s,90,ALL);c.use(s);const m=s.level.castle;s.state.store.max=s.state.store.mana=999;${w ? `for(const e of s.state.enemies)e.ward=e.maxHp*.4;` : ''}const e=s.state.enemies.filter(e=>Math.hypot(e.x-m.x,e.z-m.z)<9)[3];const r=s.act({do:'cast',spell:'${k}',at:{x:e.x,z:e.z}});if(!r.ok)console.warn(r.why);c.stage.look((e.x+m.x)/2,(e.z+m.z)/2,1);`;
+/** Заклинание посреди настоящей поздней волны: по самому густому месту у замка. */
+const war = k => `const m=s.level.castle,E=s.state.enemies.filter(e=>Math.hypot(e.x-m.x,e.z-m.z)<11&&e.layer!=='under');s.state.store.max=s.state.store.mana=999;for(const q in s.state.cool)s.state.cool[q]=0;
+  let at=null,n=-1;for(const e of E){const q=E.filter(o=>Math.hypot(o.x-e.x,o.z-e.z)<2.2).length;if(q>n)n=q,at={x:e.x,z:e.z};}const r=s.act({do:'cast',spell:'${k}',at});if(!r.ok)console.warn('${k}',r.why);`;
 /** t — секунд до кадра; late — снимок настоящей партии; js — подготовка (P, c, s, ALL). */
 const POSES = {
   'calm': { ...PC, seed: 5, js: `c.run.paused=true`, t: 0.5 },
@@ -36,6 +39,8 @@ const POSES = {
   'spell-quake': { ...PC, set: 1, js: spell('quake'), t: 0.4 },
   'spell-dome': { ...PC, set: 1, js: spell('dome'), t: 1 },
   'spell-tide': { ...PC, set: 1, js: spell('tide'), t: 0.8 },
+  'war-meteor': { ...PH, late: '7:22', t: 5, then: war('meteor'), t2: 1.1 }, 'war-quake': { ...PH, late: '7:22', t: 5, then: war('quake'), t2: 0.4 },
+  'war-dome': { ...PH, late: '7:22', t: 5, then: war('dome'), t2: 1 }, 'war-tide': { ...PH, late: '7:22', t: 5, then: war('tide'), t2: 0.8 },
   'late7': { ...PC, late: '7:22', t: 6 }, 'late9': { ...PC, late: '9:24', t: 6 }, 'late33': { ...PC, late: '33:20', t: 6 },
   'late14': { ...PC, late: '14:16', t: 6 }, 'late5': { ...PC, late: '5:20', t: 6 }, 'late2': { ...PC, late: '2:22', t: 6 },
   'm-late7': { ...PH, late: '7:22', t: 6 }, 'm-late9': { ...PH, late: '9:24', t: 6 }, 'm-late5': { ...PH, late: '5:20', t: 6 }, 'm-late2': { ...PH, late: '2:22', t: 6 },
@@ -69,12 +74,13 @@ async function lane(list) {
         let s=c.sim;const m=s.level.castle,ALL=['infantry','pack','armor','flyer','digger','siege','leech','shaman'];c.stage.look(m.x+.5,m.z+.5,1);
         ${q.set ? `s.state.points+=5000;s.level.hills.flatMap(h=>h.slots.slice(0,1)).sort((p,q)=>Math.hypot(p.x-m.x,p.z-m.z)-Math.hypot(q.x-m.x,q.z-m.z)).slice(0,6).forEach((cell,i)=>s.act({do:'build',kind:['spark','flame','frost','ray','gale','depth'][i],cell}));c.flush();` : ''}
         {${q.js ?? ''}}})()`);
+      if (q.then) await p.evaluate(`(()=>{for(let i=0;i<${Math.round(q.t * 30)};i++)__mmd.tick(1/30);const P=__mmd,c=P.ctx,s=c.sim;{${q.then}}})()`);
       info[k] = await p.evaluate(async n => {
         for (let i = 0; i < n; i += 15) { for (let j = 0; j < Math.min(15, n - i); j++) __mmd.tick(1 / 30); await new Promise(r => setTimeout(r)); }
         const shade = __mmd.step(1 / 30, 1, true);
         for (let i = 0; i < 3; i++) __mmd.step(1 / 300, 1, false); // счётчик теней доживает
         return { тени: shade.calls, ...__mmd.step(1 / 300, 1, false) };
-      }, Math.round(q.t * 30));
+      }, Math.round((q.t2 ?? q.t) * 30));
       await p.screenshot({ path: path.join(OUT, `${name}-${k}.png`) });
     }
   } finally {
@@ -93,5 +99,6 @@ for (const [g, list] of Object.entries(groups)) {
   const W = list[0][1].h > list[0][1].w ? 500 : 960, H = Math.round((W * list[0][1].h) / list[0][1].w), C = W < 600 ? 3 : 2;
   const im = await Promise.all(list.map(([k]) => sharp(path.join(OUT, `${name}-${k}.png`)).resize(W, H).toBuffer()));
   await sharp({ create: { width: W * C, height: H * Math.ceil(im.length / C), channels: 3, background: '#333' } }).composite(im.map((input, i) => ({ input, left: (i % C) * W, top: ((i / C) | 0) * H }))).png().toFile(path.join(OUT, `${name}-sheet-${g}.png`));
+  if ('grey' in a) await sharp(path.join(OUT, `${name}-sheet-${g}.png`)).greyscale().toFile(path.join(OUT, `${name}-grey-${g}.png`));
   console.log(`qa/shots/${name}-sheet-${g}.png: ${list.map(q => q[0]).join(', ')}`);
 }
