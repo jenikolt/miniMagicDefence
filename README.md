@@ -45,8 +45,8 @@ pnpm run qa                    # полная партия мышью и кас�
 node qa/novice.mjs             # новичок: нажимает только подсвеченное; --taught — без учебной карты
 node qa/vault.mjs              # карты и партии: сохранение, удаление, старые записи
 node qa/smooth.mjs             # плавность врагов по готовой картинке
-node qa/guide.mjs              # справочник; qa/intro.mjs — знакомство с каждым врагом
-node qa/bots.mjs --games=60 --check   # баланс; ещё spread, prism, answers, styles
+node qa/guide.mjs              # справочник; qa/intro.mjs — знакомство с каждым врагом; qa/advice.mjs — советы успевают прочесть, клавиши и окна
+node qa/bots.mjs --games=60 --check   # баланс; ещё spread, prism, answers, styles; need --kind=ray — нужна ли башня
 pnpm run cpu                   # нагрузка при 250 врагах
 pnpm run build && node qa/offline.mjs   # после сборки ещё qa/legacy.mjs и qa/freeze.mjs
 pnpm run shot --name=x --set=1 --crowd=120

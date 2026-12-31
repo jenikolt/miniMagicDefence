@@ -26,7 +26,7 @@
 
 | Путь | Владелец |
 |---|---|
-| `src/sim` (кроме `schema.ts`), `src/game/content.ts`, `content-map.ts`, `qa/{rules,sky}.test.mjs`, `qa/{bots,brain,styles,weak,spread,prism,answers,maps}.mjs`, `docs/GAME.md` | геймдизайнер |
+| `src/sim` (кроме `schema.ts`), `src/game/content.ts`, `content-map.ts`, `qa/{rules,sky}.test.mjs`, `qa/{bots,brain,styles,weak,spread,prism,answers,maps,need}.mjs`, `docs/GAME.md` | геймдизайнер |
 | `src/art`, `src/ui/icons.ts`, `assets/textures`, `docs/ART.md` | художник |
 | `src/world`, `tools/blender/w_*.py`, `assets/models/land.glb`, `docs/WORLD.md` | архитектор |
 | `tools/blender/k_*.py`, `e_*.py`, `sprites.py`, `assets/models/keep.glb`, `assets/sprites`, `docs/MODELS.md` | модельер |
@@ -111,6 +111,8 @@
 
 - Кнопки не меньше 44 пикселей. Подписи и метки на карте касаний не перехватывают: башня под ними и перетаскивание важнее; что подпись открывает, решает `play.who`. Исключение — стрелка у края экрана.
 - Окно (`ui.modal`) ставит бой на паузу. Окно, открытое касанием карты, не должно ловить щелчок от того же касания.
+- Под открытым окном клавиши боя молчат, Esc нажимает его кнопку `data-esc`. Окно с крестиком собирает `head()` из `dom.ts`.
+- Очередь слов в `coach()`: прорыв, затем знакомство с новым врагом (8 с), затем урок, затем совет. Урок и совет держатся не меньше 4 с, если игрок ничего не сделал. На башню не зовём, пока в руке заклинание. Сторожит `qa/advice.mjs`.
 - Следующий шаг помечен `data-next`: его нажимает `qa/novice.mjs`, и нажатие обязано что-то менять.
 - Советы решает `src/sim/hint.ts`, слова — `src/game/advice.ts`, уроки — `LESSONS` в `content.ts`. Имена, описания и числа в справочнике берутся из `content.ts` и `numbers.ts`, копий не заводить. Все слова игры — в `content*.ts`, форма записей — в самих файлах.
 
