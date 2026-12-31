@@ -100,6 +100,42 @@ async function game(size, touch) {
     await tick(12);
     check('волна идёт', await get("t.phase==='wave'&&t.enemies.length>0"));
     await snap('wave');
+    // развилка: второй уровень кнопкой, путь — своей карточкой, выбор меняет имя и выстрел
+    await p.evaluate(() => { __mmd.ctx.sim.state.points += 3000; __mmd.stage.look(__mmd.ctx.sim.level.castle.x + 0.5, __mmd.ctx.sim.level.castle.z + 0.5, 1); });
+    await tick(0.2);
+    await p.evaluate(id => __mmd.game.play.select({ tower: id }), t1);
+    await tick(0.2);
+    check('на первом уровне развилки нет', !(await p.locator('#tray .path').count()));
+    await press('#tray .up');
+    await tick(0.6);
+    const ways = await p.evaluate(() => [...document.querySelectorAll('#tray .path')].map(e => { const q = e.getBoundingClientRect(); return { t: e.innerText.replace(/\n+/g, ' | '), in: q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.width >= 44, cut: [...e.children].some(c => c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).display !== 'inline') }; }));
+    check('два пути с ценой и пояснением, целиком на экране', ways.length === 2 && ways.every(w => w.in && !w.cut && /очк/.test(w.t) && /Сильна/.test(w.t)), JSON.stringify(ways));
+    await snap('fork');
+    if (!touch) {
+      await p.keyboard.press('u');
+      await tick(0.1);
+      check('U на развилке сама не выбирает, а просит выбрать', (await get(`pl.tower(${t1}).level===2`)) && /путь/.test(await p.evaluate(() => document.querySelector('#toast').textContent)));
+      await p.keyboard.press('c');
+    } else await press('#tray .path[data-path=b]');
+    await tick(0.7);
+    check('путь выбран, назад дороги нет', (await get(`pl.tower(${t1}).path==='b'&&pl.tower(${t1}).level===3`)) && !(await p.locator('#tray .path').count()));
+    check('имя пути в карточке', /·/.test(await p.evaluate(() => document.querySelector('#tray h3').textContent)));
+    await snap('path');
+    await p.evaluate(() => __mmd.game.play.select(null));
+    // вожак: здоровье в шапке, касание подводит камеру; замах и провалившаяся башня видны
+    await p.evaluate(id => { const s = __mmd.ctx.sim.state, e = s.enemies[0], m = __mmd.ctx.sim.level.castle; s.enemies.push({ ...e, id: s.nextId++, kind: 'warlord', x: m.x - 11, z: m.z + 11, hp: 900, maxHp: 1000, trick: 0.05, prey: null });
+      // трубить есть кому: рядом войско
+      for (let i = 0; i < 6; i++) s.enemies.push({ ...e, id: s.nextId++, kind: 'infantry', x: m.x - 11 + (i % 3), z: m.z + 12 + (i >> 1) * 0.5, prey: null });
+      s.towers.find(t => t.id === id).numb = 3; }, t1);
+    await tick(0.7);
+    check('вожак в шапке, замах мигает', await p.evaluate(() => { const b = document.querySelector('.lord'); const q = b?.getBoundingClientRect(); return !!b && b.classList.contains('omen') && q.right <= innerWidth && b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }), JSON.stringify(await get("t.enemies.filter(e=>e.kind==='warlord')")));
+    check('у молчащей башни метка', !!(await p.locator('.mark.numb').count()));
+    await snap('boss');
+    await press('.lord');
+    check('касание вожака подводит к нему камеру', await p.evaluate(() => { const P = __mmd, e = P.ctx.sim.state.enemies.find(e => e.kind === 'warlord'), v = P.stage.project(e.x, 0.6, e.z); return v.x > 20 && v.x < innerWidth - 20 && v.y > 60 && v.y < innerHeight - 100; }));
+    await p.evaluate(() => { const s = __mmd.ctx.sim.state, m = __mmd.ctx.sim.level.castle; s.enemies = s.enemies.filter(e => e.kind !== 'warlord').slice(0, -6); __mmd.stage.look(m.x + 0.5, m.z + 0.5, 1); });
+    await tick(0.3);
+    check('вожака нет — полоска ушла', !(await p.locator('.lord').count()));
     // заклинания: пальцем через полку, мышью с сетки, клавишей; цена, отказ, перезарядка, отмена
     await p.evaluate(() => { const s = __mmd.ctx.sim.state; s.store.mana = s.store.max = 200; s.castle.hp = s.castle.maxHp; });
     await tick(0.2);

@@ -1,5 +1,5 @@
 // Значки 16×16, рисованные клетками: каждая буква строки — цвет, точка — пусто.
-const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', D: '#553a2c', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a', m: '#93ee6e', M: '#4d9a5a', a: '#fff0a8', h: '#c48a1c', H: '#7d5417', p: '#ff62c0', P: '#8f4474', n: '#8fae52', k: '#2a2433', R: '#9c2c38', e: '#b98c7a', E: '#7a4f4b', q: '#a63a55', Q: '#521f32', u: '#8a2f72', f: '#d0a88e' };
+const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', D: '#553a2c', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a', m: '#93ee6e', M: '#4d9a5a', a: '#fff0a8', h: '#c48a1c', H: '#7d5417', p: '#ff62c0', P: '#8f4474', n: '#8fae52', k: '#2a2433', R: '#9c2c38', e: '#b98c7a', E: '#7a4f4b', q: '#a63a55', Q: '#521f32', u: '#8a2f72', f: '#d0a88e', i: '#b9afa8', j: '#7d7580', J: '#4b4552', c: '#7d99a0', z: '#4a6470' };
 const A: Record<string, string> = {
   spark: '.....vvv/....vvv./...vvv../..vvv.../.vvwvvv./....vvv./...vvv../..vvv.../..vv..../.vv...../.v......',
   flame: '....o..../...oo..../...ooo.o./..ooooo../.ooyyooo./.oyyyyoo./ooywwyoo./ooywwyoo./.oyyyyo../..oooo...',
@@ -41,6 +41,28 @@ const A: Record<string, string> = {
   siege: 'ss........./sss......../.sdd......./...dd....../....dd..r../.....dd.r../.dddddddddd/.DDDDDDDDDD/.ddd...ddd./.dSd...dSd./.ddd...ddd.',
   leech: '.....w..w../EE.w.w..w.w/fE.wqqQqqqw/f.eqqqQqqqq/..eQqqQqqQ./..eeEEEEEE./.feeeeEeeeE/.eyeeeEeeeE/.eeeeeEeeeE/..ffffEffE./..EE...EE..',
   shaman: 'w.....w.ppp/ww...ww.pup/.wwwww..ppp/.wkwkw..udu/.wwwww...d./..www....d./.PPPPPnnnd./.PPPPP...d./PPPPPPP..d./ggggggg..d.',
+  spark_a: 'vvv......../vwvvv...vvv/vvv..vv.vwv/......vvvvv/.......VVV./.....vvv.../vvvvvv...../vwvV......./vvvvv...vvv/....vvv.vwv/......vvvvv',
+  spark_b: '....vvv.vvv/...vvv.vvv./..vvw.vvw../.vvwvvvwvv./...vv..vv../..vv..vv.../sswvsswvsss/sSvSSSvSSSs/SSkSSSkSSSS/.k.k.k.k...',
+  flame_a: '.........o./........oo./....o...oyo/....oo.oywo/o..oyo.ooyo/oo.oywo.rrr/oyoooyorrrr/ywo.rrrrrr./oyorrrrr.../rrrrrrr..../.rrrr......',
+  flame_b: 'o...yyy...o/..oyywyyo../.oyywwwyyo./..oywwwyo../o..oyyyo..o/....yyy..../...EoyoE.../..EEoyoEE../.EEDDoDDEE./.EDDDoDDDE./EDDDDDDDDDE',
+  frost_a: '.....bbb.../....b...b../w.......b../.bbbbbbb..w/.........../bbbbbbbbbb./..........b/BBBBBB....b/......B.bb./.w....B...w/...BBB.....',
+  frost_b: '..wwwwwww../.wbbbbbbbB./wbbbkkkbbbB/wbwbkykbbbB/wwbbbkbbbbB/wbkkkkkkkbB/wbkbkkkbkbB/wbbbkkkbbwB/wbbbkbkbwbB/.BbbkbkbbB./..BBBBBBB..',
+  ray_a: 'a....a....a/aa...a...aa/.aa..a..aa./.aaa.a.aaa./..aa.a.aa../..aaawaaa../...aawaa.../....www..../....sws..../...sSSSs.../..sssssss..',
+  ray_b: '........a../......a.w.a/.......aw../.......wwwa/......awa../.....awa.a./....awa..../...awa...../.ssaa....../sSSs......./.sss.......',
+  gale_a: '...mmmmm.../.mmm...mmm./.m.......mm/m...MMM...m/m..MM.MM..m/m..M.wwM..m/m..M.wm..mm/m..MM...mm./mm..MMMMm../.mm......../..mmmmm....',
+  gale_b: '.....mm..../mmmm..mm.../.......mm../.MMM.M.mm.s/.......Mmss/mmmmmm.Mmss/.......MmsS/.MMM.M.mmSS/.......mm.S/mmmm..mm.../.....mm....',
+  depth_a: 'h....a....h/..h..a..h../....aaa..../....awa..../SSS.awa.SSS/hhhh.a.hhhh/HHHhaahHHHH/HHHhaaHHHHH/HHHHhaahHHH/.HHHaahHHH./..HHHaHHH..',
+  depth_b: '...hhhhh.../.hhh...hhh./hh.......hh/h..aaaaa..h/..aa...aa../.aa.....aa./.a..www..a./...wwwww.../SSSSwwwSSSS/sSSSSwSSSSs/.sSSSSSSSs.',
+  warlord: 'w.........w/ww.sssss.ww/.wsssssssw./..sSSSSSs../..SykkkyS../.rrsSSSsrr./rrrrsSsrrrr/rrRSSgSSRrr/rRRggggwwRr/rRSSSSSwwwR/rR.dd.dd.wR',
+  brood: '.J..J....../.jJjj.ww.../jjjjj.wfww./jyjjjjwwwfw/jjjjjjjjwwj/kwjjjjjjjjj/.kkjjjjjjjj/jjjjwwjwwjJ/.J.JwwJwwJJ/...j......j/..jj.....jj',
+  wyrm: '...cc....../.cccccc..h./.cyccc..hhh/wwacc..hhHh/..acc.hhHhH/...accchHh./....accch../.....acc.../cc...acc.../.cc..acc.../..ccccc....',
+  mole: '...sssss.../..sSsssSs../.sssSsSsss./.sSssssSss./.DDDDDDDDD./wDDyDDDyDDw/wDDDeeeDDDw/eeDDefeDDee/eeeDDeDDeee/wewewDwewew/w.w.w.w.w.w',
+  shatter: 'bbb....vv.b/wwbb..vv.bb/bbb..vv.bbb/bb..vv..bwb/b..vvvvv.bb/..vvvvv..bB/bb..vv..bbB/bwb.v..bbb./bbB.v.bwbB./.BB...bbB../..B.v.BB...',
+  spread: '..mm......./mmmmm.o.o../....mm.oo.o/MMMMM.oooo./....mooyyoo/mmmmmmoywyo/....mooyyoo/MMMMM.oooo./....mm.oo.o/mmmmm.o.o../..mm.......',
+  crack: 'a........../.aa.sssbbb./..aaasbbwbb/.ssaawkbbbb/.sssakkbbBb/.ssskkbbbB./.SssskbbBB./.SSsskkbB../..SSskbB.../...Skk.B.../....S......',
+  file: '....wwww.../....wwww.../....wwww.../.wwwwwwwww./..wwwwwww../...wwwww.../....www..../ss...w...ss/ss.......ss/sssssssssss/sssssssssss',
+  open: '.gggg....../gggggg...../gwwwwwwww../gwwwwwwww../gwwgggggggg/gwgyyyyyyyg/gggyyyyyyyg/ggyyyyyyyg./ggyyyyyyyg./ggggggggg..',
+  boss: 'w....w....w/g....g....g/gg..ggg..gg/ggg.ggg.ggg/gyggggggygg/gyyggyggyyg/gyyyyyyyyyg/ggrggrggrgg/ggggggggggg/.hhhhhhhhh.',
   x: 'w.....w/.w...w./..w.w../...w.../..w.w../.w...w./w.....w',
 };
 const cache = new Map<string, string>();

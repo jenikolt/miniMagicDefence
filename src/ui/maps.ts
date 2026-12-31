@@ -56,6 +56,10 @@ interface Shelf {
   dropGame(g: Game): Promise<void>;
   dropMap(m: SavedMap): Promise<void>;
   lesson(): void;
+  /** Партию или карту — в файл; открыть присланный: then зовётся, когда в списке есть новое. */
+  saveGame(g: Game): void;
+  saveMap(m: SavedMap): void;
+  open(then: () => void): void;
   cancel?(): void;
 }
 const ago = (t: number) => {
@@ -65,12 +69,18 @@ const ago = (t: number) => {
 /** Начатые партии и сохранённые карты: удаляются порознь. get зовётся после каждого удаления. */
 export function library(ui: Shell, get: () => Shelf) {
   const list = el('div', 'shelf-list');
-  const row = (l: Level, sub: string, main: HTMLElement, del: () => void, what: string) => {
-    const x = btn('', del, 'x');
+  const row = (l: Level, sub: string, main: HTMLElement, del: () => void, what: string, out: (() => void) | null) => {
+    const x = btn('', del, 'x'),
+      f = out && btn('', out, 'x f');
+    if (f) {
+      f.innerHTML = icon('file');
+      f.title = 'Сохранить в файл';
+      f.setAttribute('aria-label', `Сохранить в файл: ${mapName(l)}`);
+    }
     x.innerHTML = icon('trash');
     x.title = what;
     x.setAttribute('aria-label', `${what}: ${mapName(l)}`);
-    return el('li', '', minimap(l), el('div', 'who', el('b', '', mapName(l)), el('small', '', sub)), main, x);
+    return el('li', '', minimap(l), el('div', 'who', el('b', '', mapName(l)), el('small', '', sub)), main, f ?? el('i'), x);
   };
   const show = () => {
     const s = get(),
@@ -81,6 +91,7 @@ export function library(ui: Shell, get: () => Shelf) {
           g.state ? btn('Продолжить', () => (m.close(), s.resume(g)), '') : btn('Начать заново', () => (m.close(), s.replay(g.level, null)), ''),
           () => confirm(ui, 'Удалить партию?', `«${mapName(g.level)}»: ход обороны пропадёт. ${s.maps.some(q => q.id === g.id) ? 'Карта и её рекорд останутся.' : 'Карта не сохранена, она пропадёт вместе с партией.'}`, 'Удалить партию', () => void s.dropGame(g).then(show)),
           'Удалить партию',
+          g.state ? () => s.saveGame(g) : null,
         ),
       ),
       maps = s.maps.map(q =>
@@ -90,6 +101,7 @@ export function library(ui: Shell, get: () => Shelf) {
           btn('Играть', () => (m.close(), s.replay(q.level, q.best)), ''),
           () => confirm(ui, 'Удалить карту?', `«${mapName(q.level)}» и её рекорд пропадут.${s.games.some(g => g.id === q.id) ? ' Начатая на ней партия останется.' : ''}`, 'Удалить карту', () => void s.dropMap(q).then(show)),
           'Удалить карту',
+          () => s.saveMap(q),
         ),
       );
     list.replaceChildren(
@@ -99,6 +111,6 @@ export function library(ui: Shell, get: () => Shelf) {
       maps.length ? el('ul', 'rows maps', ...maps) : el('p', 'none', 'Понравилась карта — сохраните её: в меню во время партии или после падения замка.'),
     );
   };
-  const m = ui.modal('library', el('h2', '', 'Карты и партии'), list, el('div', 'acts', esc(btn('Закрыть', () => (m.close(), get().cancel?.()))), btn('Учебная карта', () => (m.close(), get().lesson()), 'quiet')));
+  const m = ui.modal('library', el('h2', '', 'Карты и партии'), list, el('div', 'acts', esc(btn('Закрыть', () => (m.close(), get().cancel?.()))), btn('Открыть файл', () => get().open(show), ''), btn('Учебная карта', () => (m.close(), get().lesson()), 'quiet')));
   show();
 }

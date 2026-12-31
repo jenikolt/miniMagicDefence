@@ -1,17 +1,19 @@
 // Справочник: враги, башни и призма, заклинания. Слова — game/content.ts, числа — sim/numbers.ts: разойтись с игрой им негде.
 import type { Ctx } from '../core/types';
-import { ENEMY_KINDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type SpellKind, type TowerKind } from '../sim/schema';
+import { BOSS_KINDS, COMBO_KINDS, ENEMY_KINDS, PATH_IDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type SpellKind, type TowerKind } from '../sim/schema';
 import { FOE, KIND, RELAY as MAST, SINCE, SPELL } from '../sim/numbers';
-import { ENEMIES, RELAY, SPELLS, TOWERS } from '../game/content';
+import { isBoss } from '../sim/bosses';
+import { COMBOS, ENEMIES, PATHS, RELAY, SPELLS, TOWERS } from '../game/content';
 import type { Shell } from './index';
 import { btn, el, flag, head, html, plural } from './dom';
 import { icon } from './icons';
 import { thumb } from './thumb';
-export type Page = 'foes' | 'towers' | 'spells';
+export type Page = 'foes' | 'towers' | 'spells' | 'pairs';
 const PAGES: [Page, string][] = [
     ['foes', 'Враги'],
     ['towers', 'Башни'],
-    ['spells', 'Заклинания'],
+    ['spells', 'Магия'],
+    ['pairs', 'Сочетания'],
   ],
   line = (name: string, text: string, cls = '') => el('p', cls, el('b', '', `${name}: `), text),
   /** Пять делений: сравнить врагов между собой, а не считать удары. */
@@ -39,7 +41,7 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
           el(
             'div',
             '',
-            el('h3', '', e.name, el('small', now ? 'now' : '', now ? 'идёт в этой волне' : `с ${SINCE[k]}-й волны`)),
+            el('h3', '', e.name, el('small', now ? 'now' : '', now ? 'идёт в этой волне' : isBoss(k) ? 'вожак: волны 10, 20, 30…' : `с ${SINCE[k]}-й волны`)),
             el('p', '', `${e.about}.`),
             line('Чем бить', `${e.answer}.`, 'good'),
             el('div', 'scales', scale('Здоровье', five(Math.log2(FOE[k].hp / 7))), scale('Скорость', five(FOE[k].speed * 3 - 0.5))),
@@ -49,17 +51,23 @@ export function guide(ui: Shell, ctx: Ctx, near: EnemyKind[] = []) {
       return li;
     },
     card = (pic: string, name: string, note: string, ...rows: (Node | null)[]) => el('li', '', html('div', 'pic', icon(pic)), el('div', '', el('h3', '', name, el('small', '', note)), ...rows)),
-    tower = (k: TowerKind) => card(k, TOWERS[k].name, `от ${KIND[k].cost} очков`, el('p', '', `${TOWERS[k].about}.`), line('Хороша', `${TOWERS[k].good}.`, 'good'), line('Плоха', `${TOWERS[k].bad}.`, 'bad')),
+    tower = (k: TowerKind) => card(k, TOWERS[k].name, `от ${KIND[k].cost} очков`, el('p', '', `${TOWERS[k].about}.`), line('Хороша', `${TOWERS[k].good}.`, 'good'), line('Плоха', `${TOWERS[k].bad}.`, 'bad'), ways(k)),
+    /** Два пути третьего уровня: выбирают один. */
+    ways = (k: TowerKind) =>
+      el('div', 'ways', ...PATH_IDS.map(w => el('p', '', html('span', '', icon(`${k}_${w}`)), el('b', '', `${PATHS[k][w].name}: `), `${PATHS[k][w].about.toLowerCase()}. Против: ${PATHS[k][w].good}.`))),
+    pair = (k: (typeof COMBO_KINDS)[number]) => card(k, COMBOS[k].name, 'башни рядом, цель общая', el('p', '', `${COMBOS[k].about}.`)),
     spell = (k: SpellKind) =>
       card(k, SPELLS[k].name, `${SPELL[k].cost} маны, раз в ${SPELL[k].cool} ${plural(SPELL[k].cool, 'секунду', 'секунды', 'секунд')}`, el('p', '', `${SPELLS[k].about}.`), line('Выручит', `${SPELLS[k].good}.`, 'good')),
     show = (p: Page) => {
       tabs.querySelectorAll<HTMLElement>('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.page === p)));
       list.replaceChildren(
         ...(p === 'foes'
-          ? ENEMY_KINDS.map(foe)
+          ? [...BOSS_KINDS.filter(k => coming.has(k)), ...ENEMY_KINDS, ...BOSS_KINDS.filter(k => !coming.has(k))].map(foe)
           : p === 'towers'
             ? [...TOWER_KINDS.map(tower), card('relay', RELAY.name, `от ${MAST.cost} очков`, el('p', '', `${RELAY.about}.`), line('Куда', `${RELAY.how}.`, 'good'))]
-            : SPELL_KINDS.map(spell)),
+            : p === 'spells'
+              ? SPELL_KINDS.map(spell)
+              : COMBO_KINDS.map(pair)),
       );
       list.scrollTop = 0;
     },

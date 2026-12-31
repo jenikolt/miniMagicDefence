@@ -1,27 +1,35 @@
 # sprites.py — съёмка врагов: 8 направлений × 33 кадра каждого вида → атлас assets/sprites/enemies.png и enemies.json.
-#   sh tools/blender/run.sh sprites                          записать атлас
+# Вожаки — второй набор: клетка 80, 41 кадр (ещё замах cast), bosses.png и bosses.json.
+#   sh tools/blender/run.sh sprites                          записать атлас врагов
+#   sh tools/blender/run.sh sprites --set=bosses             записать атлас вожаков
 #   sh tools/blender/run.sh sprites --only=pack --zoom=4     лист qa/tmp/model/sprite-pack.png для осмотра (атлас не пишется)
-# Вид врага — функция в e_*.py: @enemy('pack') def pack(p, anim, t). p — Part из common.py, лицом к +Z, ступни на y=0, единица — клетка.
-# anim: 'walk' (t — фаза шага 0..1, по кругу), 'hit' (0..1: замах, удар на .5, возврат), 'die' (0..1: падение; в последнем кадре лежит).
+#   sh tools/blender/run.sh sprites --only=brood --fit       за пару секунд: помещается ли каждая поза в кадр
+# Вид врага — функция в e_*.py: @enemy('pack') def pack(p, anim, t), у вожака — @enemy('brood', 'bosses'). p — Part из common.py, лицом к +Z, ступни на y=0, единица — клетка.
+# anim: 'walk' (t — фаза шага 0..1, по кругу), 'hit' (0..1: замах, удар на .5, возврат), 'die' (0..1: падение; в последнем кадре лежит),
+#   у вожаков ещё 'cast' (0..1: замах кадры 0–5, приём в кадре 6, отпускает в 7).
 # Два дополнения: p.tall — рост для игры, если верх фигуры не голова (крылья, плечо катапульты);
 #   p.bill = (материал, середина) — эти грани всегда лицом к зрителю: кольцо посоха видно кругом с любой стороны; материал '*' — все имена со звёздочкой на конце.
 #   p.crease — с какого перепада глубины (клеток) проводить тёмную черту внутри фигуры; обычно .16, для лат и складок меньше.
 # Рисуем сами по треугольникам: тот же угол камеры, что в игре (наклон 30°), свет слева-сверху, четыре ступени тона, жёсткие края, тёмный контур.
 import os, re, time, zlib, hashlib
-SIZE, PPU, SS = 64, 40 / math.sqrt(2), 4        # кадр, игровых пикселей на клетку (src/core/layout.ts), запас чёткости
-FOOT = (32, 14)                                  # точка ступней в кадре: слева, снизу
-ANIMS = [('walk', 16), ('hit', 9), ('die', 8)]   # всего 33: направление — строка атласа
-PER = sum(n for _, n in ANIMS)
-ENEMY, ENEMY_FILE = {}, {}
+PPU, SS = 40 / math.sqrt(2), 4                   # игровых пикселей на клетку (src/core/layout.ts), запас чёткости
+# набор: кадр, точка ступней в нём (слева, снизу), кадры по порядку: направление — строка атласа
+STEPS = [('walk', 16), ('hit', 9), ('die', 8)]
+SETS = dict(enemies=(64, (32, 14), STEPS), bosses=(80, (40, 16), STEPS + [('cast', 8)]))
+SIZE, FOOT, ANIMS = SETS['enemies']
+ENEMY, ENEMY_FILE, ENEMY_SET = {}, {}, {}
 C30, S30 = math.cos(math.pi / 6), .5
 LIGHT = unit(np.array([-.55, .75, .45]))         # в осях экрана: слева, сверху, к зрителю
 TONES = [(.42, .40, .62), (.70, .68, .82), (1.0, 1.0, .98), (1.2, 1.16, 1.02)]  # тень холодная, свет тёплый
 HEX = {k: np.array([int(v[i:i + 2], 16) for i in (1, 3, 5)], float) for k, v in json.load(open(ROOT + '/src/art/palette.json', encoding='utf-8')).items()}
 GLOW = ('eye', 'mana', 'window', 'flame', 'spark', 'frost', 'ward')
 
-def enemy(name):
-    def deco(f): ENEMY[name] = f; ENEMY_FILE[name] = f"{HERE}/{f.__code__.co_filename}"; return f
+def enemy(name, group='enemies'):
+    def deco(f): ENEMY[name] = f; ENEMY_FILE[name] = f"{HERE}/{f.__code__.co_filename}"; ENEMY_SET[name] = group; return f
     return deco
+def use_set(group):
+    global SIZE, FOOT, ANIMS
+    SIZE, FOOT, ANIMS = SETS[group]
 
 def pose(t, keys):
     """Поза между ключами {фаза: число или вложенные наборы}: плавный переход от одного к другому."""
@@ -95,6 +103,7 @@ def png(path, img):
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw, 9)) + ch(b'IEND', b''))
 
 def frames(name):
+    use_set(ENEMY_SET[name])
     # готовый вид берём из кэша, пока не изменились его файл, палитра и эта съёмка
     src = ''.join(open(f, encoding='utf-8').read() for f in [ENEMY_FILE[name], HERE + '/sprites.py', HERE + '/common.py'])
     src += str([(k, HEX[k].tolist()) for k in sorted(HEX) if re.search(rf"'{k}\*?'", src)])  # только свои цвета: чужая правка палитры не переснимает всех
@@ -104,6 +113,19 @@ def frames(name):
     t0 = time.time(); img, h = render(name); print(f'  снято за {time.time() - t0:.1f} с')
     print('  кэш', os.path.basename(key)); os.makedirs(os.path.dirname(key), exist_ok=True); np.savez_compressed(key, img=img, h=h)
     return img, h
+
+def fit(name):
+    """Мерка без съёмки: на сколько пикселей поза вылезает за поля кадра (слева, справа, сверху, снизу), худшие кадры каждого действия."""
+    use_set(ENEMY_SET[name]); print(name)
+    for anim, n in ANIMS:
+        worst = {}
+        for i in range(n):
+            p = Part(name); ENEMY[name](p, anim, i / n if anim == 'walk' else i / (n - 1)); bake_part(p); P = p.tri[0]
+            for d in range(8):
+                a = d * math.pi / 4; c, s = math.cos(a), math.sin(a)
+                x = (P[:, 0] * c + P[:, 2] * s) * PPU + FOOT[0]; y = (P[:, 1] * C30 - (P[:, 2] * c - P[:, 0] * s) * S30) * PPU + FOOT[1]
+                for side, v in zip(('слева', 'справа', 'сверху', 'снизу'), (3 - x.min(), x.max() - SIZE + 3, y.max() - SIZE + 3, 3 - y.min())): worst[side] = max(worst.get(side, (-99,)), (round(float(v), 1), d, i))
+        print(f'  {anim}:', ', '.join(f'{k} {v[0]:+} (направление {v[1]}, кадр {v[2]})' for k, v in worst.items() if v[0] > -4) or 'запас есть')
 
 def render(name):
     out = []
@@ -118,7 +140,8 @@ def render(name):
     return img, h
 
 def make_sprites(opt):
-    names = opt['only'].split(',') if 'only' in opt else list(ENEMY)
+    group = opt.get('set', 'enemies'); names = opt['only'].split(',') if 'only' in opt else [n for n in ENEMY if ENEMY_SET[n] == group]
+    if 'fit' in opt: return [fit(n) for n in names]
     if 'only' in opt:
         for n in names:
             F, _ = frames(n); z = int(opt.get('zoom', 3))
@@ -128,6 +151,7 @@ def make_sprites(opt):
             png(f'{ROOT}/qa/tmp/model/sprite-{n}.png', img.repeat(z, 0).repeat(z, 1)); print('лист', f'qa/tmp/model/sprite-{n}.png: строки — направления, столбцы —', ', '.join(f'{a} {n}' for a, n in ANIMS), '')
         return
     # атлас: строка — одно направление, вид занимает 8 строк
+    use_set(group); PER = sum(n for _, n in ANIMS)
     atlas = np.zeros((8 * len(names) * SIZE, PER * SIZE, 4), np.uint8); J = dict(size=SIZE, foot=FOOT, cols=PER, **dict(ANIMS), kinds={})
     for k, n in enumerate(names):
         F, h = frames(n); J['kinds'][n] = dict(base=k * 8 * PER, h=round(h, 2))
@@ -135,5 +159,5 @@ def make_sprites(opt):
             for f in range(PER):
                 y, x = (k * 8 + d) * SIZE, f * SIZE; atlas[y:y + SIZE, x:x + SIZE] = F[d][f]
     os.makedirs(ROOT + '/assets/sprites', exist_ok=True)
-    png(ROOT + '/assets/sprites/enemies.png', atlas); json.dump(J, open(ROOT + '/assets/sprites/enemies.json', 'w'))
-    print('атлас', atlas.shape, os.path.getsize(ROOT + '/assets/sprites/enemies.png') // 1024, 'КБ')
+    out = f'{ROOT}/assets/sprites/{group}'; png(out + '.png', atlas); json.dump(J, open(out + '.json', 'w'))
+    print('атлас', atlas.shape, os.path.getsize(out + '.png') // 1024, 'КБ')

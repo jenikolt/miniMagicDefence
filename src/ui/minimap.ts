@@ -12,6 +12,8 @@ const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)),
   FORD = rgb('#5f97a3'),
   PATH = rgb(pal.dirtLight),
   WOOD = rgb(pal.leafDark);
+/** Где клетка на рисунке, в процентах его сторон: поставить поверх метку. */
+export const spotOn = (l: Level, c: { x: number; z: number }) => ({ x: (((c.x - c.z) * 2 + l.size * 2) / (l.size * 4)) * 100, y: ((c.x + c.z + 11 - l.layers.height[c.z * l.size + c.x] * 2) / (l.size * 2 + 12)) * 100 });
 export function minimap(l: Level) {
   const S = l.size,
     { height, ground, moveCost, decor } = l.layers,

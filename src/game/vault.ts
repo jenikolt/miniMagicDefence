@@ -24,7 +24,7 @@ export interface SavedMap {
   at: number;
   best: Best | null;
 }
-type PackedLevel = Omit<Level, 'layers'> & { layers: Record<LayerName, string> };
+export type PackedLevel = Omit<Level, 'layers'> & { layers: Record<LayerName, string> };
 interface PackedGame {
   id?: string;
   at: number;
@@ -44,8 +44,9 @@ const pack = (a: Uint8Array) => {
   },
   unpack = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0)),
   map = <A, B>(o: Record<LayerName, A>, f: (a: A) => B) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v as A)])) as Record<LayerName, B>,
-  boxLevel = (l: Level): PackedLevel => ({ ...l, layers: map(l.layers, pack) }),
-  openLevel = (l: PackedLevel) => liftLevel({ ...l, layers: map(l.layers, unpack) });
+  packLevel = (l: Level): PackedLevel => ({ ...l, layers: map(l.layers, pack) }),
+  unpackLevel = (l: PackedLevel) => liftLevel({ ...l, layers: map(l.layers, unpack) });
+export { packLevel as boxLevel, unpackLevel as openLevel, liftState as liftGame };
 /** Одна карта — один ключ: версия генератора, зерно, учебная ли. */
 export const mapId = (l: Level) => `${l.version}-${l.seed}${l.mission.lesson ? '-u' : ''}`;
 
@@ -114,7 +115,7 @@ export class Vault {
       by = new Map<string, Game>();
     for (const p of [...(g ?? []), ...(last ? [last] : [])])
       try {
-        const level = openLevel(p.level),
+        const level = unpackLevel(p.level),
           state = level && liftState(p.state);
         if (!level || state?.phase === 'over') continue;
         const id = mapId(level),
@@ -126,7 +127,7 @@ export class Vault {
     this.games = [...by.values()].sort((a, b) => b.at - a.at);
     for (const p of m ?? [])
       try {
-        const level = openLevel(p.level);
+        const level = unpackLevel(p.level);
         if (level) this.maps.push({ id: p.id, level, at: p.at, best: p.best });
       } catch {
         /* испорчено */
@@ -139,14 +140,14 @@ export class Vault {
     }
   }
   private put(g: Game) {
-    const p: PackedGame = { id: g.id, at: g.at, level: boxLevel(g.level), state: g.state! };
+    const p: PackedGame = { id: g.id, at: g.at, level: packLevel(g.level), state: g.state! };
     return ask('games', 'readwrite', s => s.put(p, g.id)).then(r => r !== undefined);
   }
   /** Записать партию; now — страница уходит, пишем и туда, куда успеем. false — браузер не сохранил. */
   save(level: Level, state: State, now = false): Promise<boolean> {
     const g: Game = { id: mapId(level), level, state, at: Date.now() };
     this.games = [g, ...this.games.filter(q => q.id !== g.id)];
-    if (now) local.set(LAST, { id: g.id, at: g.at, level: boxLevel(level), state });
+    if (now) local.set(LAST, { id: g.id, at: g.at, level: packLevel(level), state });
     return this.put(g);
   }
   async dropGame(id: string) {
@@ -164,7 +165,7 @@ export class Vault {
       old = this.maps.find(m => m.id === id),
       m: SavedMap = { id, level, at: old?.at ?? Date.now(), best: better(old?.best ?? null, best) };
     this.maps = [m, ...this.maps.filter(q => q.id !== id)].sort((a, b) => b.at - a.at);
-    const p: PackedMap = { ...m, level: boxLevel(level) };
+    const p: PackedMap = { ...m, level: packLevel(level) };
     return (await ask('maps', 'readwrite', s => s.put(p, id))) !== undefined;
   }
   async dropMap(id: string) {

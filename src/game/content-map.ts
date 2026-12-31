@@ -1,9 +1,11 @@
 // Слова о карте: имя долины, строки карточки, условия. Имя и строки выводятся из самой карты, хранить их не нужно.
 import { rng } from '../core/anim';
+import { BOSSES, ENEMIES, TOWERS, foilOf, list } from './content';
 import { traits, type Face } from '../sim/face';
+import { bossesOf } from '../sim/bosses';
 import { Sight } from '../sim/sight';
-import { SINCE } from '../sim/numbers';
-import type { EnemyKind, Level, ModifierId, State, TowerKind, TroopKind } from '../sim/schema';
+import { BOSS, SINCE, climate } from '../sim/numbers';
+import { TOWER_KINDS, type EnemyKind, type Level, type ModifierId, type State, type TowerKind, type TroopKind } from '../sim/schema';
 
 /** Условие карты: about — одной строкой, bad и good — чем грозит и чем помогает. */
 export const MODIFIERS: Record<ModifierId, { name: string; about: string; bad: string; good: string }> = {
@@ -129,8 +131,24 @@ export function mapName(l: Level): string {
   return `${a[g]} ${noun}`;
 }
 
+const PLACE: Record<Face, string> = { river: 'У реки', lakes: 'Среди озёр', swamp: 'На болоте', crags: 'Среди скал', open: 'На открытой земле' };
+/** Кому земля помогает и кому мешает, самые заметные первыми. Гроза и засуха учтены: спорить с ними карточка не станет. */
+export function homeOf(l: Level): { place: string; strong: TowerKind[]; weak: TowerKind[] } {
+  const c = climate(l),
+    net = (k: TowerKind) => c.power[k] * (k === 'spark' ? c.spark : k === 'flame' ? c.fire : 1),
+    by = (up: number) => TOWER_KINDS.filter(k => c.power[k] * up > up + 0.05 && net(k) * up > up + 0.05).sort((a, b) => up * (net(b) - net(a)));
+  return { place: PLACE[traits(l).face], strong: by(1), weak: by(-1) };
+}
+/** Одной строкой: «У реки сильнее Глубина, слабее Вихрь и Искра». Пусто — земля никому не мешает. */
+export function homeNote(l: Level): string {
+  const { place, strong, weak } = homeOf(l),
+    names = (a: TowerKind[]) => list(a.map(k => TOWERS[k].name)),
+    text = (n: number) => `${place} ${[strong.length && `сильнее ${names(strong.slice(0, n))}`, weak.length && `слабее ${names(weak.slice(0, n))}`].filter(Boolean).join(', ')}`;
+  return strong.length || weak.length ? ([6, 3, 2, 1].map(text).find(t => t.length <= 70) ?? '') : '';
+}
+
 export interface MapNote {
-  icon: 'crag' | 'water' | 'swamp' | 'gates' | ModifierId | EnemyKind;
+  icon: 'crag' | 'water' | 'swamp' | 'gates' | ModifierId | EnemyKind | TowerKind;
   text: string;
 }
 /** Что эта карта просит: число башен по местам и видам, призмы, тень. Для строк итога. */
@@ -157,60 +175,77 @@ export function mapStory(l: Level, s: State): { line: string; advice: string; bl
         : peaks && s.wave > 3
           ? 'Плита на утёсе пустовала: призму туда так и не поставили'
           : '',
+    { place, strong, weak } = homeOf(l),
+    // земля помогает башне, а игрок её почти не ставил
+    gift = strong.find(k => part(k) < 0.2),
+    had = s.towers.filter(q => q.kind === gift).length,
     advice =
-      peaks && !s.stats.relays && s.wave > 3
-        ? 'На утёсе осталась пустая плита. Призма там светит сама и кормит до четырёх башен.'
-        : m.includes('storm') && part('spark') < 0.4
-          ? 'В грозу Искра бьёт на две трети сильнее, а огонь гаснет вдвое быстрее. Здесь ей и место.'
-          : m.includes('fog') && s.towers.filter(q => !q.hill).length < n / 3
-            ? 'В тумане холм не прибавляет дальности, а башен в поле враги не замечают. Ставьте их у дорог.'
-            : m.includes('swarm') && part('spark') < 0.35
-              ? 'В год стай нужнее Искра: огонь звери проскакивают.'
-              : t.face === 'lakes' && part('flame') < 0.3
-                ? 'Между озёрами тесно: Пламя и Стужа у прохода достанут всех.'
-                : '';
+      gift && s.wave > 3
+        ? `${place} ${TOWERS[gift].name} бьёт сильнее обычного, а в обороне ${had ? 'таких башен было мало' : `${gift === 'spark' || gift === 'frost' || gift === 'depth' ? 'её' : 'его'} не было`}. Поставьте хотя бы две.`
+        : peaks && !s.stats.relays && s.wave > 3
+          ? 'На утёсе осталась пустая плита. Призма там светит сама и кормит до четырёх башен.'
+          : m.includes('storm') && !weak.includes('spark') && part('spark') < 0.4
+            ? 'В грозу Искра бьёт на две трети сильнее, а огонь гаснет вдвое быстрее. Здесь ей и место.'
+            : m.includes('fog') && s.towers.filter(q => !q.hill).length < n / 3
+              ? 'В тумане холм не прибавляет дальности, а башен в поле враги не замечают. Ставьте их у дорог.'
+              : m.includes('swarm') && part(weak.includes('spark') ? 'frost' : 'spark') < 0.35
+                ? weak.includes('spark')
+                  ? 'В год стай нужнее Стужа: огонь звери проскакивают, а в холоде вязнут.'
+                  : 'В год стай нужнее Искра: огонь звери проскакивают.'
+                : t.face === 'lakes' && part('frost') < 0.2
+                  ? 'Между озёрами тесно: Стужа у прохода накроет всех.'
+                  : '';
   return { line, advice, blind };
 }
 /** Кто из новых врагов ходит сюда чаще других: по весам самой карты, на прежних картах строки нет. */
-const GUESTS: Partial<Record<TroopKind, string>> = {
-  flyer: 'зачастят летуны: понадобится Вихрь',
-  digger: 'зачастят землекопы: понадобится Глубина',
-  leech: 'зачастят пожиратели: уводите от них луч',
+const GUESTS: Partial<Record<TroopKind, { many: string; need: TowerKind | null; tail: string }>> = {
+  flyer: { many: 'летуны', need: 'gale', tail: 'понадобится Вихрь' },
+  digger: { many: 'землекопы', need: 'depth', tail: 'понадобится Глубина' },
+  leech: { many: 'пожиратели', need: null, tail: 'уводите от них луч' },
 };
-function guests(l: Level): MapNote | null {
-  const often = (Object.keys(GUESTS) as TroopKind[]).find(k => l.mission.enemyWeights[k] >= 2);
-  return often ? { icon: often, text: `С ${SINCE[often]}-й волны ${GUESTS[often]}` } : null;
-}
-/** До четырёх строк карточки: что в карте особенного и что с этим делать. Сначала то, что сильнее меняет игру. */
+/** До четырёх строк карточки, каждая до 70 знаков: что в карте особенного и что с этим делать. Сначала то, что сильнее меняет игру. */
 export function mapNotes(l: Level): MapNote[] {
-  const t = traits(l),
-    out: MapNote[] = l.mission.modifiers.map(m => ({ icon: m, text: `${MODIFIERS[m].name}. ${MODIFIERS[m].about}` }));
   if (l.mission.lesson) return [{ icon: 'gates', text: 'Ровная земля, четыре входа. Игра подскажет каждый шаг' }];
-  const often = guests(l);
-  if (often) out.push(often);
-  const crag: MapNote | null = t.crags
-      ? {
-          icon: 'crag',
-          text:
-            t.crags > 2
-              ? 'Утёсы закрывают лучи, но призмы на их вершинах светят сами'
-              : 'Утёс закрывает лучи, но призма на его вершине светит сама',
-        }
-      : null,
-    water: MapNote | null = t.water
-      ? {
-          icon: 'water',
-          text:
-            t.fords > 1
-              ? 'Реку перейдут только у бродов: ждите там'
-              : t.fords
-                ? 'Враги пойдут между озёрами и через брод'
-                : 'Воду не перейти: враги пойдут вокруг',
-        }
-      : null,
-    swamp: MapNote | null = t.swamp ? { icon: 'swamp', text: 'В болоте вязнут. Искра по мокрым сильнее, огонь слабее' } : null;
-  for (const n of t.face === 'crags' ? [crag, water, swamp] : [water, swamp, crag]) if (n) out.push(n);
-  if (l.gates.length < 4) out.push({ icon: 'gates', text: 'Входов только три: одна сторона спокойна' });
-  if (!out.length) out.push({ icon: 'gates', text: 'Враги придут со всех сторон' });
-  return out.slice(0, 4);
+  const t = traits(l),
+    mods: MapNote[] = l.mission.modifiers.map(m => ({ icon: m, text: `${MODIFIERS[m].name}. ${MODIFIERS[m].about}` })),
+    { strong, weak } = homeOf(l),
+    home = homeNote(l),
+    lands: (MapNote | null)[] = [
+      home ? { icon: strong[0] ?? weak[0], text: home } : null,
+      ...(t.face === 'crags' ? (['crag', 'water', 'swamp'] as const) : (['water', 'swamp', 'crag'] as const)).map((icon): MapNote | null =>
+        icon === 'crag'
+          ? t.crags
+            ? { icon, text: t.crags > 2 ? 'Утёсы закрывают лучи, но призмы на их вершинах светят сами' : 'Утёс закрывает лучи, но призма на его вершине светит сама' }
+            : null
+          : icon === 'water'
+            ? t.water
+              ? {
+                  icon,
+                  text: t.fords > 1 ? 'Реку перейдут только у бродов: ждите там' : t.fords ? 'Враги пойдут между озёрами и через брод' : 'Воду не перейти: враги пойдут вокруг',
+                }
+              : null
+            : t.swamp
+              ? { icon, text: 'В болоте вязнут. Искра по мокрым сильнее, огонь слабее' }
+              : null,
+      ),
+      l.gates.length < 4 ? { icon: 'gates', text: 'Входов только три: одна сторона спокойна' } : null,
+    ],
+    rest = lands.filter((n): n is MapNote => !!n),
+    lord = bossesOf(l, BOSS.every)[0],
+    often = (Object.keys(GUESTS) as (keyof typeof GUESTS)[]).find(k => l.mission.enemyWeights[k] >= 2),
+    guest = often && GUESTS[often]!,
+    come = guest ? `С ${SINCE[often]}-й волны зачастят ${guest.many}` : '',
+    // башню, которой земля мешает, карточка не советует
+    tip = guest && !(guest.need && weak.includes(guest.need)) ? `: ${guest.tail}` : '',
+    foe: MapNote[] = [];
+  if (lord) {
+    const boss = BOSSES[lord],
+      long = `На ${BOSS.every}-й волне придёт хозяин долины — ${ENEMIES[lord].name}: поможет ${TOWERS[foilOf(lord, l)[0]].name}`,
+      both = [`Вожак — ${boss.short}. ${come}${tip}`, `Вожак — ${boss.short}. ${come}`].find(q => q.length < 70)!;
+    // есть место — вожаку и гостям по строке, нет — одна на двоих
+    if (come && mods.length + rest.length > 2) foe.push({ icon: lord, text: both });
+    else foe.push({ icon: lord, text: long });
+  }
+  if (often && foe.every(n => !n.text.includes(come))) foe.push({ icon: often, text: come + tip });
+  return [...mods, ...foe, ...rest].slice(0, 4);
 }

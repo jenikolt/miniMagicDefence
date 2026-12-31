@@ -1,10 +1,12 @@
 // Тексты игры: башни, враги, обучение, итог обороны. Правила — src/sim, здесь только слова и выбор слов по состоянию.
-import { mapStory } from './content-map';
-export { MODIFIERS, mapName, mapNotes, type MapNote } from './content-map';
-import { RELAY as MAST, sourceCost } from '../sim/numbers';
+import { homeOf } from './content-map';
+export { MODIFIERS, homeNote, homeOf, mapName, mapNotes, type MapNote } from './content-map';
+export { epilogue } from './content-end';
+import { BOSS, RELAY as MAST, buildCost, sourceCost, upgradeCost } from '../sim/numbers';
 import { bestCast } from '../sim/aid';
+import { bossesOf } from '../sim/bosses';
 import { promising } from '../sim/masts';
-import type { ComboKind, EnemyKind, Level, Path, Side, SpellKind, State, TowerKind } from '../sim/schema';
+import type { BossKind, ComboKind, EnemyKind, Level, Path, Side, SpellKind, State, TowerKind } from '../sim/schema';
 export const TOWERS: Record<TowerKind, { name: string; about: string; good: string; bad: string }> = {
   spark: { name: 'Искра', about: 'Молния прыгает с одного врага на другого', good: 'стая и мокрые враги', bad: 'панцирники' },
   flame: {
@@ -23,38 +25,40 @@ export const TOWERS: Record<TowerKind, { name: string; about: string; good: stri
   gale: { name: 'Вихрь', about: 'Роняет летунов на землю и отбрасывает лёгких', good: 'летуны', bad: 'тяжёлых не сдвинет, ранит слабо' },
   depth: { name: 'Глубина', about: 'Бьёт под землёй всех, кто рядом', good: 'землекопы', bad: 'летуны; остальных едва тревожит' },
 };
-/** Два пути третьего уровня: name — имя, about — что меняется, good — против кого. */
+/** «Поставьте …»: имена башен в винительном падеже. */
+export const TOWER_ACC: Record<TowerKind, string> = { spark: 'Искру', flame: 'Пламя', frost: 'Стужу', ray: 'Луч', gale: 'Вихрь', depth: 'Глубину' };
+/** Два пути третьего уровня: name — имя, about — что меняется и чем платишь (до 45 знаков, интерфейс пишет его и со строчной), good — против кого (до 25). Чисел здесь нет: их ставит интерфейс. */
 export const PATHS: Record<TowerKind, Record<Path, { name: string; about: string; good: string }>> = {
   spark: {
-    a: { name: 'Гроза', about: 'Молния проходит через девятерых и почти не слабеет', good: 'стаи и толпы' },
-    b: { name: 'Разряд', about: 'Два удара вместо цепи, зато латы их не держат', good: 'панцирники, осадные, вожаки' },
+    a: { name: 'Гроза', about: 'Цепь длиннее, и молния почти не слабеет', good: 'стаи и толпы' },
+    b: { name: 'Разряд', about: 'Цепь короче, зато пробивает латы', good: 'панцирники и вожаки' },
   },
   flame: {
-    a: { name: 'Огненная река', about: 'Поджигает целую полосу дороги, и горит она дольше', good: 'длинные колонны' },
-    b: { name: 'Жерло', about: 'Стреляет реже, но взрывом: бьёт сразу и всех в круге', good: 'быстрые и латы' },
+    a: { name: 'Огненная река', about: 'Поджигает полосу дороги, горит дольше', good: 'длинные колонны' },
+    b: { name: 'Жерло', about: 'Стреляет реже, но взрывом и сквозь латы', good: 'быстрые и панцирники' },
   },
   frost: {
-    a: { name: 'Вьюга', about: 'Круг холода шире и держится дольше', good: 'толпы, рядом с другими башнями' },
-    b: { name: 'Оковы', about: 'Круг меньше, но враг застывает на месте', good: 'прорыв, латы' },
+    a: { name: 'Вьюга', about: 'Круг холода шире и держится дольше', good: 'толпы у других башен' },
+    b: { name: 'Оковы', about: 'Круг уже, но враг застывает на месте', good: 'панцирники и прорыв' },
   },
   ray: {
-    a: { name: 'Веер', about: 'Жжёт троих сразу, каждого слабее', good: 'отряды' },
-    b: { name: 'Игла', about: 'Бьёт дальше и раскаляется вдвое сильнее, но дольше переводит взгляд', good: 'вожаки, осадные' },
+    a: { name: 'Веер', about: 'Жжёт нескольких разом, но каждого слабее', good: 'отряды' },
+    b: { name: 'Игла', about: 'Дальше и горячее, но дольше наводится', good: 'вожаки и осадные' },
   },
   gale: {
-    a: { name: 'Смерч', about: 'Стягивает врагов в кучу под огонь других башен', good: 'толпы, рядом с Пламенем' },
-    b: { name: 'Шквал', about: 'Отбрасывает вдвое дальше, даже тяжёлых', good: 'летуны, прорыв' },
+    a: { name: 'Смерч', about: 'Стягивает врагов в кучу под огонь', good: 'толпы рядом с Пламенем' },
+    b: { name: 'Шквал', about: 'Отбрасывает дальше, даже тяжёлых', good: 'летуны и прорыв' },
   },
   depth: {
-    a: { name: 'Разлом', about: 'Бьёт и тех, кто наверху, и сбивает их с ног', good: 'пехота рядом с башней' },
-    b: { name: 'Гул', about: 'Слышит дальше и выбрасывает землекопов наружу', good: 'землекопы' },
+    a: { name: 'Разлом', about: 'Бьёт и сбивает с ног тех, кто наверху', good: 'отряды у самой башни' },
+    b: { name: 'Гул', about: 'Слышит дальше, выбрасывает землекопов', good: 'землекопы, Старый Крот' },
   },
 };
-/** Сочетания стихий: need — какие две башни нужны рядом, about — что выходит. */
-export const COMBOS: Record<ComboKind, { name: string; need: [TowerKind, TowerKind]; about: string }> = {
-  shatter: { name: 'Стужа и Искра', need: ['frost', 'spark'], about: 'Молния бьёт замёрзших в полтора раза сильнее' },
-  spread: { name: 'Пламя и Вихрь', need: ['flame', 'gale'], about: 'Ветер раздувает пожар: он шире и горит дольше' },
-  crack: { name: 'Стужа и Луч', need: ['frost', 'ray'], about: 'Замёрзшие латы трескаются, и их берёт любой огонь' },
+/** Сочетания стихий: need — какие две башни нужны рядом, about — что выходит (без имён: интерфейс пишет его и со строчной), how — как поставить. */
+export const COMBOS: Record<ComboKind, { name: string; need: [TowerKind, TowerKind]; about: string; how: string }> = {
+  shatter: { name: 'Стужа и Искра', need: ['frost', 'spark'], about: 'Молния бьёт замёрзших сильнее', how: 'Искра должна доставать туда, где морозит Стужа' },
+  spread: { name: 'Пламя и Вихрь', need: ['flame', 'gale'], about: 'Ветер раздувает пожар: он шире и горит дольше', how: 'Порыв Вихря должен долетать до горящей земли' },
+  crack: { name: 'Стужа и Луч', need: ['frost', 'ray'], about: 'Замёрзшие латы трескаются от луча, и их берут молния и огонь', how: 'Луч и Стужа должны бить одну дорогу' },
 };
 /** Призма: about — что делает, how — куда ставить. */
 export const RELAY = {
@@ -96,23 +100,57 @@ export const ENEMIES: Record<EnemyKind, { name: string; many: string; about: str
     answer: 'Пламя или Искра, а луч можно увести',
   },
   shaman: { name: 'Шаман', many: 'Шаманы', about: 'Закрывает соседей щитом: пока щит цел, им не больно', answer: 'Пламя или Искра' },
-  warlord: { name: 'Воевода', many: 'Воевода', about: 'Трубит в рог, и войско вокруг бежит и бьёт быстрее', answer: 'Луч, а Стужа гасит ярость войска' },
-  brood: { name: 'Праматерь стаи', many: 'Праматерь стаи', about: 'На ходу рожает зверей, пока жива', answer: 'Луч по ней, Искра по зверятам' },
-  wyrm: { name: 'Змей', many: 'Змей', about: 'Летит от башни к башне, выпивает запас и гасит её лучи', answer: 'Вихрь роняет его, Луч жжёт. Погасший луч заменит другой кристалл' },
-  mole: { name: 'Старый Крот', many: 'Старый Крот', about: 'Роет под башнями: земля проседает, и башня молчит', answer: 'Глубина, а Дрожь земли срывает подкоп' },
+  warlord: { name: 'Воевода', many: 'Воевода', about: 'Трубит в рог, и войско вокруг идёт и бьёт быстрее', answer: 'Луч. Стужа гасит ярость войска, Дрожь земли срывает замах' },
+  brood: { name: 'Праматерь стаи', many: 'Праматерь стаи', about: 'Останавливается, воет и рожает зверей. И так, пока жива', answer: 'Луч по ней, Искра по зверятам' },
+  wyrm: { name: 'Змей', many: 'Змей', about: 'Летит к башне, выпивает её запас и гасит лучи', answer: 'Вихрь роняет его на землю. Погасшей башне дайте другой кристалл' },
+  mole: { name: 'Старый Крот', many: 'Старый Крот', about: 'Копает под сильную башню: земля проседает, и башня молчит', answer: 'Глубина. Дрожь земли выбросит его наружу, Купол убережёт башню' },
 };
+/** Вожаки в падежах и делах: gen — «до кого», he — местоимение, did — «сделал столько раз», towers — чем встречать, лучшее первым, why — почему именно этим. */
+export const BOSSES: Record<BossKind, { short: string; gen: string; he: 'Он' | 'Она'; did: string; towers: TowerKind[]; why: string }> = {
+  warlord: { short: 'Воевода', gen: 'Воеводы', he: 'Он', did: 'трубил', towers: ['ray', 'frost'], why: 'он идёт медленно, луч успеет раскалиться' },
+  brood: { short: 'Праматерь', gen: 'Праматери', he: 'Она', did: 'выла', towers: ['ray', 'spark'], why: 'чем скорее она падёт, тем меньше зверей' },
+  wyrm: { short: 'Змей', gen: 'Змея', he: 'Он', did: 'вдыхал ману', towers: ['gale', 'ray'], why: 'ветер роняет его на землю' },
+  mole: { short: 'Старый Крот', gen: 'Старого Крота', he: 'Он', did: 'проваливал землю', towers: ['depth'], why: 'под землёй бьёт только она' },
+};
+/** Чем встречать вожака на этой земле: башни, которым она мешает, — в последнюю очередь. */
+export const foilOf = (k: BossKind, l: Level): TowerKind[] => {
+  const { weak } = homeOf(l),
+    good = BOSSES[k].towers.filter(t => !weak.includes(t));
+  return good.length ? good : BOSSES[k].towers;
+};
+/** Почему ставим именно эту башню: у первой в списке своя причина, у остальных — их дело. */
+export const foilWhy = (k: BossKind, t: TowerKind) => (t === BOSSES[k].towers[0] ? BOSSES[k].why : t === 'frost' ? 'холод гасит ярость войска' : t === 'spark' ? 'молния достаёт сразу нескольких зверей' : 'он достаёт и в воздухе');
 
-/** Шаг обучения: goal виден всегда, hint — после паузы без действия. ready и done знают партию и карту; без карты шаги идут везде. */
+/** Шаг обучения: goal виден всегда, hint — после паузы без действия. ready и done знают партию и карту; без карты шаги идут везде.
+ * say — те же слова точнее, по этой партии. once — новое в игре: «Пропустить обучение» его не гасит, а пройденное помнят и в других партиях. */
 export interface Lesson {
   id: string;
   goal: string;
   hint: string;
-  point: 'slot' | 'tower' | 'crystal' | 'source' | 'wave' | 'relay' | 'spell' | null;
+  point: 'slot' | 'tower' | 'crystal' | 'source' | 'wave' | 'relay' | 'spell' | 'upgrade' | null;
+  once?: boolean;
   ready(s: State, l?: Level): boolean;
   done(s: State, l?: Level): boolean;
+  say?(s: State, l: Level): { goal: string; hint: string };
 }
 const close = (s: State) => s.enemies.some(e => s.towers.some(t => Math.hypot(e.x - t.cell.x, e.z - t.cell.z) < 7)),
-  first = (l?: Level) => !l || l.mission.lesson;
+  first = (l?: Level) => !l || l.mission.lesson,
+  hurt = (s: State) => [...s.towers, ...s.relays].some(t => t.hp < t.maxHp * 0.6);
+/** Башня у развилки, на которую хватает очков: из двух — та, что больше навоевала. */
+export const forked = (s: State) => s.towers.filter(t => t.level === 2 && s.points >= upgradeCost(t.kind, 2)).sort((a, b) => b.dealt - a.dealt || b.kills - a.kills)[0];
+/** Вожак через волну или в этой: kind и сколько волн до него. */
+export function bossAhead(s: State, l: Level): { kind: BossKind; left: number } | null {
+  for (const left of [0, 1]) {
+    const kind = bossesOf(l, s.next.n + left)[0];
+    if (kind) return { kind, left };
+  }
+  return null;
+}
+/** Какой башни против вожака ещё нет: null — хоть одна подходящая уже стоит. */
+export const missing = (s: State, l: Level, k: BossKind): TowerKind | null => {
+  const by = foilOf(k, l);
+  return s.towers.some(t => by.includes(t.kind)) ? null : by[0];
+};
 /** Первая волна — башни, вторая — луч, третья — источник: всё на учебной карте. Призма и заклинание — на первой же карте, где они помогут. */
 export const LESSONS: Lesson[] = [
   {
@@ -165,6 +203,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: 'prism',
+    once: true,
     goal: 'На утёсе есть ровная плита. Поставьте туда призму',
     hint: 'Она ловит ману неба и сама кормит до четырёх ближних башен. Лучи останутся другим',
     point: 'relay',
@@ -181,6 +220,36 @@ export const LESSONS: Lesson[] = [
     done: s => Object.values(s.stats.casts).some(n => n > 0),
   },
   {
+    // впервые хватает на третий уровень; кого вести и какой путь лучше, говорит advise()
+    id: 'path',
+    once: true,
+    goal: 'Башня доросла до развилки: два пути',
+    hint: 'Коснитесь её и выберите путь. Выбор навсегда, но плохого среди них нет',
+    point: 'upgrade',
+    ready: s => s.phase === 'calm' && s.wave > 2 && !hurt(s) && !!forked(s),
+    done: s => s.towers.some(t => t.path) || s.stats.fallen.some(t => t.path) || s.wave > 14,
+    say: s => ({ goal: `Башня «${TOWERS[(forked(s) ?? s.towers[0]).kind].name}» доросла до развилки: два пути`, hint: 'Коснитесь её и выберите путь. Выбор навсегда, но плохого среди них нет' }),
+  },
+  {
+    // за волну до первого вожака, если встретить его нечем
+    id: 'boss',
+    once: true,
+    goal: 'Скоро придёт вожак, а встретить его нечем',
+    hint: 'Поставьте башню, которая его остановит',
+    point: 'slot',
+    ready: (s, l) => {
+      const b = !!l && s.phase === 'calm' && s.wave > BOSS.every - 3 && s.wave < BOSS.every && bossAhead(s, l),
+        t = b && missing(s, l, b.kind);
+      return !!t && s.points >= buildCost(t, s.towers.length);
+    },
+    done: (s, l) => s.wave >= BOSS.every || (!!l && !missing(s, l, bossesOf(l, BOSS.every)[0])),
+    say(s, l) {
+      const { kind, left } = bossAhead(s, l) ?? { kind: bossesOf(l, BOSS.every)[0], left: 0 },
+        t = missing(s, l, kind) ?? foilOf(kind, l)[0];
+      return { goal: `${left ? 'Через волну придёт' : 'Следом идёт'} ${ENEMIES[kind].name}`, hint: `Поставьте ${TOWER_ACC[t]}: ${foilWhy(kind, t)}` };
+    },
+  },
+  {
     // несколько секунд затишья после первой потери: дальше напоминать незачем
     id: 'wreck',
     goal: 'Башню сломали. Обломки на холме — тоже очки',
@@ -193,208 +262,14 @@ export const LESSONS: Lesson[] = [
 
 /** Откуда, словами экрана: сторон света на карте нет. */
 export const FROM: Record<Side, string> = { n: 'справа сверху', e: 'справа снизу', s: 'слева снизу', w: 'слева сверху' };
-const count = (n: number, one: string, few: string, many: string) => {
+/** «1 волна, 2 волны, 5 волн». */
+export const count = (n: number, one: string, few: string, many: string) => {
   const d = n % 10,
     h = n % 100;
   return `${n} ${d === 1 && h !== 11 ? one : d > 1 && d < 5 && (h < 12 || h > 14) ? few : many}`;
 };
-/** Главный виновник: кто проломил стену, чем его встречать, если такой башни не было, и что делать, если была. */
-const CULPRIT: Record<EnemyKind, { broke: string; ruined: string; towers: TowerKind[]; none: string; few: string }> = {
-  infantry: {
-    broke: 'Стену проломила пехота',
-    ruined: 'ломала пехота',
-    towers: ['flame', 'spark'],
-    none: 'Пехоту останавливают Пламя и Искра: поставьте их у дороги.',
-    few: 'Пехоту встречайте дальше от замка: вторым рядом башен у той же дороги.',
-  },
-  pack: {
-    broke: 'Стену прогрызла стая',
-    ruined: 'ломала стая',
-    towers: ['spark', 'frost'],
-    none: 'Стаю держат Искра и Стужа: первая бьёт сразу нескольких, вторая не даёт добежать.',
-    few: 'Стая бежит быстрее всех: ставьте Стужу перед Искрой, чтобы звери вязли под огнём.',
-  },
-  armor: {
-    broke: 'Стену проломили панцирники',
-    ruined: 'ломали панцирники',
-    towers: ['ray'],
-    none: 'Латы прожигает Луч: чем дольше светит в одного, тем сильнее. Искре нужен второй луч маны.',
-    few: 'Панцирники идут долго: сводите на них два луча ещё у края долины.',
-  },
-  flyer: {
-    broke: 'Стену разобрали летуны',
-    ruined: 'ломали летуны',
-    towers: ['gale', 'spark'],
-    none: 'Против летунов поставьте Вихрь: он роняет их на землю, а там достанет любая башня.',
-    few: 'Вихрь роняет летунов на землю. Ставьте его на прямой от входа к замку, а не у дороги.',
-  },
-  digger: {
-    broke: 'Стену подкопали землекопы',
-    ruined: 'ломали землекопы',
-    towers: ['depth'],
-    none: 'Под землёй бьёт только Глубина. Нет её — Дрожь земли выбросит землекопов наружу.',
-    few: 'Трещины показывают, где выйдет землекоп: дайте луч Глубине рядом или держите Дрожь наготове.',
-  },
-  siege: {
-    broke: 'Стену разбили осадные',
-    ruined: 'ломали осадные',
-    towers: ['ray'],
-    none: 'Осадных быстрее всех жжёт Луч: ставьте его ближе к дороге, а не за спиной у других.',
-    few: 'Осадный встаёт поодаль и бьёт одну башню. Закройте её Куполом, пока другие его жгут.',
-  },
-  leech: {
-    broke: 'Стену обрушили пожиратели маны',
-    ruined: 'ломали пожиратели маны',
-    towers: ['flame', 'spark'],
-    none: 'Пожирателей быстрее всего берут Пламя и Искра: они идут туда, где светит луч.',
-    few: 'Пожиратель идёт на луч. Уведите луч к другой башне, и он повернёт под огонь.',
-  },
-  shaman: {
-    broke: 'Стену добили шаманы',
-    ruined: 'ломали шаманы',
-    towers: ['flame', 'spark'],
-    none: 'Щит шамана первым снимают Пламя и Искра: они бьют сразу многих.',
-    few: 'Метеор в середину отряда бьёт и щиты, и самого шамана.',
-  },
-  warlord: {
-    broke: 'Стену проломил Воевода',
-    ruined: 'ломал Воевода',
-    towers: ['ray'],
-    none: 'Воеводу прожигает Луч: он один долго стоит под лучом, и накал растёт.',
-    few: 'Рог Воеводы гонит войско вперёд. Стужа гасит ярость, а Дрожь земли срывает замах.',
-  },
-  brood: {
-    broke: 'Стену прогрызла Праматерь стаи',
-    ruined: 'ломала Праматерь стаи',
-    towers: ['ray', 'spark'],
-    none: 'Праматерь надо убить раньше, чем она наплодит стаю: Луч по ней, Искра по зверятам.',
-    few: 'Чем дольше живёт Праматерь, тем больше зверей. Встречайте её у края долины.',
-  },
-  wyrm: {
-    broke: 'Стену разбил Змей',
-    ruined: 'ломал Змей',
-    towers: ['gale', 'ray'],
-    none: 'Змея роняет на землю Вихрь, а дальше его жгут все.',
-    few: 'Змей гасит лучи той башни, что светит ярче. Сразу дайте ей другой кристалл.',
-  },
-  mole: {
-    broke: 'Стену подкопал Старый Крот',
-    ruined: 'ломал Старый Крот',
-    towers: ['depth'],
-    none: 'Крота под землёй достаёт только Глубина, а Дрожь земли выбросит его наружу.',
-    few: 'Крот целит в самую сильную башню. Закройте её Куполом, когда земля пойдёт трещинами.',
-  },
-};
-const chief = (o: Record<EnemyKind, number>) => (Object.entries(o) as [EnemyKind, number][]).sort((a, b) => b[1] - a[1])[0];
-/** Итог: заголовок, почему пал замок, строки летописи, совет на следующую партию. Всё — по следам этой партии; с картой — и о ней. */
-export function epilogue(s: State, l?: Level): { title: string; why: string; lines: string[]; advice: string } {
-  const { stats, towers, crystals } = s,
-    { reports, breach } = stats,
-    last = reports.at(-1),
-    held = Math.max(0, s.wave - 1),
-    sides = (Object.entries(breach) as [Side, number][]).sort((a, b) => b[1] - a[1]),
-    [side, most] = sides[0],
-    total = sides.reduce((n, q) => n + q[1], 0),
-    beams = (id: number) => crystals.filter(c => c.tower === id).length,
-    dry = towers.filter(t => t.hungry).length,
-    idle = crystals.filter(c => c.tower === null || !towers.some(t => t.id === c.tower && t.mana < t.maxMana * 0.95)).length,
-    left = s.enemies.length + s.queue.length,
-    harm = Object.values(stats.harm).reduce((n, v) => n + v, 0),
-    [foe, hurt] = chief(stats.harm),
-    // виновник назван, только если он и правда выделяется
-    guilty = harm && hurt > harm * 0.35 ? CULPRIT[foe] : null,
-    ready = guilty && towers.some(t => guilty.towers.includes(t.kind)),
-    aims = stats.aims / Math.max(1, s.wave),
-    story = l && !l.mission.lesson ? mapStory(l, s) : null;
-
-  const where =
-    total && most > total * 0.7
-      ? `${guilty?.broke ?? 'Стену проломили'} ${FROM[side]}.`
-      : total
-        ? guilty
-          ? `${guilty.broke}: шли отовсюду, больше всего ${FROM[side]}.`
-          : `Били отовсюду, сильнее всего ${FROM[side]}.`
-        : `${guilty?.broke ?? 'Стена не выдержала'}.`;
-  const cause = !towers.length
-    ? 'Башен не было, и врагов это устроило.'
-    : guilty && !ready
-      ? 'Подходящей башни против них не нашлось.'
-      : story && story.blind > 1
-        ? `${count(story.blind, 'башня стояла', 'башни стояли', 'башен стояли')} в тени утёса: луч до них не доходил.`
-        : dry && idle
-          ? `${count(dry, 'башня молчала', 'башни молчали', 'башен молчали')} без маны, а ${count(idle, 'луч светил', 'луча светили', 'лучей светили')} туда, где тихо.`
-          : dry
-            ? `Маны не хватало: под конец без неё ${count(dry, 'башня', 'башни', 'башен')} из ${towers.length}.`
-            : idle > crystals.length / 2
-              ? 'Большая часть лучей светила туда, где врагов не было.'
-              : `Башни стреляли до конца, но врагов ${left > 60 ? 'было слишком много' : 'оказалось больше, чем огня'}.`;
-
-  const lines: string[] = [],
-    first = reports.find(r => r.castleLost > 0),
-    worst = reports
-      .slice(0, -1)
-      .reduce((a, r) => (r.castleLost > (a?.castleLost ?? 0) ? r : a), undefined as (typeof reports)[number] | undefined),
-    hero = [...towers].sort((a, b) => b.kills - a.kills)[0],
-    kills = Object.values(stats.kills).reduce((n, v) => n + v, 0),
-    casts = Object.values(stats.casts).reduce((n, v) => n + v, 0),
-    loved = (Object.entries(stats.casts) as [SpellKind, number][]).sort((a, b) => b[1] - a[1])[0],
-    [wrecker, broken] = chief(stats.broke);
-  if (first && first !== last) lines.push(`Волна ${first.n}: первый удар по стене`);
-  if (worst && worst !== first && worst.castleLost >= 15) lines.push(`Волна ${worst.n}: самая тяжёлая из отбитых`);
-  if (hero?.kills) lines.push(`Лучшая башня: ${TOWERS[hero.kind].name}, уровень ${hero.level}, на счету ${hero.kills}`);
-  if (kills)
-    lines.push(
-      `Врагов рассыпалось: ${kills}${stats.kills.digger ? `, из них землекопов ${stats.kills.digger}` : stats.kills.flyer ? `, из них летунов ${stats.kills.flyer}` : ''}`,
-    );
-  if (story?.line) lines.push(story.line);
-  if (stats.lost)
-    lines.push(
-      `Построек сломано: ${stats.lost}${stats.lost > 2 && broken > stats.lost * 0.4 ? `, чаще всего ${CULPRIT[wrecker].ruined}` : ''}`,
-    );
-  if (casts) lines.push(`Заклинаний сотворено: ${casts}${casts > 3 ? `, любимое — ${SPELLS[loved[0]].name}` : ''}`);
-  if (stats.aims) lines.push(`Лучи переставлены ${count(stats.aims, 'раз', 'раза', 'раз')}`);
-
-  const kinds = new Set(towers.map(t => t.kind)),
-    level = towers.reduce((n, t) => n + t.level, 0) / (towers.length || 1);
-  const advice =
-    towers.length < 3
-      ? 'Поставьте хотя бы три башни с разных сторон: у замка сразу три кристалла.'
-      : guilty && !ready
-        ? guilty.none
-        : guilty && foe !== 'infantry' && hurt > harm / 2
-          ? guilty.few
-          : aims < 1.5 || (aims < 4 && idle > 1 && idle > crystals.length / 2)
-            ? 'Во время волны забирайте лучи у башен, где тихо. На паузе это тоже можно.'
-            : story?.advice
-              ? story.advice
-              : !casts && s.wave > 5
-                ? 'Мана в хранилище копится не только для лучей. Метеор или Купол спасают волну, когда лучи не успевают.'
-                : crystals.length < 4 && s.wave > 5
-                  ? 'Купите четвёртый кристалл пораньше: лучей меньше, чем башен, хватает ненадолго.'
-                  : s.source.rate < crystals.length * 2.6
-                    ? 'Источник отставал от кристаллов. Усиливайте их по очереди.'
-                    : kinds.size === 1
-                      ? `Одной башней «${TOWERS[towers[0].kind].name}» всех не остановить. Смешайте хотя бы два вида.`
-                      : level < 1.7
-                        ? 'Улучшайте башни: луч тот же, а урон с каждым уровнем больше чем вдвое.'
-                        : !towers.some(t => t.kind === 'frost')
-                          ? 'Поставьте Стужу рядом с Пламенем: замёрзшие дольше стоят в огне.'
-                          : !towers.some(t => beams(t.id) > 1)
-                            ? 'Сводите два луча там, где идут панцирники.'
-                            : guilty && harm > 60
-                              ? guilty.few
-                              : stats.lost > 2 && broken > stats.lost * 0.4
-                                ? CULPRIT[wrecker].few
-                                : dry
-                                  ? 'Башен больше, чем маны. Лучше усилить источник, чем ставить ещё одну.'
-                                  : 'Зовите волну раньше, когда замок цел: за смелость платят.';
-  return {
-    title: `Замок пал на ${s.wave}-й волне`,
-    why: `${held ? `${held % 10 === 1 && held % 100 !== 11 ? 'Отбита' : 'Отбито'} ${count(held, 'волна', 'волны', 'волн')}. ` : ''}${where} ${cause}`,
-    lines,
-    advice,
-  };
-}
+/** «Искра, Луч и Глубина». */
+export const list = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} и ${a.at(-1)}` : (a[0] ?? ''));
 export const SPELLS: Record<SpellKind, { name: string; about: string; good: string }> = {
   meteor: { name: 'Метеор', about: 'Падает с неба и бьёт всех в круге', good: 'толпа, осадные и шаманы' },
   quake: { name: 'Дрожь земли', about: 'Выбрасывает землекопов наружу и сбивает с ног идущих', good: 'землекопы' },

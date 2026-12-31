@@ -19,7 +19,7 @@ async function run(n, width, height, touch) {
     await snap('title');
     await press(p.locator('#starts button', { hasText: 'Справочник' }));
     ok('открывается с заставки', await open());
-    for (const [page, want] of [['foes', 8], ['towers', 7], ['spells', 4]]) {
+    for (const [page, want] of [['foes', 12], ['towers', 7], ['spells', 4], ['pairs', 3]]) {
       await press(`.tabs [data-page=${page}]`);
       await snap(page);
       const r = await p.evaluate(() => {
@@ -29,7 +29,7 @@ async function run(n, width, height, touch) {
         return { n: l.children.length, end: last.bottom <= q.bottom + 1, wide, fits: box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth, odd: /undefined|NaN|\.\./.test(l.textContent), h: Math.round(q.height),
           small: [...document.querySelectorAll('.guide button')].map(e => [e.textContent || e.title, e.offsetWidth, e.offsetHeight]).filter(e => e[1] < 44 || e[2] < 44) };
       });
-      ok(`${page}: ${want} карточек, все доступны`, r.n === want && r.end && r.fits && !r.wide.length && !r.odd && !r.small.length && r.h > 180, JSON.stringify(r));
+      ok(`${page}: ${want} карточек, все доступны`, r.n === want && r.end && r.fits && !r.wide.length && !r.odd && !r.small.length && r.h > (page === 'pairs' ? 150 : 180), JSON.stringify(r));
     }
     await press('.guide .x');
     ok('крестик закрывает', !(await open()));

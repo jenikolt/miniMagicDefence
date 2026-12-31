@@ -1,0 +1,1 @@
+{"size": 80, "foot": [40, 16], "cols": 41, "walk": 16, "hit": 9, "die": 8, "cast": 8, "kinds": {"brood": {"base": 0, "h": 1.95}, "mole": {"base": 328, "h": 1.65}, "warlord": {"base": 656, "h": 2.0}, "wyrm": {"base": 984, "h": 1.5}}}

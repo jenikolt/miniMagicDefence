@@ -5,11 +5,13 @@ import type { Shell } from '../ui';
 import { bindInput } from '../core/input';
 import { createSim, makeLevel } from '../sim';
 import { createHud } from '../ui/hud';
-import { btn, el, fmt } from '../ui/dom';
+import { btn, el } from '../ui/dom';
+import { endingView } from '../ui/ending';
+import { openBox, saveBox } from '../ui/files';
 import { Play } from './play';
 import { Vault, mapId, mute, taught, type Best, type Game } from './vault';
-import { chooser, clock, confirm, library, notesOf } from '../ui/maps';
-import { epilogue, mapName } from './content';
+import { chooser, confirm, library, notesOf } from '../ui/maps';
+import { mapName } from './content';
 import { createBench } from './bench';
 export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number, lesson?: boolean): void; play: Play } {
   const stage = ctx.stage as Stage,
@@ -42,7 +44,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
       star.disabled = vault.has(mapId(l));
       // пробный бой страницы ?test не сохраняется: ни карту, ни партию не обещаем
-      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), ...(trial ? [] : [keep(star)]), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), btn(trial ? 'Прервать проверку' : 'Выйти, партия сохранится', () => leave(), 'quiet')]);
+      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), ...(trial ? [] : [keep(star), keep(btn('Партия файлом', () => saveBox(ui, l, ctx.sim.snapshot()), ''))]), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), btn(trial ? 'Прервать проверку' : 'Выйти, партия сохранится', () => leave(), 'quiet')]);
     },
     zoom: d => input.zoom(d),
     taught: () => taught.set(),
@@ -127,6 +129,9 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         dropGame: g => vault.dropGame(g.id),
         dropMap: q => vault.dropMap(q.id),
         lesson: () => begin(undefined, true),
+        saveGame: g => saveBox(ui, g.level, g.state),
+        saveMap: q => saveBox(ui, q.level, null, q.best),
+        open: then => void openBox(ui, vault, then),
         cancel,
       }));
   function leave() {
@@ -170,6 +175,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         ctx.audio.unlock();
         if (w === 'resume' && g) resume(g);
         else if (w === 'shelf') shelf(title);
+        else if (w === 'open') void openBox(ui, vault, () => (title(), shelf(title)));
         else newGame(title);
       },
     });
@@ -181,30 +187,22 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     () => demo(),
   );
   function ending() {
-    const s = ctx.sim.state,
-      e = epilogue(s, ctx.sim.level),
+    const s = ctx.sim.snapshot(),
       level = ctx.sim.level,
       mine: Best = { wave: s.wave, score: s.score, time: s.time },
-      won = vault.record(level, mine),
       // после окна итога под ним снова заставка
       home = () => demo(),
-      cell = (v: string, n: string) => el('div', '', el('b', '', v), el('small', '', n)),
       star = btn(vault.has(mapId(level)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(level, star, mine), ''),
       m = ui.modal(
         'end',
-        el('p', 'place', mapName(level)),
-        el('h2', '', e.title),
-        el('p', 'why', e.why),
-        el('div', 'sums', cell(String(s.wave), 'волна'), cell(clock(s.time), 'продержались'), cell(fmt(s.score), won.all ? 'очков, рекорд' : won.map ? 'очков, рекорд карты' : 'очков')),
-        e.lines.length ? el('ul', '', ...e.lines.map(l => el('li', '', l))) : null,
-        won.was ? el('p', 'was', `Прежний рекорд этой карты: волна ${won.was.wave}, ${fmt(won.was.score)} очков`) : null,
-        e.advice ? el('p', 'advice', e.advice) : null,
+        endingView(s, level, vault.record(level, mine)),
         el(
           'div',
           'acts',
           btn('Новая карта', () => (m.close(), home(), pick(() => {}))),
           btn('Та же карта', () => (m.close(), fresh(level)), ''),
           star,
+          btn('Партия файлом', () => saveBox(ui, level, s), ''),
           btn('В начало', () => (m.close(), home()), 'quiet'),
         ),
       );

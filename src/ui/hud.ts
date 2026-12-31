@@ -1,8 +1,10 @@
 // Панель боя: состояние сверху, действия снизу, подписи у входов и стрелки у края экрана.
 import type { Ctx } from '../core/types';
 import type { Play } from '../game/play';
-import type { Cell, EnemyKind, SimEvent, TowerKind } from '../sim/schema';
-import { ENEMIES, FROM, LESSONS, RELAY, TOWERS, type Lesson } from '../game/content';
+import type { Cell, EnemyKind, Path, SimEvent, TowerKind } from '../sim/schema';
+import { isBoss } from '../sim/bosses';
+import { bestPath } from '../sim/aid';
+import { COMBOS, ENEMIES, FROM, LESSONS, RELAY, TOWERS, type Lesson } from '../game/content';
 import { groundY } from '../core/layout';
 import type { Shell } from './index';
 import { btn, el, flag, fmt, html, text } from './dom';
@@ -26,7 +28,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     'hud',
     `<header><div class="stat"><span id="h-wave"></span><span id="h-hp" title="Здоровье замка">${icon('heart')}<b></b><i><u></u></i></span><span id="h-pts" title="Кошелёк">${icon('coin')}<b></b></span></div>
      <button type="button" id="h-mana" title="Источник и кристаллы">${icon('mana')}<span class="flow"><b></b><small></small></span><span class="store"><i><u></u></i><small></small></span></button>
-     <nav></nav></header><p id="goal" role="status"><b></b><small></small></p><div id="marks"></div><div id="toast" role="alert"></div><footer><div id="gems" role="group" aria-label="Кристаллы замка"></div><div id="dock"><div id="tray"></div><div id="spells" role="group" aria-label="Заклинания"></div></div></footer>`,
+     <div id="lords"></div><nav></nav></header><p id="goal" role="status"><b></b><small></small></p><div id="marks"></div><div id="toast" role="alert"></div><footer><div id="gems" role="group" aria-label="Кристаллы замка"></div><div id="dock"><div id="tray"></div><div id="spells" role="group" aria-label="Заклинания"></div></div></footer>`,
   );
   ui.root.prepend(root);
   const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector(s) as T,
@@ -231,12 +233,43 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     for (const [k, g] of [...by].sort((a, b) => Math.hypot(a[1].x - c.x, a[1].z - c.z) - Math.hypot(b[1].x - c.x, b[1].z - c.z)).slice(0, 3))
       if (!seen(g)) mark('exit' + k, 'alarm', () => [html('span', '', icon('digger'))], g.x + 0.5, 0.4, g.z + 0.5, 0.5);
   }
+  // ——— вожак: здоровье сверху, замах мигает; касание подводит к нему камеру
+  const lords = q('#lords');
+  function chiefs() {
+    const on = play.s.enemies.filter(e => isBoss(e.kind)).slice(0, 2);
+    while (lords.children.length > on.length) lords.lastElementChild!.remove();
+    on.forEach((e, i) => {
+      let b = lords.children[i] as HTMLButtonElement | undefined;
+      if (!b) {
+        b = html('button', 'lord', '<span></span><b></b><i><u></u></i>') as HTMLButtonElement;
+        b.type = 'button';
+        lords.append(b);
+      }
+      if (b.dataset.id !== String(e.id)) {
+        b.dataset.id = String(e.id);
+        b.firstElementChild!.innerHTML = icon(e.kind);
+        text(b.children[1], ENEMIES[e.kind].name);
+        b.title = b.ariaLabel = `Вожак: ${ENEMIES[e.kind].name}. Показать`;
+        b.onclick = () => {
+          const o = play.s.enemies.find(o => o.id === e.id);
+          if (o) show(o.x, 0.6, o.z);
+        };
+      }
+      bar(b.querySelector('u')!, e.hp / e.maxHp);
+      flag(b, 'omen', e.omen > 0);
+      if (e.omen > 0 && e.mark && !seen({ x: Math.floor(e.mark.x), z: Math.floor(e.mark.z) })) mark('omen' + e.id, 'alarm', () => [html('span', '', icon(e.kind))], e.mark.x, 0.6, e.mark.z, 0.5);
+    });
+  }
+  const bossNear = (s = play.s) => s.next.groups.find(g => isBoss(g.kind))?.kind ?? null;
   /** Новый враг: показать и сказать, чем бить. */
   let metWave = 0,
     metLeft = 0;
   function meet() {
     const s = play.s;
     if (s.phase !== 'calm') return null;
+    // вожака объявляем каждый раз, даже знакомого
+    const lord = bossNear();
+    if (lord) return lord;
     const seen = new Set(Object.entries(s.stats.kills).flatMap(([k, n]) => (n ? [k] : [])));
     return s.next.groups.map(g => g.kind).find(k => !seen.has(k) && !(s.next.n > 1 && met.has(k))) ?? null;
   }
@@ -340,7 +373,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       a = lesson.goal;
       if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = lesson.hint;
     } else if (kind && s.next.n > 1 && (fresh || !tip?.next)) {
-      a = `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
+      a = isBoss(kind) ? `Вожак ведёт волну: ${ENEMIES[kind].name}` : `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
       b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer}.`;
     } else if (s.phase === 'calm') {
       a = tip?.goal ?? 'Всё готово к волне';
@@ -365,6 +398,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       p = lesson?.point ?? tip?.point,
       m = ctx.sim.level.castle,
       own = play.gem?.tower ?? -1,
+      // кого улучшать и на какой путь: урок знает только, что пора выбрать
+      grow = p === 'upgrade' ? (tip?.tower ?? (adv?.point === 'upgrade' ? adv.tower : undefined) ?? s.towers.find(t => t.level === 2)?.id) : undefined,
+      way = p === 'upgrade' && grow !== undefined ? ((tip as { path?: Path } | null)?.path ?? bestPath(ctx.sim, play.tower(grow)!)) : null,
       // башня или призма, чья карточка открыта
       chosen = (play.picked ?? play.mast)?.id,
       // башня, которой советуют луч
@@ -378,7 +414,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
     else if (p === 'tower' || p === 'crystal') {
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
-    } else if (p === 'upgrade' && chosen !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
+    } else if (grow !== undefined && chosen !== grow) to = ctx.entities.muzzle(grow);
     else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
     // призму ставят по метке: если она за кадром или под панелью, подводим камеру один раз
     if (play.tool !== toolSeen) {
@@ -391,12 +427,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         f = room();
       if (q.x < f.left + 30 || q.x > innerWidth - 30 || q.y < f.top + 20 || q.y > f.bottom - 20) show(to.x, to.y, to.z);
     }
-    const sel = p === 'source' || p === 'gem' ? 'castle' : p === 'upgrade' ? { tower: tip!.tower! } : p === 'tower' && aimed ? { tower: aimed.id } : null;
+    const sel = p === 'source' || p === 'gem' ? 'castle' : grow !== undefined ? { tower: grow } : p === 'tower' && aimed ? { tower: aimed.id } : null;
     if (!to) play.wishAt = null;
     play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
       // за краем экрана вместо рамки — стрелка со значком цели
-      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'relay' ? 'relay' : p === 'spell' ? play.spell! : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(p === 'upgrade' ? tip!.tower! : (aimed?.id ?? null)) ?? { kind: 'mana' }).kind as string),
+      const ico = p === 'source' || p === 'gem' ? 'heart' : p === 'relay' ? 'relay' : p === 'spell' ? play.spell! : p === 'slot' ? (play.tool ?? kindNow) : ((play.tower(grow ?? aimed?.id ?? null) ?? { kind: 'mana' }).kind as string),
         id = 'point-' + ico;
       for (const o of [...list.keys()]) if (o.startsWith('point-') && o !== id) unmark(o);
       const k = mark(id, 'point', () => [html('span', '', icon(ico))], to.x, to.y, to.z);
@@ -422,7 +458,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (src) next(src, p === 'source' && !src.classList.contains('poor'));
     const gem = root.querySelector<HTMLElement>('#c-crystal');
     if (gem) next(gem, p === 'gem' && !gem.classList.contains('poor'));
-    for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && chosen === tip?.tower && !b.hidden && !b.classList.contains('poor'));
+    for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, grow !== undefined && chosen === grow && (!b.dataset.path || b.dataset.path === way) && !b.hidden && !b.classList.contains('poor'));
     const x = root.querySelector<HTMLElement>('#tray .x, #tray .shut');
     const start = p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool);
     // на телефоне открытая карточка прячет кнопку волны: сначала закрыть её
@@ -483,6 +519,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
           const y = groundY(ctx.sim.level, e.cell.x + 0.5, e.cell.z + 0.5) + 0.8;
           if (e.points > 0) mark('back' + e.tower, 'back', () => [html('span', '', `${icon('coin')}<b>+${fmt(e.points)}</b>`)], e.cell.x + 0.5, y, e.cell.z + 0.5, 1.8, false);
         }
+        else if (e.e === 'combo' && e.first) say(`Сочетание «${COMBOS[e.kind].name}»: ${COMBOS[e.kind].about.toLowerCase()}`);
+        else if (e.e === 'death' && isBoss(e.kind)) say(`${ENEMIES[e.kind].name}: вожак пал${e.points ? `, +${fmt(e.points)} очков` : ''}`);
         else if (e.e === 'drink') {
           const f = ctx.entities.enemy(e.enemy);
           if (f) mark('drink' + e.crystal, 'hungry', () => [html('span', '', icon('leech'))], f.x, f.y + 1.4, f.z, 2.2);
@@ -517,11 +555,14 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         flag(speed, 'on', ctx.run.speed === 2);
         panel.panel();
         exits();
+        chiefs();
         chips();
         gates();
         coach(0.1);
         for (const t of s.towers) {
-          const p = t.hungry && !list.has('hit' + t.id) ? ctx.entities.muzzle(t.id) : null;
+          const m = t.numb > 0 ? ctx.entities.muzzle(t.id) : null;
+          if (m) mark('numb' + t.id, 'numb', () => [html('span', '', icon('mole'))], m.x, m.y + 1.5, m.z, 0.3);
+          const p = t.hungry && !m && !list.has('hit' + t.id) ? ctx.entities.muzzle(t.id) : null;
           if (p) mark('hungry' + t.id, 'hungry', () => [html('span', '', icon('mana'))], p.x, p.y + 0.9, p.z, 0.7);
         }
       }

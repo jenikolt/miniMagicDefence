@@ -89,7 +89,7 @@ export class Overlay {
       let g = this.ghosts.get(o.kind);
       if (!g) {
         g = this.ctx.assets.model(o.kind === 'relay' ? 'relay' : 'tower_' + o.kind);
-        for (const lv of ['lv2', 'lv3']) g.getObjectByName(lv)?.removeFromParent();
+        for (const lv of ['lv2', 'lv3', 'lv3a', 'lv3b']) g.getObjectByName(lv)?.removeFromParent();
         g.traverse(q => {
           const m = q as THREE.Mesh;
           if (!m.isMesh) return;

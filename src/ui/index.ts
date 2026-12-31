@@ -8,7 +8,7 @@ export interface Shell extends UI {
   root: HTMLElement;
   /** Обновление панели боя: ставит игра. */
   hud: ((dt: number) => void) | null;
-  title(o: { resume: { wave: number; name: string } | null; best: { wave: number; score: number }; shelf: boolean; on: (what: 'resume' | 'new' | 'shelf') => void }): void;
+  title(o: { resume: { wave: number; name: string } | null; best: { wave: number; score: number }; shelf: boolean; on: (what: 'resume' | 'new' | 'shelf' | 'open') => void }): void;
   hideTitle(): void;
   modal(cls: string, ...kids: (Node | string | null)[]): { box: HTMLElement; close(): void };
   readonly open: boolean;
@@ -74,7 +74,7 @@ export function createUI(ctx: Ctx): Shell {
       } else fresh.dataset.next = '';
       s.append(fresh);
       if (o.shelf) s.append(btn('Карты', () => o.on('shelf'), ''));
-      s.append(el('div', 'links', btn('Как играть', () => ui.help(), 'link'), btn('Справочник', () => ui.guide(), 'link')));
+      s.append(el('div', 'links', btn('Как играть', () => ui.help(), 'link'), btn('Справочник', () => ui.guide(), 'link'), o.shelf ? null : btn('Открыть файл', () => o.on('open'), 'link')));
       if (o.best.score) s.append(el('p', 'best', `Лучшая оборона: волна ${o.best.wave}, ${o.best.score.toLocaleString('ru-RU')} очков`));
       intro.hidden = false;
       document.body.classList.remove('started');
@@ -116,6 +116,7 @@ export function createUI(ctx: Ctx): Shell {
         ['Масштаб', 'два пальца', 'колесо'],
         ['Построить', 'выбрать карточку, коснуться места, «Поставить»', '1–7, щелчок'],
         ['Заклинание', '«Магия», карточка, место на карте', 'Q, E, R, T, щелчок'],
+        ['Выбрать путь башни', 'коснуться башни второго уровня', 'щелчок, Z или C'],
         ['Перенаправить луч', 'протянуть от кристалла или башни к другой башне', 'так же'],
         ['Дать башне луч', 'коснуться башни, «Дать луч»', 'щелчок, F'],
         ['Пауза, строить можно', 'кнопка вверху', 'пробел'],
@@ -133,6 +134,8 @@ export function createUI(ctx: Ctx): Shell {
           <li>${icon('beam')}<span>Главный приём: во время волны <b>перебросьте луч</b> туда, где горячо. Два луча на одной башне бьют сильнее обычного.</span></li>
           <li>${icon('relay')}<span><b>Серый утёс</b> не пропускает луч, за ним остаётся тень. <b>Призма</b> обведёт луч или разделит его между башнями, а на плите утёса светит сама.</span></li>
           <li>${icon('up')}<span>На холме башня стреляет дальше, и пехоте её не достать. В поле её легко сломать, и обломки ничего не вернут.</span></li>
+          <li>${icon('spark_a')}<span>На третьем уровне башня выбирает <b>один из двух путей</b>, навсегда. Две стихии рядом усиливают друг друга.</span></li>
+          <li>${icon('boss')}<span>Каждую десятую волну ведёт <b>вожак</b>. Он бьёт своим приёмом, но сперва замахивается: место удара видно на земле.</span></li>
           <li>${icon('spells')}<span><b>Заклинания</b> тратят запас маны в замке. Полное хранилище само чинит стены: решайте, что нужнее.</span></li>
           <li>${icon('coin')}<span>Траты уменьшают кошелёк, но не рекорд.</span></li></ul>
           <table><tr><th></th><th>Телефон</th><th>Компьютер</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`,

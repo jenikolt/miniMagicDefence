@@ -349,3 +349,113 @@ details.about .notes { margin: 8px 0 0; }
 .bench h3 { margin: 14px 0 6px; }
 .bench .scroll > button { margin-top: 8px; }
 .bench .result { color: var(--mana); }
+
+/* развилка третьего уровня: два пути рядом, выбор навсегда */
+.fork { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.path { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 1px; align-content: start; text-align: left; width: 206px; padding: 8px 12px; }
+#tray .path { background: #323a58; }
+#tray .path:hover { background: #3f4970; }
+.path .ico { grid-row: span 2; width: 34px; height: 34px; align-self: center; }
+.path b { font-size: 22px; line-height: 1; }
+.path small { font: 500 14px/1.1 'Sofia Sans Semi Condensed', sans-serif; color: var(--gold); }
+.path.poor small { color: var(--bad); }
+.path span, .path em { grid-column: span 2; font: 500 15px/1.15 'Sofia Sans Semi Condensed', sans-serif; letter-spacing: 0; }
+.path em { color: var(--mana); margin-top: 2px; }
+@media (max-width: 760px) and (orientation: portrait) { .path { width: auto; padding: 8px 10px; } }
+@media (max-height: 480px) {
+  #tray.detail:has(.fork) { max-width: calc(100vw - 120px); }
+  .path { width: 168px; padding: 5px 9px; }
+  .path .ico { width: 26px; height: 26px; }
+  .path b { font-size: 19px; }
+  .path span, .path em { font-size: 13px; line-height: 1.05; margin: 0; }
+  #tray.detail:has(.fork) .acts { flex-direction: column; flex-wrap: nowrap; }
+  #tray.detail:has(.fork) .acts > button { padding: 4px 10px; min-height: 40px; font-size: 18px; width: 100%; }
+}
+/* стихия земли на карточке башни */
+.card.home::after, .card.alien::after { content: ''; position: absolute; right: 8px; top: 9px; border: 5px solid transparent; }
+.card.home::after { border-bottom-color: #93ee6e; border-top: 0; border-bottom-width: 8px; }
+.card.alien::after { border-top-color: var(--bad); border-bottom: 0; border-top-width: 8px; }
+/* вожак: здоровье в шапке */
+#lords { display: flex; gap: 6px; min-width: 0; }
+#lords:empty { display: none; }
+.lord { background: #4a2030; min-height: 44px; padding: 4px 12px 4px 8px; display: grid; grid-template-columns: auto auto; column-gap: 8px; align-content: center; text-align: left; }
+.lord:hover { background: #5c2a3c; }
+.lord > span { grid-row: span 2; display: grid; place-items: center; font-size: 26px; }
+.lord b { font-size: 18px; line-height: 1; white-space: nowrap; }
+.lord i { display: block; width: 100%; min-width: 72px; height: 8px; background: #0d1019; overflow: hidden; align-self: center; }
+.lord u { display: block; height: 100%; background: #ff7a66; transform-origin: 0 50%; }
+.lord.omen { animation: blink 0.4s steps(2) infinite; background: #a0343f; }
+.mark.numb > span { padding: 2px; font-size: 18px; line-height: 1; background: #4d3b22; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .stat { grid-row: 1; grid-column: 1; }
+  #h-mana { grid-column: 1 / -1; }
+  #lords { grid-row: 2; grid-column: 1 / -1; justify-self: end; gap: 4px; }
+  .lord { padding: 4px 8px; }
+  .lord b { display: none; }
+  .lord > span { grid-row: auto; }
+  .lord i { min-width: 44px; }
+  #lords:has(> :nth-child(2)) .lord { grid-template-columns: auto; row-gap: 3px; padding: 3px 9px; }
+  #lords:has(> :nth-child(2)) .lord i { min-width: 0; width: 28px; height: 6px; }
+}
+@media (max-width: 1000px) and (orientation: landscape), (max-height: 480px) {
+  .lord b { display: none; }
+  .lord > span { grid-row: auto; }
+  .lord i { min-width: 48px; }
+}
+@media (max-height: 480px) {
+  .lord { grid-template-columns: auto; row-gap: 3px; padding: 3px 9px; }
+  .lord i { min-width: 0; width: 28px; height: 6px; }
+  #lords { gap: 4px; }
+  /* вожак важнее полоски: число здоровья остаётся */
+  header:has(.lord) #h-hp i { display: none; }
+}
+@media (max-width: 1099px) and (orientation: landscape), (max-height: 480px) { .card.home::after, .card.alien::after { right: 2px; top: 3px; } }
+.thumb.boss { width: 48px; height: 48px; margin: -8px -4px -4px -6px; }
+.cards .thumb.boss { width: 92px; height: 92px; margin: 0; }
+.ways .ico { width: 24px !important; height: 24px !important; }
+.cards .ways p { margin: 5px 0 0; padding-left: 30px; position: relative; }
+.ways p > span { position: absolute; left: 0; top: 0; }
+/* итог и летопись: листается середина, кнопки на виду */
+.box.end { max-width: 660px; display: flex; flex-direction: column; overflow: hidden; }
+.end .scroll { overflow: auto; touch-action: pan-y; min-height: 0; margin-bottom: 12px; }
+.end > .acts { flex: none; }
+.end h3 { margin: 14px 0 6px; font-size: 23px; line-height: 1; color: var(--mana); }
+.legend { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 6px; color: var(--dim); font-size: 14px; }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend u { width: 10px; height: 10px; }
+.course u { display: block; }
+.course .hp { background: #5a86c0; }
+.course .lost { background: #ff7a66; }
+.cols { display: flex; align-items: stretch; height: 118px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.col { flex: 1 1 0; min-width: 0; max-width: 34px; min-height: 0; padding: 0 1px; background: none; clip-path: none; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; position: relative; }
+.col:hover, .col.on { background: #2b3350; }
+.col u { flex: none; max-height: 84%; }
+.col .hp { min-height: 0; }
+.col.none::before { content: ''; height: 3px; background: var(--line); }
+.col > i { font-size: 15px; line-height: 1; display: grid; place-items: center; overflow: visible; margin: 0 -6px; }
+.col small { position: absolute; top: 100%; left: 50%; translate: -50% 3px; color: var(--dim); font: 500 13px/1 'Sofia Sans Semi Condensed', sans-serif; }
+.wave-line { margin: 0; min-height: 2.5em; font-size: 16px; }
+.heroes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 12px; align-items: center; }
+.field { position: relative; background: #0f131d; }
+.pin, .heroes .num { width: 20px; height: 20px; background: var(--gold); color: #251a08; display: grid; place-items: center; font: 700 17px/1 Handjet, sans-serif; }
+.pin { position: absolute; translate: -50% -50%; outline: 2px solid #0f131d; }
+.end .heroes ul, .end .lords { margin: 0; }
+.end .heroes li, .end .lords li { padding: 0; display: flex; gap: 8px; align-items: center; }
+.end .heroes li::before, .end .lords li::before { display: none; }
+.end li .ico { width: 28px; height: 28px; }
+.heroes .num { flex: none; }
+.end li div > b { display: block; font: 700 20px/1.1 Handjet, sans-serif; }
+.end li small { color: var(--dim); font-size: 15px; line-height: 1.2; display: block; }
+.end .lords { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.end .lines { margin-top: 12px; }
+@media (max-width: 640px) { .heroes { grid-template-columns: 1fr; } .end > .acts button { flex: 1 1 30%; padding: 8px 10px; font-size: 19px; } }
+/* список: ещё одна кнопка — в файл */
+.rows li { grid-template-columns: 96px minmax(0, 1fr) auto 44px 44px; }
+.rows li > i { width: 0; }
+@media (max-width: 640px) {
+  .rows li { grid-template-columns: 64px minmax(0, 1fr) 44px 44px; gap: 4px 8px; }
+  .rows li .who { grid-column: 2 / -1; }
+  .rows li > button:not(.x) { grid-column: 2; grid-row: 2; }
+  .rows li > .f, .rows li > i { grid-column: 3; grid-row: 2; }
+  .rows li > .x:not(.f) { grid-column: 4; grid-row: 2; }
+}

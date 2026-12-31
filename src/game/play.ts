@@ -1,7 +1,7 @@
 // Рука игрока: выбор башни и клетки, лучи, команды. Интерфейс читает поля и зовёт методы, правила — ctx.sim.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import type { Cell, Command, Crystal, Relay, Result, SpellKind, State, Tower, TowerKind } from '../sim/schema';
+import type { Cell, Command, Crystal, Path, Relay, Result, SpellKind, State, Tower, TowerKind } from '../sim/schema';
 import type { Hands } from '../core/input';
 import { RELAY_TOP, TOWER_TOP, groundY } from '../core/layout';
 import { bestKind, bestSlot, hint } from '../sim/hint';
@@ -12,6 +12,8 @@ export type Tool = TowerKind | 'relay';
 export type Sel = { tower: number } | { crystal: number } | 'castle' | null;
 /** Радиус подбора башни или кристалла под пальцем, CSS-пиксели. */
 const REACH = 30;
+/** Башня на развилке: выросла до третьего уровня или пришла из старой партии без пути. */
+export const forks = (t: Tower) => t.level === 2 || (t.level > 2 && !t.path);
 export class Play implements Hands {
   /** Что строим; cell — куда примерились. */
   tool: Tool | null = null;
@@ -67,6 +69,10 @@ export class Play implements Hands {
   reset() {
     this.tool = this.cell = this.sel = this.pulling = this.over = this.spell = this.spot = this.advised = null;
     this.book = false;
+  }
+  /** Улучшить. На развилке без пути правила откажут словами: выбор за игроком. */
+  upgrade(id: number, path?: Path) {
+    return this.do({ do: 'upgrade', tower: id, ...(path ? { path } : {}) });
   }
   // ——— команды
   do(c: Command): Result {
@@ -160,7 +166,7 @@ export class Play implements Hands {
   }
   /** Насколько башне нужна мана: голод, пустой запас, враги рядом. */
   need(t: Tower) {
-    const r = this.ctx.sim.info(t.kind, t.level, this.height(t.cell)).range,
+    const r = this.ctx.sim.info(t.kind, t.level, this.height(t.cell), t.path).range,
       near = this.s.enemies.some(e => Math.hypot(e.x - t.cell.x - 0.5, e.z - t.cell.z - 0.5) < r + 1.5);
     return (t.hungry ? 2 : 0) + (near ? 1.5 : 0) + 1 - t.mana / t.maxMana;
   }
@@ -401,7 +407,8 @@ export class Play implements Hands {
     else if (code === 'Enter' && this.spell === 'tide') this.cast(null);
     else if (code === 'Escape') this.cancel();
     else if (code === 'Enter' && this.tool && this.cell) this.confirm();
-    else if (code === 'KeyU' && this.picked) this.do({ do: 'upgrade', tower: this.picked.id });
+    else if (code === 'KeyU' && this.picked) this.upgrade(this.picked.id);
+    else if ((code === 'KeyZ' || code === 'KeyC') && this.picked && forks(this.picked)) this.upgrade(this.picked.id, code === 'KeyZ' ? 'a' : 'b');
     else if (code === 'KeyF' && (this.picked ?? this.mast)) this.give((this.picked ?? this.mast)!.id);
     else return this.onKey(code);
     return true;
@@ -430,7 +437,7 @@ export class Play implements Hands {
           : cell && this.tool && this.tool !== 'relay'
             ? sim.info(this.tool, 1, this.height(cell)).range
             : t
-              ? sim.info(t.kind, t.level, this.height(t.cell)).range
+              ? sim.info(t.kind, t.level, this.height(t.cell), t.path).range
               : 0,
       // ретранслятору показываем, кому он раздаст ману
       feeds = cell && ok && this.tool === 'relay' ? sim.relayAt(cell).feeds : mast ? sim.relayAt(mast.cell).feeds : [],

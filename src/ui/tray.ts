@@ -1,8 +1,9 @@
 // Нижняя панель: полка башен, заклинания и карточка того, что выбрано. Что выбрано — решает Play.
 import type { Ctx } from '../core/types';
-import type { Play, Tool } from '../game/play';
-import { SPELL_KINDS, TOWER_KINDS, type EnemyKind, type SpellKind, type TowerKind } from '../sim/schema';
-import { RELAY, SPELLS, TOWERS } from '../game/content';
+import { forks, type Play, type Tool } from '../game/play';
+import { PATH_IDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type Path, type SpellKind, type TowerKind } from '../sim/schema';
+import { climate } from '../sim/numbers';
+import { PATHS, RELAY, SPELLS, TOWERS } from '../game/content';
 import { known } from '../game/vault';
 import { btn, el, flag, fmt, html, plural, text } from './dom';
 import { icon } from './icons';
@@ -50,6 +51,10 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
     const cards = shown.map(k => {
         const c = card('t-' + k, k, TOWERS[k].name, '', () => play.pickTool(k), `${TOWERS[k].about}. Клавиша ${KEY[k]}`);
         c.dataset.kind = k;
+        // стихия земли: стрелка вверх или вниз, слова — на карточке карты и при постройке
+        const q = climate(ctx.sim.level).power[k];
+        flag(c, 'home', q > 1.05);
+        flag(c, 'alien', q < 0.95);
         return c;
       }),
       mast = card('t-relay', 'relay', RELAY.name, '', () => play.pickTool('relay'), `${RELAY.about}. Клавиша 4`),
@@ -111,8 +116,27 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
       text(ok, `Выпустить · ${ctx.sim.spell(k).cost} маны`);
     };
   }
+  /** Что эта земля делает с башней. */
+  const ground = (k: TowerKind) => {
+    const q = climate(ctx.sim.level).power[k];
+    return q > 1.05 ? ' Здесь её земля: бьёт сильнее.' : q < 0.95 ? ' Эта земля ей чужая: бьёт слабее.' : '';
+  };
+  /** Развилка третьего уровня: две кнопки вместо «Улучшить», выбор навсегда. */
+  function fork(id: number, k: Path) {
+    const t = play.tower(id)!,
+      p = PATHS[t.kind][k],
+      b = html('button', 'path up', `${icon(`${t.kind}_${k}`)}<b></b><small class="cost"></small><span></span><em></em>`) as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.path = k;
+    b.children[1].textContent = p.name;
+    b.children[3].textContent = `${p.about}.`;
+    b.children[4].textContent = `Сильна: ${p.good}`;
+    b.title = `${p.name}. ${p.about}. Сильна: ${p.good}. Клавиша ${k === 'a' ? 'Z' : 'C'}`;
+    b.onclick = () => play.upgrade(id, k);
+    return b;
+  }
   function placing(kind: Tool) {
-    const about = kind === 'relay' ? `${RELAY.about}. ${RELAY.how}.` : `${TOWERS[kind].about}. Сильна: ${TOWERS[kind].good}. Слаба: ${TOWERS[kind].bad}. Выберите площадку.`,
+    const about = kind === 'relay' ? `${RELAY.about}. ${RELAY.how}.` : `${TOWERS[kind].about}. Сильна: ${TOWERS[kind].good}. Слаба: ${TOWERS[kind].bad}.${ground(kind)} Выберите площадку.`,
       line = el('p', 'about'),
       ok = btn('Поставить', () => play.confirm(), 'main'),
       no = btn('Отмена', () => play.pickTool(null), '');
@@ -151,7 +175,8 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
       name = html('h3', '', `${icon(t.kind)}<span></span>`),
       line = el('p', 'about'),
       give = btn('', () => play.give(id), 'main give'),
-      up = btn('', () => play.do({ do: 'upgrade', tower: id }), 'up'),
+      up = btn('', () => play.upgrade(id), 'up'),
+      ways = forks(t) ? PATH_IDS.map(k => fork(id, k)) : [],
       fix = btn('', () => play.do({ do: 'repair', tower: id }), 'fix'),
       sell = btn('', () => play.do({ do: 'sell', tower: id }), 'quiet');
     give.innerHTML = `${icon('beam')}<span>Дать луч</span>`;
@@ -159,21 +184,24 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
     x.innerHTML = icon('x');
     x.title = x.ariaLabel = 'Закрыть';
     name.append(x);
-    tray.replaceChildren(el('div', 'info', name, line), el('div', 'acts', give, up, fix, sell));
+    tray.replaceChildren(el('div', 'info', name, line), ways.length ? el('div', 'fork', ...ways) : '', el('div', 'acts', give, ways.length ? null : up, fix, sell));
     live = () => {
       const t = play.tower(id);
       if (!t) return;
-      const h = play.height(t.cell),
-        i = ctx.sim.info(t.kind, t.level, h),
-        n = play.beams(id).length;
-      text(name.querySelector('span')!, `${TOWERS[t.kind].name}, уровень ${t.level}`);
+      const n = play.beams(id).length;
+      text(name.querySelector('span')!, `${TOWERS[t.kind].name}${t.path ? ` · ${PATHS[t.kind][t.path].name}` : ''}, ${name.offsetWidth < 330 ? 'ур.' : 'уровень'} ${t.level}`);
       text(
         line,
-        `${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? (t.mana < t.maxMana * 0.35 ? 'Одного луча мало, просит второй.' : 'Одного луча хватает.') : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}. ${t.hill && t.hp >= t.maxHp ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
+        `${t.numb > 0 ? `Провалилась под землю: молчит ещё ${Math.ceil(t.numb)} с. ` : ''}${ways.length ? (t.level > 2 ? 'Выберите путь, это даром. ' : 'Дальше два пути, выбор навсегда. ') : ''}${n === 0 ? (t.mana > 0.5 ? 'Луча нет, стреляет на запасе.' : 'Луча нет, мана кончилась.') : n === 1 ? (t.mana < t.maxMana * 0.35 ? 'Одного луча мало, просит второй.' : 'Одного луча хватает.') : `Лучей: ${n}. Бьёт сильнее обычного.`} Мана ${Math.round(t.mana)} из ${Math.round(t.maxMana)}. ${t.hill && t.hp >= t.maxHp ? '' : `Прочность ${Math.ceil(t.hp)} из ${Math.round(t.maxHp)}. `}Побед: ${t.kills}.`,
       );
       flag(line, 'bad', n === 0);
       give.disabled = !play.spare(id);
-      const pu = ctx.sim.price({ do: 'upgrade', tower: id });
+      for (const b of ways) {
+        const p = ctx.sim.price({ do: 'upgrade', tower: id, path: b.dataset.path as Path });
+        text(b.children[2], p ? cost(p) : 'даром');
+        afford(b, p);
+      }
+      const pu = ways.length ? 0 : ctx.sim.price({ do: 'upgrade', tower: id });
       text(up, `Улучшить · ${fmt(pu)}`);
       afford(up, pu);
       fix.hidden = t.hp >= t.maxHp - 0.5;
@@ -242,10 +270,15 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
       cr.disabled = !can.ok && s.points >= pc;
     };
   }
+  /** Башня дошла до развилки или прошла её: карточку собираем заново. */
+  const pathless = (id: number) => {
+    const t = play.tower(id);
+    return t && forks(t) ? '?' : '';
+  };
   function panel() {
     news();
     const s = play.sel,
-      k = play.spell ? 'm' + play.spell : play.book ? 'book' : play.tool ? 'p' + play.tool : s === 'castle' ? 'castle' : s && 'tower' in s ? 't' + s.tower : s && 'crystal' in s ? 'c' + s.crystal : `shelf ${shown.join()} ${+magic}`;
+      k = play.spell ? 'm' + play.spell : play.book ? 'book' : play.tool ? 'p' + play.tool : s === 'castle' ? 'castle' : s && 'tower' in s ? `t${s.tower}${pathless(s.tower)}` : s && 'crystal' in s ? 'c' + s.crystal : `shelf ${shown.join()} ${+magic}`;
     if (k !== sig) {
       sig = k;
       const open = k.startsWith('shelf') || k === 'book';
