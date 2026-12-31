@@ -170,7 +170,7 @@ export class Moves {
     this.drink = clamp(this.drink + (this.drinks && !dead ? game / 0.3 : -game / 0.35), 0, 1);
     if (this.call >= 0 && (this.call += game) > CALL[2]) this.call = -1;
     const raised = this.call < 0 ? 0 : this.call < CALL[1] ? 1 : 1 - (this.call - CALL[1]) / (CALL[2] - CALL[1]);
-    this.glow = dead ? 0 : this.kind === 'leech' ? (this.fed / 28) * 0.35 + this.drink * (0.75 + 0.35 * Math.sin(this.clock * 11)) : raised * 1.2;
+    this.glow = dead ? 0 : this.kind === 'leech' ? Math.min(1, this.fed / 28) * 0.12 + this.drink * (0.2 + 0.12 * Math.sin(this.clock * 11)) : raised * 1.2;
   }
   /** Добавка к высоте картинки: покачивание в такт крыльям и пике. */
   bob(flap: number) {
