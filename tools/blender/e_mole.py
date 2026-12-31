@@ -29,7 +29,7 @@ def mole_body(p, anim, t):
     else: tw = 4 * sway
     if anim == 'die': R = L = pose(g, {0: rest, .4: (.76, .7, .4, -30), 1: (.72, .14, .2, 0)}); lean = pose(g, {0: 0, .4: -7, 1: 3})
     for q in (-1, 1):
-        z, y = gait(t + (0 if q > 0 else .5), .2, .08) if walk else (0, 0)
+        z, y = gait(t + (0 if q > 0 else .5), .26, .08) if walk else (0, 0)
         p.ball('furDark', .24, q * .42, .24 + y, -.46 + z, seg=8, n=5); p.box('grubDark', .28, .12, .36, q * .5, y, -.34 + z, r=0); p.box('bone', .22, .07, .1, q * .5, y, -.12 + z, r=0)
     sink = -.15 * g
     with p.at(0, hop + rise + sink, -.1, rx=lean, ry=tw, rz=2 * sway):
