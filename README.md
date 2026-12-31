@@ -51,8 +51,8 @@ node qa/guide.mjs              # справочник; qa/intro.mjs — знак
 node qa/bots.mjs --games=60 --check   # баланс; ещё spread, prism, answers, styles; need --kind=ray — нужна ли башня
 pnpm run cpu                   # нагрузка: толпа из 250 и настоящие поздние бои
 node qa/late.mjs               # поздние партии умелого бота для съёмки и замеров; --bench — и для страницы ?test
-node qa/gallery.mjs --name=x   # 24 позы за 15 секунд: земли, башни, враги, заклинания, поздние бои
-node qa/crowd.mjs --check      # видно ли врагов в толпе; qa/bench.mjs — страница ?test
+node qa/gallery.mjs --name=x   # 32 позы за один проход: земли, погода, башни, враги, заклинания, поздние бои; --grey — ещё и серые листы
+node qa/crowd.mjs --check      # видно ли врагов в толпе; qa/bench.mjs — страница ?test; qa/audio-late.mjs — разборчив ли звук поздней волны
 pnpm run build && node qa/offline.mjs   # после сборки ещё qa/legacy.mjs и qa/freeze.mjs
 pnpm run shot --name=x --set=1 --crowd=120
 sh tools/blender/run.sh keep   # модели; sprites — съёмка врагов
