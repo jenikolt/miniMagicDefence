@@ -3,20 +3,20 @@ import type { Bank } from './bank';
 import { CENTER, Loop, type Bus, type Engine } from './engine';
 import { Music } from './music';
 import { CLIPS, type RecordName } from './records';
-import { HEAT } from './sky';
+import { Fan, HEAT } from './ways';
 import { Pair, type RATES } from './weather';
 /** Сколько звучат петля и отрывок музыки, с. */
 const LOOP = 3,
   TUNE = 9;
 /** Ждём запись не дольше: дальше решаем, что не скачалась. */
 const WAIT = 25;
-type Say = { n: RecordName; bus: Exclude<Bus, 'solo'>; gain?: number; rate?: number } | { loop: string; bus: 'mob' | 'amb'; gain?: number } | { music: number; wave: number };
+type Say = { n: RecordName; bus: Exclude<Bus, 'solo'>; gain?: number; rate?: number } | { loop: string; bus: 'mob' | 'amb'; gain?: number; way?: 'a' | 'b' } | { music: number; wave: number; lord?: boolean };
 const mob = (n: RecordName, gain = 0.8): Say => ({ n, bus: 'mob', gain }),
   /** Выстрел на переднем плане боя. */
   hit = (n: RecordName): Say => mob(n, 1.3),
   main = (n: RecordName, gain = 1, rate = 1): Say => ({ n, bus: 'main', gain, rate }),
   amb = (n: RecordName, gain = 1): Say => ({ n, bus: 'amb', gain }),
-  bed = (loop: string, bus: 'mob' | 'amb' = 'amb', gain = 1): Say => ({ loop, bus, gain }),
+  bed = (loop: string, bus: 'mob' | 'amb' = 'amb', gain = 1): Extract<Say, { loop: string }> => ({ loop, bus, gain }),
   ui = (n: RecordName): Say => ({ n, bus: 'ui' });
 const LIST: [group: string, items: [name: string, label: string, say: Say][]][] = [
   [
@@ -36,6 +36,57 @@ const LIST: [group: string, items: [name: string, label: string, say: Say][]][] 
       ['upgraded', 'Улучшена', main('upgraded')],
       ['repaired', 'Починена', main('repaired')],
       ['sold', 'Продана', main('sold')],
+    ],
+  ],
+  [
+    'Вожаки',
+    [
+      ['lord_warlord', 'Воевода: выход', main('lord_warlord')],
+      ['omen_warlord', 'Воевода: замах', main('omen_warlord')],
+      ['trick_warlord', 'Воевода: приём', main('trick_warlord')],
+      ['balk_warlord', 'Воевода: срыв', main('balk_warlord')],
+      ['die_warlord', 'Воевода: конец', main('die_warlord')],
+      ['lord_brood', 'Праматерь: выход', main('lord_brood')],
+      ['omen_brood', 'Праматерь: замах', main('omen_brood')],
+      ['trick_brood', 'Праматерь: приём', main('trick_brood')],
+      ['balk_brood', 'Праматерь: срыв', main('balk_brood')],
+      ['die_brood', 'Праматерь: конец', main('die_brood')],
+      ['lord_wyrm', 'Змей: выход', main('lord_wyrm')],
+      ['omen_wyrm', 'Змей: замах', main('omen_wyrm')],
+      ['trick_wyrm', 'Змей: приём', main('trick_wyrm')],
+      ['balk_wyrm', 'Змей: срыв', main('balk_wyrm')],
+      ['die_wyrm', 'Змей: конец', main('die_wyrm')],
+      ['lord_mole', 'Крот: выход', main('lord_mole')],
+      ['omen_mole', 'Крот: замах', main('omen_mole')],
+      ['trick_mole', 'Крот: приём', main('trick_mole')],
+      ['balk_mole', 'Крот: срыв', main('balk_mole')],
+      ['die_mole', 'Крот: конец', main('die_mole')],
+    ],
+  ],
+  [
+    'Пути башен',
+    [
+      ['spark_a', 'Гроза', hit('spark_a')],
+      ['spark_b', 'Разряд', hit('spark_b')],
+      ['flame_a', 'Огненная река', hit('flame_a')],
+      ['flame_b', 'Жерло', hit('flame_b')],
+      ['frost_a', 'Вьюга', hit('frost_a')],
+      ['frost_b', 'Оковы', hit('frost_b')],
+      ['ray_a', 'Веер', { ...bed('ray', 'mob', 0.73), way: 'a' }],
+      ['ray_b', 'Игла', { ...bed('ray', 'mob', 0.73), way: 'b' }],
+      ['gale_a', 'Смерч', hit('gale_a')],
+      ['gale_b', 'Шквал', hit('gale_b')],
+      ['depth_a', 'Разлом', hit('depth_a')],
+      ['depth_b', 'Гул', hit('depth_b')],
+      ['upgraded_way', 'Путь выбран', main('upgraded_way')],
+    ],
+  ],
+  [
+    'Сочетания',
+    [
+      ['combo_shatter', 'Лёд расколот', mob('combo_shatter', 1.1)],
+      ['combo_spread', 'Огонь раздут', mob('combo_spread', 1.1)],
+      ['combo_crack', 'Латы треснули', mob('combo_crack', 1.1)],
     ],
   ],
   [
@@ -143,6 +194,7 @@ const LIST: [group: string, items: [name: string, label: string, say: Say][]][] 
       ['music_calm', 'Затишье', { music: 0, wave: 4 }],
       ['music_wave', 'Волна', { music: 0.35, wave: 8 }],
       ['music_siege', 'Осада', { music: 0.9, wave: 20 }],
+      ['music_lord', 'Вожак рядом', { music: 0.6, wave: 10, lord: true }],
     ],
   ],
 ];
@@ -153,9 +205,9 @@ export class Solo {
   private want: Say | null = null;
   private left = 0;
   private wait = 0;
-  private bed: Loop | Pair | null = null;
+  private bed: Loop | Pair | Fan | null = null;
   private bedK = 0;
-  private hot = false;
+  private hot = 0;
   private tune: Music | null = null;
   private say: Extract<Say, { music: number }> | null = null;
   constructor(
@@ -196,9 +248,9 @@ export class Solo {
       const pair = s.loop === 'rain' || s.loop === 'water' || s.loop === 'reeds';
       // прежняя петля гаснет сама в tick
       if (this.bed) this.fading.push(this.bed);
-      this.bed = pair ? new Pair(e, this.bank, s.loop as keyof typeof RATES, 'solo') : new Loop(e, this.bank, s.loop, 'solo');
+      this.bed = pair ? new Pair(e, this.bank, s.loop as keyof typeof RATES, 'solo') : s.way === 'a' ? new Fan(e, this.bank, 'solo') : new Loop(e, this.bank, s.loop, 'solo');
       this.bedK = (s.gain ?? 1) * e.bus[s.bus].gain.value;
-      this.hot = s.loop === 'ray';
+      this.hot = s.loop !== 'ray' ? 0 : s.way === 'b' ? HEAT.needle : HEAT.up;
       this.bed.set(this.bedK, 0, 0.12);
       this.left = LOOP;
     } else {
@@ -212,7 +264,7 @@ export class Solo {
     // долина и музыка на это время почти смолкают
     e.duck(this.left + 0.2, 0.15);
   }
-  private fading: (Loop | Pair)[] = [];
+  private fading: (Loop | Pair | Fan)[] = [];
   update(dt: number) {
     this.fading = this.fading.length ? this.fading.filter(l => (l.set(0, 0, 0.05), l.on)) : this.fading;
     if (this.want) {
@@ -225,14 +277,14 @@ export class Solo {
     if (this.bed) {
       // накал Луча растёт, как на одной цели
       const h = this.hot ? 1 - this.left / LOOP : 0;
-      if (on) this.bed.set(this.bedK * (this.hot ? HEAT.low + HEAT.grow * h : 1), 0, 0.12, this.hot ? 2 ** (HEAT.up * h) : undefined);
+      if (on) this.bed.set(this.bedK * (this.hot ? HEAT.low + HEAT.grow * h : 1), 0, 0.12, this.hot ? 2 ** (this.hot * h) : undefined);
       else {
         this.bed.set(0, 0, 0.2);
         if (!this.bed.on) this.bed = null;
       }
     }
     if (this.say) {
-      if (on) this.tune!.update(this.say.music, this.say.wave);
+      if (on) this.tune!.update(this.say.music, this.say.wave, this.say.lord);
       else {
         this.tune!.hush(0);
         this.say = null;

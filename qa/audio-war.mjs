@@ -4,12 +4,30 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { BOTS, makeBot, rules } from './bots.mjs';
 import { lateText } from './late.mjs';
+const LORDS = ['warlord', 'brood', 'wyrm', 'mole'],
+  LAYER = { warlord: 'ground', brood: 'ground', wyrm: 'air', mole: 'under' };
+/** Снимок прежних версий поднимается до нынешней. Если вожака в нём нет, ставим своего у замка, а башням с третьего уровня даём пути. */
+function lift(M, text, i) {
+  const j = JSON.parse(text),
+    level = M.liftLevel(j.level),
+    s = j.state,
+    c = level.castle;
+  if (!s.towers.some(t => t.path)) s.towers.filter(t => t.level >= 3).forEach((t, q) => (t.path = 'ab'[(q + i) % 2]));
+  if (!s.enemies.some(e => LORDS.includes(e.kind))) {
+    const kind = LORDS[i % 4],
+      // встанет там, где уже идёт кто-то из своих, в стороне от замка
+      by = s.enemies.map(e => [Math.abs(Math.hypot(e.x - c.x, e.z - c.z) - 7), e]).sort((a, b) => a[0] - b[0])[0]?.[1],
+      hp = M.FOE[kind].hp * 6;
+    s.enemies.push({ id: s.nextId++, kind, layer: LAYER[kind], x: by?.x ?? c.x + 7, z: by?.z ?? c.z, dir: 0, hp, maxHp: hp, power: 2, chill: 0, burn: 0, act: 'walk', prey: null, reload: 0, trick: 2 + i });
+  }
+  return JSON.stringify({ ...j, level, state: M.liftState(s) });
+}
 /** Команды бота по шагам: страница повторит их и получит тот же бой. */
 export async function plans(list, seconds) {
   const file = await rules(`audio-rules-${process.pid}`),
     M = await import(pathToFileURL(file).href);
-  return list.map(([seed, wave]) => {
-    const text = lateText(seed, wave),
+  return list.map(([seed, wave], i) => {
+    const text = lift(M, lateText(seed, wave), i),
       j = JSON.parse(text);
     for (const k in j.level.layers) j.level.layers[k] = Uint8Array.from(j.level.layers[k]);
     const sim = M.createSim(j.level, j.state),
@@ -50,10 +68,13 @@ export const STEMS = {
   луч: ['lock', 'ring'],
   обрыв: ['cut'],
   волна: ['wave'],
+  замах: LORDS.map(k => 'omen_' + k),
+  приём: LORDS.map(k => 'trick_' + k),
+  сочетание: ['combo_shatter', 'combo_spread', 'combo_crack'],
 };
 export const packs = (dir, files) => Object.fromEntries(files.map(f => [f, `data:audio/mpeg;base64,${readFileSync(dir + 'assets/' + f).toString('base64')}`]));
 /** Выполняется на странице: A — сборка звука с правилами. Возвращает измерения и, если просят, звук. */
-export async function war({ plan, sec, speed, phone, stems, probe, wav, settings, seed }) {
+export async function war({ plan, sec, speed, phone, stems, probe, wav, settings, seed, bad }) {
   // одна и та же случайность в каждом прогоне
   let r = seed ?? 7;
   Math.random = () => {
@@ -117,6 +138,15 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
     window.innerHeight = H;
     g.bank = await window.fill(phone ? 3 : 9);
     g.attach(ac);
+    // неправильная сборка (--bad): бой не уступает замаху, замах тише, удар по замку под замахом глохнет
+    if (bad === 'ровно') {
+      g.lords.v = { ...g.lords.v, urgent() {} };
+      g.lords.e = { duck() {}, bow() {}, yield() {}, stop: (...a) => g.engine.stop(...a) };
+    }
+    if (bad) {
+      const was = g.engine.shot.bind(g.engine);
+      g.engine.shot = (n, bus, gain, ...a) => was(n, bus, gain * (bad === 'тихо' && n.startsWith('omen_') ? 0.35 : bad === 'молчит' && n === 'castle' && window.lord ? 0.25 : 1), ...a);
+    }
     const e = g.engine,
       vol = settings.sound ** 1.6,
       put = i => {
@@ -180,7 +210,7 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
     };
     // петли: сила в каждом кадре
     const loops = [];
-    for (const l of [...Object.values(g.loops), ...Object.values(g.weather.loops).flatMap(p => [p.a, p.b]), ...['ray', 'dig', 'wings'].map(n => g.sky[n])]) {
+    for (const l of [...Object.values(g.loops), ...Object.values(g.weather.loops).flatMap(p => [p.a, p.b]), g.sky.rays.plain, ...g.sky.rays.fan.all, g.sky.rays.needle, g.sky.dig, g.sky.wings]) {
       const set = l.set.bind(l),
         o = { name: l.name, bus: l.bus, k: 0 };
       l.set = (level, ...a) => (l.src && level && !o.p && (o.p = power(l.src.buffer) / l.src.buffer.duration), (o.k = level), set(level, ...a));
@@ -216,9 +246,15 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
           for (const [at, x] of k ? [] : probe)
             if (Math.round(at * 30) === i) {
               if (x.rise) {
-                const m = s.enemies.find(y => y.kind === 'digger') ?? s.enemies[0];
+                const m = s.enemies.find(y => y.kind === 'digger') ?? s.enemies[0] ?? { power: 1, hp: 9, maxHp: 9 };
                 // землекоп роет вверх у стены: виден только в состоянии
                 if (m) window.fake = { ...m, id: 1e6 + i, kind: 'digger', layer: 'under', x: c.x + 5, z: c.z + 5, rise: 3 };
+              } else if (x.omen) {
+                // вожак в замахе живёт в состоянии до самого приёма, как в правилах
+                const m = s.enemies[0] ?? { x: c.x + 5, z: c.z + 5 },
+                  kind = x.omen;
+                window.lord = { ...m, id: 2e6 + i, kind, power: 2, hp: 900, maxHp: 900, layer: 'ground', down: 0, rise: 0, x: c.x + 5, z: c.z + 5, omen: x.last };
+                ev.push({ e: 'trick', enemy: window.lord.id, kind, stage: 'omen', at: { x: c.x + 3, z: c.z + 3 }, r: 2, hits: [], tower: null });
               } else if (x.hungry) {
                 for (const w of s.towers) g.asked.set(w.id, -99);
                 g.complain = 0;
@@ -226,11 +262,18 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
               } else ev.push(x.tower === 'any' ? { ...x, tower: near().id, cell: near().cell } : x.x === 'near' ? { ...x, x: c.x + 5, z: c.z + 5 } : x);
             }
           const keep = window.fake;
+          const lord = window.lord;
+          if (lord && (lord.omen -= 1 / 30) <= 0) {
+            ev.push({ e: 'trick', enemy: lord.id, kind: lord.kind, stage: 'strike', at: { x: c.x + 3, z: c.z + 3 }, r: 2, hits: [], tower: null });
+            lord.omen = 0;
+          }
+          if (lord) s.enemies.push(lord);
           if (keep) s.enemies.push(keep);
           const b0 = performance.now();
           g.on(ev, true);
           cost += performance.now() - b0;
           if (keep) s.enemies.pop();
+          if (lord) s.enemies.pop();
         }
         // луч, который переставил игрок, дошёл
         for (const w of s.crystals)
@@ -240,7 +283,9 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
           }
         const keep = window.fake,
           who = near(),
-          was = who?.hungry;
+          was = who?.hungry,
+          lord = window.lord?.omen > 0 ? window.lord : (window.lord = null);
+        if (lord) s.enemies.push(lord);
         if (keep) s.enemies.push(keep);
         if (who && window.need > i) who.hungry = true;
         const b0 = performance.now();
@@ -248,6 +293,7 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
         cost += performance.now() - b0;
         if (who) who.hungry = was;
         if (keep) s.enemies.pop();
+        if (lord) s.enemies.pop();
         window.fake = null;
         up += cost;
         if (i > 3) top = Math.max(top, cost);
@@ -259,13 +305,22 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
         if (i % 30 === 0) foes.push(s.enemies.length);
         i++;
       };
+    let fail = null;
     window.need = -1;
-    window.fake = null;
+    window.fake = window.lord = null;
     tick();
-    for (let k = 1; k < sec * 30 - 1; k++) ac.suspend(k / 30).then(() => (tick(), ac.resume()));
+    for (let k = 1; k < sec * 30 - 1; k++) ac.suspend(k / 30).then(() => {
+        try {
+          if (!fail) tick();
+        } catch (e) {
+          fail = e;
+        }
+        ac.resume();
+      });
     const t0 = performance.now(),
       out = await ac.startRendering(),
       core = (performance.now() - t0 - up) / sec / 10;
+    if (fail) throw fail;
     return { ...measure(out, names, sr, sec), name: plan.name, log, asked, lost, stolen, most, voices: +(sum / i).toFixed(1), energy, real, foes, ducks, phases, arrive, upd: +(up / i).toFixed(3), top: +top.toFixed(1), core: +core.toFixed(1), end: s.phase, pcm: wav ? pcm(out) : null };
   } finally {
     AudioNode.prototype.connect = link;

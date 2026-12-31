@@ -4,6 +4,8 @@ import type { Bank } from './bank';
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** Одинаковых звуков одновременно — не больше. */
 export const SAME = 3;
+/** Обычный выстрел башни и выстрелы её путей (spark, spark_a, spark_b) — один вид: и лимит, и привыкание у них общие. */
+export const family = (n: string) => (n.at(-2) === '_' ? n.slice(0, -2) : n);
 /** Плавно вести параметр; повтор того же значения ничего не стоит. */
 export class Glide {
   private v = NaN;
@@ -195,15 +197,16 @@ export class Engine {
     this.duckAmb.to(1, now, 0.5);
   }
   count(name: string) {
-    return this.live.get(name) ?? 0;
+    return this.live.get(family(name)) ?? 0;
   }
   /** Звук один раз. gap — не чаще, с; brief — через сколько секунд плавно убрать хвост. Возвращает, сыграл ли. */
   shot(name: string, bus: Bus, gain: number, rate: number, at: Place = CENTER, gap = 0, brief = 0) {
     const { ac } = this,
       now = ac.currentTime,
       level = gain * at.gain,
+      kin = family(name),
       n = this.count(name);
-    if (level < 0.02 || n >= SAME || now - (this.last.get(name) ?? -9) < gap) return false;
+    if (level < 0.02 || n >= SAME || now - (this.last.get(kin) ?? -9) < gap) return false;
     // бой за краем кадра не занимает места у видимого
     if (bus === 'mob' && at.gain < 0.5 && n) return false;
     const b = this.bank.shot(ac, name);
@@ -238,8 +241,8 @@ export class Engine {
     }
     const v: Voice = { name, bus, src, g, level, power: level * (bus === 'mob' ? 1 : 4), end };
     this.voices.add(v);
-    this.live.set(name, n + 1);
-    this.last.set(name, now);
+    this.live.set(kin, n + 1);
+    this.last.set(kin, now);
     src.onended = () => {
       this.drop(v);
       for (const q of nodes) q.disconnect();
@@ -249,7 +252,7 @@ export class Engine {
     return true;
   }
   private drop(v: Voice) {
-    if (this.voices.delete(v)) this.live.set(v.name, this.count(v.name) - 1);
+    if (this.voices.delete(v)) this.live.set(family(v.name), this.count(v.name) - 1);
   }
   /** Место новому уступает самый тихий и почти доигравший, если он не важнее. */
   private steal(level: number) {
@@ -268,12 +271,16 @@ export class Engine {
     return true;
   }
   /** Оборвать без щелчка. */
-  private hush(v: Voice) {
+  private hush(v: Voice, tau = 0.008) {
     const now = this.ac.currentTime;
     this.drop(v);
     v.g.gain.cancelScheduledValues(now + 1e-3);
-    v.g.gain.setTargetAtTime(0, now, 0.008);
-    v.src.stop(now + 0.06);
+    v.g.gain.setTargetAtTime(0, now, tau);
+    v.src.stop(now + tau * 7.5);
+  }
+  /** Начатый звук name больше не нужен: гаснет за tau. */
+  stop(name: string, tau: number) {
+    for (const v of this.voices) if (v.name === name && v.bus !== 'solo') this.hush(v, tau);
   }
   /** Новая партия: всё начатое гаснет, кроме интерфейса. */
   clear() {

@@ -1,14 +1,15 @@
 // Режиссёр звука: события правил и состояние боя → голоса, петли, музыка.
-import type { Audio, Ctx, Events, Level, SimEvent } from '../core/types';
-import type { Crystal, EnemyKind, State, Tower } from '../sim/schema';
-import { isBoss } from '../sim/bosses';
+import type { Audio, Ctx, Events, SimEvent } from '../core/types';
+import type { Crystal, State, Tower } from '../sim/schema';
 import { groundY } from '../core/layout';
 import { Bank } from './bank';
-import { CENTER, Engine, Loop, clamp, type Bus, type Place } from './engine';
-import { Music } from './music';
+import { CENTER, Engine, Loop, clamp, family, type Bus, type Place } from './engine';
+import { Lords, OMENS } from './lords';
+import { Music, threatOf } from './music';
 import type { RecordName } from './records';
-import { Sky } from './sky';
+import { Sky, type Voice } from './sky';
 import { Solo, voices } from './voices';
+import { hearWay, shotName } from './ways';
 import { Weather } from './weather';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Разброс высоты: звонкие звуки ходят ступенями лада, шумные — плавно. */
@@ -19,22 +20,16 @@ const HUNGER = { wait: 0.7, all: 3.2, one: 7 };
 const BEAT = { gap: [0.36, 0.62], front: 1.5, back: 0.82 } as const;
 /** Кто может выйти на передний план. */
 const HEAVY = new Set<string>(['spark', 'flame', 'frost', 'gale', 'depth', 'hit', 'die_armor', 'die_siege', 'die_shaman']);
+/** Под ударом по замку отходят назад и заклинания, и замах вожака. */
+const YIELDS = new Set<string>();
 /** Заклинания: самое громкое, что звучит посреди волны. */
 const SPELLS = new Set<string>(['cast_meteor', 'impact', 'cast_quake', 'cast_dome', 'cast_tide']);
 /** Долгие и громкие: столько секунд жалоба голодной башни ждёт, иначе её не слышно. */
-const ROAR: Partial<Record<RecordName, number>> = { cast_meteor: 1, impact: 0.9, cast_quake: 1.1, cast_dome: 1, cast_tide: 1.5, wave: 2.3, calm: 2, source: 1.7, crystal: 1 };
+const ROAR: Partial<Record<RecordName, number>> = { cast_meteor: 1, impact: 0.9, cast_quake: 1.1, cast_dome: 1, cast_tide: 1.5, wave: 2.3, calm: 2, source: 1.7, crystal: 1, broken: 0.7, cut: 0.5, upgraded_way: 0.6, omen_warlord: 1.4, omen_brood: 1.4, omen_wyrm: 1.6, omen_mole: 2 };
+for (const n of ['warlord', 'brood', 'wyrm', 'mole'] as const) ((ROAR[`lord_${n}`] = 1.5), (ROAR[`trick_${n}`] = 0.9), (ROAR[`die_${n}`] = 1.2));
+for (const n of [...SPELLS, ...OMENS]) YIELDS.add(n);
 /** Осада: удар по замку раз в step звучит тяжело, и бой ему уступает; между такими — глуше, реже и с лёгкой уступкой. */
 const SIEGE = { step: 2.6, gap: [0.75, 1.15], soft: 0.92, wait: 1.15 } as const;
-const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2, warlord: 6, brood: 6, wyrm: 6, mole: 6 };
-/** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
-export function threatOf(s: State, level: Level) {
-  if (s.phase !== 'wave') return 0;
-  const cx = level.castle.x + 0.5,
-    cz = level.castle.z + 0.5;
-  let near = 0;
-  for (const e of s.enemies) near += WEIGHT[e.kind] * Math.min(3, e.power) * clamp(1 - (Math.hypot(e.x - cx, e.z - cz) - 3) / 11, 0, 1);
-  return clamp(0.18 + 0.5 * (1 - Math.exp(-near / 10)) + 0.5 * (1 - s.castle.hp / Math.max(1, s.castle.maxHp)), 0, 1);
-}
 export class Sound implements Audio {
   readonly bank: Bank;
   readonly volume: Audio['volume'];
@@ -42,6 +37,7 @@ export class Sound implements Audio {
   music: Music | null = null;
   weather: Weather | null = null;
   sky: Sky | null = null;
+  lords: Lords | null = null;
   solo: Solo | null = null;
   threat = 0;
   private live: AudioContext | null = null;
@@ -161,16 +157,20 @@ export class Sound implements Audio {
       (n, gain, rate, at) => this.play(n, 'amb', gain, rate, at),
     );
     this.weather.level(this.ctx.sim.level);
-    this.sky = new Sky(e, this.bank, this.ctx, {
+    const voice: Voice = {
       at: (x, z, up, floor) => this.at(x, z, up, floor),
       atTower: (id, floor) => this.atTower(id, floor),
       play: (n, bus, gain = 1, rate, at, gap, brief) =>
         this.play(n, bus, (SPELLS.has(n) || n === 'boulder') && this.clock - this.said < 0.35 ? gain * 0.6 : gain, rate, at, gap, brief),
       urgent: () => this.urgent(),
       deed: (n, rate, at, gap, soft) => this.deed(n, rate, at, gap, soft),
-    });
+    };
+    this.sky = new Sky(e, this.bank, this.ctx, voice);
+    this.lords = new Lords(e, voice);
+    this.voice = voice;
     e.volume(this.ctx.settings.sound, this.ctx.settings.music);
   }
+  private voice: Voice | null = null;
   private get muted() {
     return !(this.ctx.settings.sound > 0 || this.ctx.settings.music > 0);
   }
@@ -229,13 +229,14 @@ export class Sound implements Audio {
       this.hold(0.6);
     }
     if (ROAR[n]) this.roar = Math.max(this.roar, this.clock + ROAR[n]);
-    if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap, tail);
-    const front = this.clock >= this.beat && at.gain > 0.9 && HEAVY.has(n),
-      plan = front ? BEAT.front : BEAT.back / (1 + 0.1 * this.stale(n, 1.6)),
+    if (bus !== 'mob') return this.engine!.shot(n, bus, gain * this.lords!.under(n) * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap, tail);
+    const kin = family(n),
+      front = this.clock >= this.beat && at.gain > 0.9 && HEAVY.has(kin),
+      plan = front ? BEAT.front : BEAT.back / (1 + 0.1 * this.stale(kin, 1.6)),
       ok = this.engine!.shot(n, bus, (gain * plan * 10 ** (span(-2.5, 1) / 20)) / Math.sqrt(1 + this.heat / 7), rate, at, gap);
     if (!ok) return false;
     this.heat++;
-    this.wear(n, 1.6);
+    this.wear(kin, 1.6);
     if (front) this.beat = this.clock + span(...BEAT.gap);
     return true;
   }
@@ -285,6 +286,7 @@ export class Sound implements Audio {
     }
     this.weather?.level(this.ctx.sim.level);
     this.sky?.level(this.ctx.sim.state);
+    this.lords?.level();
     const { hp, maxHp } = this.ctx.sim.state.castle;
     this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
     this.threat = this.goal = this.heat = this.look = this.beat = this.heavy = this.knock = this.roar = 0;
@@ -299,7 +301,8 @@ export class Sound implements Audio {
   on(events: readonly SimEvent[]) {
     if (!events.length || !this.playing || !this.awake) return;
     this.torn = false;
-    for (const e of events) this.sky!.hear(e, this.ctx.sim.state) || this.hear(e);
+    const s = this.ctx.sim.state;
+    for (const e of events) this.lords!.hear(e, s) || hearWay(e, this.voice!) || this.sky!.hear(e, s) || this.hear(e);
     this.sky!.flush();
   }
   /** В этой же пачке событий луч порвался. */
@@ -313,7 +316,7 @@ export class Sound implements Audio {
           // старшая башня бьёт ниже и весомее, напитанная двумя лучами — ярче
           grow = Math.min(4, e.level - 1),
           rate = (e.kind === 'frost' ? step : span(0.93, 1.07)) * (1 - 0.03 * grow) * (1 + 0.1 * e.boost);
-        this.play(e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
+        this.play(shotName(e.kind, e.path), 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, rate, this.atTower(e.tower), 0.06);
         break;
       }
       case 'death':
@@ -321,8 +324,7 @@ export class Sound implements Audio {
         if (this.clock - this.died < 0.085) break;
         if (
           this.play(
-            // голосов вожаков ещё нет: звукорежиссёр заменит
-            isBoss(e.kind) ? 'die_siege' : `die_${e.kind}`,
+            `die_${e.kind}`,
             'mob',
             Math.min(1.3, 0.85 + 0.15 * e.power),
             span(0.94, 1.06) / Math.min(1.2, 0.9 + 0.1 * e.power),
@@ -449,7 +451,7 @@ export class Sound implements Audio {
       this.heavy = this.clock + SIEGE.step;
       this.engine!.duck(0.3, 0.42);
     } else this.engine!.yield(0.16, 0.65);
-    this.engine!.bow(SPELLS, 0.2, 0.6);
+    this.engine!.bow(YIELDS, 0.2, 0.6);
     this.hold(heavy ? 0.45 : 0.3);
   }
   // ——— каждый кадр
@@ -487,15 +489,16 @@ export class Sound implements Audio {
     this.solo!.update(dt);
     this.beams(s);
     this.sky!.update(dt, s, run);
+    this.lords!.update(dt, s, run);
     if (this.owed >= 0 && run) this.blow(s);
     if (run) this.hungry(s.towers, dt);
     this.valley(s, run, dt);
-    if (ctx.settings.music > 0) this.music!.update(this.threat, this.playing ? s.wave : 0);
+    if (ctx.settings.music > 0) this.music!.update(this.threat, this.playing ? s.wave : 0, this.lords!.alive);
   }
   /** Раз в четверть секунды: угроза, толпа и огонь в кадре. */
   private survey(s: State) {
     const { stage, sim } = this.ctx;
-    this.goal = this.playing ? threatOf(s, sim.level) : 0;
+    this.goal = this.playing ? Math.max(threatOf(s, sim.level), this.lords!.alive ? 0.6 : 0) : 0;
     let n = 0,
       sum = 0,
       f = 0,

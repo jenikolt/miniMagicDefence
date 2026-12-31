@@ -4,6 +4,7 @@ import type { SpellKind, State } from '../sim/schema';
 import type { Bank } from './bank';
 import { CENTER, Loop, clamp, type Bus, type Engine, type Place } from './engine';
 import type { RecordName } from './records';
+import { Rays, shotName } from './ways';
 const span = (a: number, b: number) => a + Math.random() * (b - a);
 /** Предупреждения: слышны всегда, но дюжина разом — не дюжина звуков. gap — не чаще, с; duck — насколько уступает бой. */
 export const WARN = {
@@ -20,8 +21,6 @@ const CASTS: Record<SpellKind, [name: RecordName, sec: number, deep: number]> = 
   dome: ['cast_dome', 0.5, 0.6],
   tide: ['cast_tide', 1, 0.5],
 };
-/** Луч: накал поднимает голос на квинту (доли октавы) и усиливает его. */
-export const HEAT = { up: 7 / 12, low: 0.55, grow: 0.75 } as const;
 export interface Voice {
   at(x: number, z: number, up?: number, floor?: number): Place;
   atTower(id: number, floor?: number): Place;
@@ -41,7 +40,7 @@ interface Note {
   tries: number;
 }
 export class Sky {
-  private ray: Loop;
+  readonly rays: Rays;
   private dig: Loop;
   private wings: Loop;
   private digK = 0;
@@ -63,9 +62,12 @@ export class Sky {
     private ctx: Ctx,
     private v: Voice,
   ) {
-    this.ray = new Loop(e, bank, 'ray', 'mob');
+    this.rays = new Rays(e, bank, v);
     this.dig = new Loop(e, bank, 'dig', 'mob');
     this.wings = new Loop(e, bank, 'wings', 'mob');
+  }
+  get ray() {
+    return this.rays.plain;
   }
   level(s: State) {
     // роющих вверх не запоминаем: в продолженной партии о них стоит предупредить снова
@@ -87,7 +89,7 @@ export class Sky {
         if (e.kind === 'ray') return true;
         if (e.kind !== 'gale' && e.kind !== 'depth') return false;
         const grow = Math.min(4, e.level - 1);
-        v.play(e.kind, 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, span(0.94, 1.06) * (1 - 0.03 * grow) * (1 + 0.1 * e.boost), v.atTower(e.tower), 0.06);
+        v.play(shotName(e.kind, e.path), 'mob', 0.9 + 0.06 * grow + 0.15 * e.boost, span(0.94, 1.06) * (1 - 0.03 * grow) * (1 + 0.1 * e.boost), v.atTower(e.tower), 0.06);
         return true;
       }
       case 'built': {
@@ -234,22 +236,7 @@ export class Sky {
     this.flush();
     this.dig.set(run ? this.digK : 0, this.digPan, 0.4);
     this.wings.set(run ? this.wingK : 0, this.wingPan, 0.3);
-    // один голос на все Лучи: сила — сколько их жжёт и как близко, высота — средний накал
-    let n = 0,
-      hot = 0,
-      pan = 0;
-    if (run)
-      for (const t of s.towers) {
-        if (t.kind !== 'ray' || t.target === null || t.hungry) continue;
-        const at = this.v.atTower(t.id);
-        n += at.gain;
-        hot += t.heat * at.gain;
-        pan += at.pan * at.gain;
-      }
-    if (n) {
-      hot /= n;
-      this.ray.set((1 - Math.exp(-1.3 * n)) * (HEAT.low + HEAT.grow * hot), (pan / n) * 0.8, 0.12, 2 ** (HEAT.up * hot));
-    } else this.ray.set(0, 0, 0.09);
+    this.rays.update(s, run);
   }
 }
 const note = (): Note => ({ x: 0, z: 0, d: 0, k: 0, tries: 0 }),

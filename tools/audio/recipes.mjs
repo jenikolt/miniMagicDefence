@@ -54,9 +54,11 @@ import {
   scatter,
   spin,
 } from './dsp.mjs';
+import { LORDS } from './recipes-lords.mjs';
 import { MAP, MAP_BEDS } from './recipes-map.mjs';
 import { SKY, SKY_BEDS } from './recipes-sky.mjs';
 import { read } from './sources.mjs';
+import { WAYS } from './recipes-ways.mjs';
 // ——— бой
 const ARC = [0.785, 1.055, 1.6, 1.9, 2.42, 3.05],
   SPARK = [A5, G5, F5, C6, D5, A5],
@@ -71,6 +73,8 @@ const ARC = [0.785, 1.055, 1.6, 1.9, 2.42, 3.05],
 export const RECIPES = {
   ...MAP,
   ...SKY,
+  ...LORDS,
+  ...WAYS,
   /** Искра: дуга сварки, перед ней щелчок разряда поджига, в хвосте короткая нота наковальни. */
   spark: {
     n: 6,

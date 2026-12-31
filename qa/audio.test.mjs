@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { code, fakeAC, fakeCtx, foe, pack, shot, tower } from './audio-kit.mjs';
+import './audio-lords.mjs';
 import './audio-map.mjs';
 import './audio-sky.mjs';
 import './audio-voices.mjs';
@@ -104,7 +105,7 @@ test('записи: не молчат, без перегруза, начало �
       assert.ok(Math.abs(A.loud(d, sr) - A.LEVELS[n]) < 1.5, `${n}: громкость ${A.loud(d, sr).toFixed(1)}`);
       // нажатие и удар слышны сразу; плавно входят только те, кому положено
       const first = d.findIndex(x => Math.abs(x) > p * 0.1) / sr;
-      if (!['turn', 'source', 'fall', 'owl', 'bird', 'wave', 'calm', 'thunder', 'frog', 'bubble', 'gale', 'lob', 'down', 'takeoff', 'cast_meteor'].includes(n))
+      if (!['turn', 'source', 'fall', 'owl', 'bird', 'wave', 'calm', 'thunder', 'frog', 'bubble', 'gale', 'lob', 'down', 'takeoff', 'cast_meteor', 'gale_a', 'gale_b', 'combo_spread', 'lord_brood', 'lord_wyrm'].includes(n))
         assert.ok(first < 0.012, `${n} ${i}: тишина в начале ${first}`);
     }
 });
@@ -213,14 +214,14 @@ test('загрузка: наборы по порядку, недоступный
     drain();
     assert.deepEqual(
       asked.map(u => u.match(/^x\/audio\/(\w+)\.mp3$/)[1]),
-      ['ui', 'air', 'fight', 'play', 'beds', 'prism', 'wild', 'sky', 'towers', 'spells', 'foes'],
+      ['ui', 'air', 'fight', 'play', 'beds', 'prism', 'wild', 'sky', 'towers', 'spells', 'foes', 'ways', 'lords'],
     );
     assert.ok(b.shot(ac, 'tap') && b.one(ac, 'wind') && b.shot(ac, 'fall'));
     assert.equal(b.shot(ac, 'spark'), null);
     down = false;
     await b.records.load();
     drain();
-    assert.equal(asked.length, 12);
+    assert.equal(asked.length, 14);
     assert.ok(b.shot(ac, 'spark'));
   } finally {
     Object.assign(globalThis, { fetch: keep.fetch, OfflineAudioContext: keep.ctx });

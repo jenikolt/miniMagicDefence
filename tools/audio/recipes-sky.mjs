@@ -2,7 +2,7 @@
 import { A4, A5, A6, D4, D5, D6, D7, F6, K, glass, grit, note, ping, r, rubble, sing, span, stone } from './bricks.mjs';
 import { SR, bell, bend, cut, decay, drive, env, fade, hp, level, loop, lp, mix, norm, onset, rate, reverse, round, scatter } from './dsp.mjs';
 import { read } from './sources.mjs';
-const end = (d, sec) => d.slice(0, Math.round(sec * SR)),
+export const end = (d, sec) => d.slice(0, Math.round(sec * SR)),
   /** Кусок записи: с at, sec секунд уже после смены скорости k. */
   part = (n, at, sec, k = 1) => norm(rate(cut(read(n), at, sec * k), k)),
   /** Стоячая высота съезжает с a до b (в скоростях записи) за sec. */

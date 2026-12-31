@@ -34,6 +34,12 @@ const PACKS = {
     sr: 24000,
     kbps: 32,
   },
+  ways: {
+    list: ['spark', 'flame', 'frost', 'gale', 'depth'].flatMap(k => [k + '_a', k + '_b']).concat(['combo_shatter', 'combo_spread', 'combo_crack', 'upgraded_way']),
+    sr: 32000,
+    kbps: 40,
+  },
+  lords: { list: ['warlord', 'brood', 'wyrm', 'mole'].flatMap(k => ['omen', 'trick', 'balk', 'lord', 'die'].map(s => `${s}_${k}`)), sr: 32000, kbps: 40 },
 };
 /** Щелчок-метка в начале набора: по нему игра узнаёт, сколько тишины добавил кодек. */
 const MARK = 0.05,

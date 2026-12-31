@@ -36,8 +36,8 @@ test('голоса: каждая запись игры названа, имен�
   assert.deepEqual(Object.keys(A.CLIPS).filter(n => !names.includes(n)), []);
   assert.equal(new Set(names).size, names.length);
   assert.equal(new Set(ALL.map(i => i[1])).size, names.length);
-  for (const [, label] of ALL) assert.ok(label.length <= 14 && /^[А-ЯЁ]/.test(label), label);
-  assert.ok(GROUPS.length === 9 && GROUPS.every(g => g.items.length >= 3));
+  for (const [, label] of ALL) assert.ok(label.length <= 17 && label.split(' ').every(w => w.length <= 14) && /^[А-ЯЁ]/.test(label), label);
+  assert.ok(GROUPS.length === 12 && GROUPS.every(g => g.items.length >= 3));
 });
 test('голоса звучат до партии и на паузе; новый обрывает прежний; узлы не копятся', () => {
   const { ac, s, go, solo } = stand();

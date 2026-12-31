@@ -14,5 +14,13 @@
   "cast_meteor": -15.5, "impact": -13, "cast_quake": -13.2, "cast_dome": -15.5, "cast_tide": -18, "dome_hit": -15.5,
   "rise": -16.5, "surface": -15, "dig": -36, "burrow": -28, "lob": -25, "boulder": -15,
   "wings": -37, "down": -26, "takeoff": -30, "drink": -26, "sated": -28, "shield": -25, "ward": -28,
-  "die_flyer": -30, "die_digger": -28, "die_siege": -25, "die_leech": -28, "die_shaman": -27
+  "die_flyer": -30, "die_digger": -28, "die_siege": -25, "die_leech": -28, "die_shaman": -27,
+  "lord_warlord": -17, "lord_brood": -17, "lord_wyrm": -17, "lord_mole": -17,
+  "omen_warlord": -15, "omen_brood": -16, "omen_wyrm": -16, "omen_mole": -15,
+  "trick_warlord": -16, "trick_brood": -16.5, "trick_wyrm": -16.5, "trick_mole": -16,
+  "balk_warlord": -20, "balk_brood": -20, "balk_wyrm": -20, "balk_mole": -20,
+  "die_warlord": -16.5, "die_brood": -16.5, "die_wyrm": -16.5, "die_mole": -16.5,
+  "spark_a": -25, "spark_b": -24.5, "flame_a": -24, "flame_b": -23, "frost_a": -27, "frost_b": -27,
+  "gale_a": -26, "gale_b": -25.5, "depth_a": -23, "depth_b": -23,
+  "combo_shatter": -25, "combo_spread": -25, "combo_crack": -25, "upgraded_way": -18.5
 }

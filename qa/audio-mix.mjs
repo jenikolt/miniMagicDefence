@@ -92,6 +92,7 @@ try {
         let up = 0,
           max = 0,
           i = 0;
+        const here = { x: 22, z: 27 };
         const tick = () => {
           const ev = [],
             t = i / 30;
@@ -114,8 +115,13 @@ try {
               if (e.e === 'fall') s.phase = 'over';
               // землекоп начал рыть вверх — это видно только в состоянии
               if (e.e === 'rise') for (let q = 0; q < e.n; q++) s.enemies.push(Object.assign(foe(5000 + i * 20 + q, 22 + (q % 5), 27, 'digger'), { rise: 3 }));
-              else ev.push(e);
+              // вожак замахнулся: он стоит в замахе, пока длится звук
+              else if (e.e === 'omen') {
+                s.enemies.push(Object.assign(foe(9000 + i, 24, 28, e.kind), { omen: 1.4, hp: 500 }));
+                ev.push({ e: 'trick', enemy: 9000 + i, kind: e.kind, stage: 'omen', at: here, r: 2, hits: [], tower: null });
+              } else ev.push(e);
             }
+          for (const q of s.enemies) if (q.omen > 0) q.omen -= 1 / 30;
           const a = performance.now();
           g.on(ev, true);
           g.update(1 / 30);
@@ -187,6 +193,7 @@ try {
       ['глыба упала', { e: 'strike', enemy: 5, prey: 2, amount: 7 }],
       ['удар в купол', { e: 'blocked', dome: 1, ...here }],
     ],
+    OMENS = ['warlord', 'brood', 'wyrm', 'mole'],
     DOZEN = [
       [4, { e: 'rise', n: 12 }],
       ...Array.from({ length: 12 }, (_, i) => [7, { e: 'surface', enemy: 4 + i, x: 18 + i, z: 27, forced: false }]),
@@ -227,6 +234,7 @@ try {
     ['cut-storm', 12, { fight: true, weather: ['storm'], ground: 2, events: CUTS.map(t => [t, { e: 'cut', crystal: 0, tower: 1 }]) }],
     ['sky', 30, { fight: true, sky: true }],
     ['warn', 40, { fight: true, sky: true, events: WARNS.flatMap(([, e], k) => [0, 1, 2].map(q => [2 + k * 3 + q * 12, e])) }],
+    ['lords', 40, { fight: true, sky: true, events: OMENS.flatMap((kind, k) => [0, 1, 2].map(q => [2 + k * 3 + q * 12, { e: 'omen', kind }])) }],
     ['dozen', 14, { fight: true, sky: true, events: DOZEN }],
     ['spells', 24, { fight: true, sky: true, events: SPELLS.map(([, e], k) => [2 + k * 3, e]) }],
     ['rays', 12, { rays: 1, settings: DRY }],
@@ -330,6 +338,10 @@ try {
     const v = [0, 1, 2].map(q => over('warn', 2 + k * 3 + q * 12));
     // купол стучит часто, он не предупреждение: ему довольно быть слышным
     check(v.reduce((s, x) => s + x, 0) / 3 >= idle + (k < 3 ? 2.5 : 1.5) && Math.min(...v) >= idle + 1, `${n}: над полным боем ${v.map(x => x.toFixed(1)).join(', ')} дБ`);
+  });
+  OMENS.forEach((n, k) => {
+    const v = [0, 1, 2].map(q => over('lords', 2 + k * 3 + q * 12));
+    check(v.reduce((s, x) => s + x, 0) / 3 >= idle + 2.5 && Math.min(...v) >= idle + 1, `замах ${n}: над полным боем ${v.map(x => x.toFixed(1)).join(', ')} дБ`);
   });
   ['роют вверх', 'вышли', 'глыбы'].forEach((n, k) => {
     const all = over('dozen', 4 + k * 3, 25),

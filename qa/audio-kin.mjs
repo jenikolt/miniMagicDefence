@@ -72,6 +72,11 @@ const far = (a, b) => Math.sqrt(a.shape.reduce((s, v, i) => s + (v - b.shape[i])
     ['ward', 'dome_hit', 'shield'],
     ['lock', 'hungry', 'cut', 'ring'],
     ['bell', 'wave'],
+    // замах вожака узнают вслепую: ни друг друга, ни рог, ни набат, ни землекопа, ни голодную башню, ни потерю башни он не напоминает
+    ['omen_warlord', 'omen_brood', 'omen_wyrm', 'omen_mole', 'wave', 'bell', 'rise', 'surface', 'hungry', 'broken', 'cut', 'castle'],
+    ...['warlord', 'brood', 'wyrm', 'mole'].map(k => ['omen', 'trick', 'balk'].map(s => `${s}_${k}`).concat('castle', 'broken', 'surface')),
+    ['die_warlord', 'die_brood', 'die_wyrm', 'die_mole', 'castle'],
+    ['combo_shatter', 'combo_spread', 'ward', 'dome_hit'],
   ],
   near = [];
 for (const a of names) {
