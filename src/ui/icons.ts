@@ -1,5 +1,5 @@
 // Значки 16×16, рисованные клетками: каждая буква строки — цвет, точка — пусто.
-const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', D: '#553a2c', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a', m: '#93ee6e', M: '#4d9a5a', a: '#fff0a8', h: '#c48a1c', H: '#7d5417', p: '#ff62c0', P: '#8f4474', n: '#8fae52', k: '#2a2433', R: '#9c2c38', e: '#b98c7a', E: '#7a4f4b', q: '#a63a55', Q: '#521f32', u: '#8a2f72', f: '#d0a88e', i: '#b9afa8', j: '#7d7580', J: '#4b4552', c: '#7d99a0', z: '#4a6470' };
+const C: Record<string, string> = { w: '#f4ecd8', g: '#d9a441', d: '#8a6242', D: '#553a2c', t: '#4fe3d0', T: '#1f8f8a', v: '#b78bff', V: '#6d4bb0', o: '#ff8a3c', y: '#ffd84a', r: '#c93b34', b: '#8fd8ff', B: '#3d7fc0', s: '#9aa4b2', S: '#59616f', l: '#6d7f4a', m: '#93ee6e', M: '#4d9a5a', a: '#fff0a8', h: '#c48a1c', H: '#7d5417', p: '#ff62c0', P: '#8f4474', n: '#8fae52', k: '#2a2433', R: '#9c2c38', e: '#b98c7a', E: '#7a4f4b', q: '#a63a55', Q: '#521f32', u: '#8a2f72', f: '#d0a88e', i: '#b9afa8', j: '#7d7580', J: '#4b4552', c: '#7d99a0', z: '#4a6470', I: '#a05a48' };
 const A: Record<string, string> = {
   spark: '.....vvv/....vvv./...vvv../..vvv.../.vvwvvv./....vvv./...vvv../..vvv.../..vv..../.vv...../.v......',
   flame: '....o..../...oo..../...ooo.o./..ooooo../.ooyyooo./.oyyyyoo./ooywwyoo./ooywwyoo./.oyyyyo../..oooo...',
@@ -53,10 +53,10 @@ const A: Record<string, string> = {
   gale_b: '.....mm..../mmmm..mm.../.......mm../.MMM.M.mm.s/.......Mmss/mmmmmm.Mmss/.......MmsS/.MMM.M.mmSS/.......mm.S/mmmm..mm.../.....mm....',
   depth_a: 'h....a....h/..h..a..h../....aaa..../....awa..../SSS.awa.SSS/hhhh.a.hhhh/HHHhaahHHHH/HHHhaaHHHHH/HHHHhaahHHH/.HHHaahHHH./..HHHaHHH..',
   depth_b: '...hhhhh.../.hhh...hhh./hh.......hh/h..aaaaa..h/..aa...aa../.aa.....aa./.a..www..a./...wwwww.../SSSSwwwSSSS/sSSSSwSSSSs/.sSSSSSSSs.',
-  warlord: 'w.........w/ww.sssss.ww/.wsssssssw./..sSSSSSs../..SykkkyS../.rrsSSSsrr./rrrrsSsrrrr/rrRSSgSSRrr/rRRggggwwRr/rRSSSSSwwwR/rR.dd.dd.wR',
-  brood: '.J..J....../.jJjj.ww.../jjjjj.wfww./jyjjjjwwwfw/jjjjjjjjwwj/kwjjjjjjjjj/.kkjjjjjjjj/jjjjwwjwwjJ/.J.JwwJwwJJ/...j......j/..jj.....jj',
-  wyrm: '...cc....../.cccccc..h./.cyccc..hhh/wwacc..hhHh/..acc.hhHhH/...accchHh./....accch../.....acc.../cc...acc.../.cc..acc.../..ccccc....',
-  mole: '...sssss.../..sSsssSs../.sssSsSsss./.sSssssSss./.DDDDDDDDD./wDDyDDDyDDw/wDDDeeeDDDw/eeDDefeDDee/eeeDDeDDeee/wewewDwewew/w.w.w.w.w.w',
+  warlord: 'w....g....w/ww..sgs..ww/wwwssgssww./..wssgssw../..sykgkys../.sskkkkkss./sssSSgSSsss/rrSSSgSSwww/rrrggggwwkk/rrrSrrSSwwg/rr.SS.SS.gg',
+  brood: '.....i.i.../...iijwww../..ijjwfwwfw/.ijjjwwfwww/.jjjjjwwJwJ/jjjjjjjJJJJ/yjyjjjjJJJJ/jjjJwwfwwJJ/kj.JJwf.JJJ/...JJ...JJ./..wwJ..wwJ.',
+  wyrm: '.w........./..ww...I.../.cccw..II.I/.cyccc.IIII/ccccccIIIEI/ww..accIE.E/....accc.../...accc...c/..acccc..cc/..accccccc./...aacccc..',
+  mole: '....s....../..s.ss.l.../.ssSssSlss./.sSSssSsSss/sSDssSDsSsS/DDDDSDDDDDD/DDydddddyDD/eDdddddddDe/eedffrffdee/eeeefrfeeee/w.w.w.w.w.w',
   shatter: 'bbb....vv.b/wwbb..vv.bb/bbb..vv.bbb/bb..vv..bwb/b..vvvvv.bb/..vvvvv..bB/bb..vv..bbB/bwb.v..bbb./bbB.v.bwbB./.BB...bbB../..B.v.BB...',
   spread: '..mm......./mmmmm.o.o../....mm.oo.o/MMMMM.oooo./....mooyyoo/mmmmmmoywyo/....mooyyoo/MMMMM.oooo./....mm.oo.o/mmmmm.o.o../..mm.......',
   crack: 'a........../.aa.sssbbb./..aaasbbwbb/.ssaawkbbbb/.sssakkbbBb/.ssskkbbbB./.SssskbbBB./.SSsskkbB../..SSskbB.../...Skk.B.../....S......',

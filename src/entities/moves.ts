@@ -208,7 +208,8 @@ export class Moves {
     this.drink = clamp(this.drink + (this.drinks && !dead ? game / 0.3 : -game / 0.35), 0, 1);
     if (this.call >= 0 && (this.call += game) > CALL[2]) this.call = -1;
     const raised = this.call < 0 ? 0 : this.call < CALL[1] ? 1 : 1 - (this.call - CALL[1]) / (CALL[2] - CALL[1]);
-    this.glow = dead ? 0 : this.casts && this.cast >= 0 ? (this.cast < 1 ? this.cast * 0.3 : 0.6 * (1 - (this.cast - 1) / (BLOW + EASE))) : this.kind === 'leech' ? Math.min(1, this.fed / 28) * 0.12 + this.drink * (0.2 + 0.12 * Math.sin(this.clock * 11)) : raised * 1.2;
+    // кольца на горле Змея и так цвета маны: разожжённые, они сливались в белую полосу
+    this.glow = dead ? 0 : this.casts && this.cast >= 0 ? (this.kind === 'wyrm' ? 0.3 : 1) * (this.cast < 1 ? this.cast * 0.3 : 0.6 * (1 - (this.cast - 1) / (BLOW + EASE))) : this.kind === 'leech' ? Math.min(1, this.fed / 28) * 0.12 + this.drink * (0.2 + 0.12 * Math.sin(this.clock * 11)) : raised * 1.2;
   }
   /** Добавка к высоте картинки: покачивание в такт крыльям и пике. */
   bob(flap: number) {

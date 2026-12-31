@@ -14,5 +14,5 @@
   "mudDark": "#1f2b2c", "mud": "#363c29", "mudLight": "#565934", "sedge": "#767d45", "ford": "#5d6156",
   "cragDark": "#3a3e4b", "crag": "#686d7a", "cragLight": "#9aa0a8",
   "cocoon": "#c8b49c", "cocoonDark": "#8a7265", "scale": "#4a6470", "scaleDark": "#2c3e4b", "scaleLight": "#7d99a0", "sail": "#a05a48", "sailDark": "#683a33", "throat": "#e6d6a0",
-  "rage": "#ff2e2e"
+  "umber": "#38241a", "umberLight": "#5e3d28", "rage": "#ff2e2e"
 }

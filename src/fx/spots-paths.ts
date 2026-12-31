@@ -31,9 +31,10 @@ void pathSpot(float kind,vec2 p,float r,float R,float t,float seed,float age,vec
       g=noise(vec2(sin(s*3.+sd*9.),cos(s*3.))*(1.+q*2.)+r*1.7),fade=min(1.,t*7.)*min(1.,k*2.6);
     if(q>.82+.18*g)discard;
     float band=n*.75+g*.4;
-    if(band>.72+dim*.05){c=vec3(.56,.72,.82);a=.85*fade/(1.+dim*.5);}
-    else if(band>.6){c=vec3(.3,.5,.7);a=.55*fade/(1.+dim*.6);}
-    else{c=vec3(.14,.28,.46);a=.22*fade*(1.-dim*.3);}
+    // снег ложится полосами с твёрдым краем; сплошной пелены нет: поверх огня она давала мутный мазок
+    if(band>.74+dim*.05){c=vec3(.56,.72,.82);a=.92*fade/(1.+dim*.4);}
+    else if(band>.62){c=vec3(.22,.42,.64);a=.6*fade/(1.+dim*.6);}
+    else{if(band<.4||chk<1.)discard;c=vec3(.14,.28,.46);a=.3*fade*(1.-dim*.3);}
     if(fade<.75&&chk<1.)discard;
   }else if(kind==34.){
     // три дуги бегут от башни одна за другой, концы загнуты назад
