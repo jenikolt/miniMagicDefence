@@ -4,9 +4,10 @@
 # Вид врага — функция в e_*.py: @enemy('pack') def pack(p, anim, t). p — Part из common.py, лицом к +Z, ступни на y=0, единица — клетка.
 # anim: 'walk' (t — фаза шага 0..1, по кругу), 'hit' (0..1: замах, удар на .5, возврат), 'die' (0..1: падение; в последнем кадре лежит).
 # Два дополнения: p.tall — рост для игры, если верх фигуры не голова (крылья, плечо катапульты);
-#   p.bill = (материал, середина) — эти грани всегда лицом к зрителю: кольцо посоха видно кругом с любой стороны.
+#   p.bill = (материал, середина) — эти грани всегда лицом к зрителю: кольцо посоха видно кругом с любой стороны; материал '*' — все имена со звёздочкой на конце.
+#   p.crease — с какого перепада глубины (клеток) проводить тёмную черту внутри фигуры; обычно .16, для лат и складок меньше.
 # Рисуем сами по треугольникам: тот же угол камеры, что в игре (наклон 30°), свет слева-сверху, четыре ступени тона, жёсткие края, тёмный контур.
-import os, time, zlib, hashlib
+import os, re, time, zlib, hashlib
 SIZE, PPU, SS = 64, 40 / math.sqrt(2), 4        # кадр, игровых пикселей на клетку (src/core/layout.ts), запас чёткости
 FOOT = (32, 14)                                  # точка ступней в кадре: слева, снизу
 ANIMS = [('walk', 16), ('hit', 9), ('die', 8)]   # всего 33: направление — строка атласа
@@ -35,14 +36,14 @@ def gait(ph, step, lift):
     if ph < .5: return step * (1 - 4 * ph), 0
     q = ph * 2 - 1; return step * (2 * q - 1), lift * math.sin(PI * q)
 
-def shoot(tris, d, bill=None):
+def shoot(tris, d, bill=None, crease=.16):
     """Кадр SIZE×SIZE RGBA: tris — (P, N, M) всей фигуры, d — направление 0..7 (0 — лицом к зрителю, дальше вправо)."""
     P, N, M = tris
     a = d * math.pi / 4; c, s = math.cos(a), math.sin(a)
     turn = lambda V: np.stack([V[:, 0] * c + V[:, 2] * s, V[:, 1], -V[:, 0] * s + V[:, 2] * c], 1)
     P, N = turn(P), turn(N)
     if bill:  # вернуть отмеченные грани лицом к зрителю вокруг их середины
-        w = np.repeat(np.array(M) == bill[0], 3); o = turn(np.array([bill[1]], float)); P[w] = tris[0][w] - np.array(bill[1]) + o; N[w] = tris[1][w]
+        w = np.repeat([m.endswith(bill[0]) for m in M], 3); o = turn(np.array([bill[1]], float)); P[w] = tris[0][w] - np.array(bill[1]) + o; N[w] = tris[1][w]
     X = (P[:, 0] * PPU + FOOT[0]) * SS
     Y = (SIZE - FOOT[1] - (P[:, 1] * C30 - P[:, 2] * S30) * PPU) * SS
     Z = P[:, 1] * S30 + P[:, 2] * C30
@@ -76,7 +77,7 @@ def shoot(tris, d, bill=None):
     out = np.zeros((SIZE, SIZE, 4), np.uint8); full = (cell >= 0).sum(2)
     for y, x in zip(*np.nonzero(full >= SS * SS * .4)):
         k = cell[y, x]; v, m = np.unique(k[k >= 0], return_counts=True); k = v[m.argmax()]
-        name = names[k // 4]; t = (1.25,) * 3 if name in GLOW else TONES[k % 4]
+        name = names[k // 4].rstrip('*'); t = (1.25,) * 3 if name in GLOW else TONES[k % 4]
         out[y, x] = (*np.clip(HEX[name] * t, 0, 255), 255)
     # контур: снаружи силуэта и на больших перепадах глубины
     A = out[..., 3] > 0; edge = np.zeros_like(A)
@@ -84,7 +85,7 @@ def shoot(tris, d, bill=None):
     A[[0, -1], :] = A[:, [0, -1]] = edge[[0, -1], :] = edge[:, [0, -1]] = False  # поля кадра пустые: контур не переносится через край
     out[~A] = 0; out[edge & ~A] = (22, 18, 30, 255)
     for dy, dx in ((0, 1), (0, -1), (1, 0)):
-        q = A & np.roll(A, (dy, dx), (0, 1)) & (np.roll(zc, (dy, dx), (0, 1)) - zc > .16)
+        q = A & np.roll(A, (dy, dx), (0, 1)) & (np.roll(zc, (dy, dx), (0, 1)) - zc > crease)
         out[q, :3] = out[q, :3] * .55
     return out
 
@@ -95,12 +96,13 @@ def png(path, img):
 
 def frames(name):
     # готовый вид берём из кэша, пока не изменились его файл, палитра и эта съёмка
-    src = ''.join(open(f, encoding='utf-8').read() for f in [ENEMY_FILE[name], HERE + '/sprites.py', HERE + '/common.py', ROOT + '/src/art/palette.json'])
+    src = ''.join(open(f, encoding='utf-8').read() for f in [ENEMY_FILE[name], HERE + '/sprites.py', HERE + '/common.py'])
+    src += str([(k, HEX[k].tolist()) for k in sorted(HEX) if re.search(rf"'{k}\*?'", src)])  # только свои цвета: чужая правка палитры не переснимает всех
     key = f"{ROOT}/qa/tmp/sprites/{name}-{hashlib.sha1(src.encode()).hexdigest()[:10]}.npz"
     if os.path.exists(key):
-        z = np.load(key); print(name, 'из кэша'); return z['img'], float(z['h'])
+        z = np.load(key); print(name, 'из кэша', os.path.basename(key)); return z['img'], float(z['h'])
     t0 = time.time(); img, h = render(name); print(f'  снято за {time.time() - t0:.1f} с')
-    os.makedirs(os.path.dirname(key), exist_ok=True); np.savez_compressed(key, img=img, h=h)
+    print('  кэш', os.path.basename(key)); os.makedirs(os.path.dirname(key), exist_ok=True); np.savez_compressed(key, img=img, h=h)
     return img, h
 
 def render(name):
@@ -108,9 +110,9 @@ def render(name):
     for anim, n in ANIMS:
         for i in range(n):
             p = Part(name); ENEMY[name](p, anim, i / n if anim == 'walk' else i / (n - 1)); bake_part(p)
-            out.append(((p.tri[0], p.tri[1], p.tri[3]), getattr(p, 'bill', None), getattr(p, 'tall', None)))
+            out.append(((p.tri[0], p.tri[1], p.tri[3]), getattr(p, 'bill', None), getattr(p, 'tall', None), getattr(p, 'crease', .16)))
     P = out[0][0]; h = float(out[0][2] or P[0][:, 1].max()); print(f'{name}: {len(P[2])} тр, высота {h:.2f}')
-    img = np.array([[shoot(f, d, b) for f, b, _ in out] for d in range(8)])
+    img = np.array([[shoot(f, d, b, c) for f, b, _, c in out] for d in range(8)])
     A = img[..., 3] > 0; cut = A[:, :, [0, 1, -2, -1]].any((2, 3)) | A[:, :, :, [0, 1, -2, -1]].any((2, 3))
     if cut.any(): print('  УПЁРЛОСЬ В КРАЙ КАДРА (направление, кадр):', [tuple(map(int, q)) for q in np.argwhere(cut)])
     return img, h
