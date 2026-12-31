@@ -1,19 +1,20 @@
 // Партия из опубликованной версии в новой сборке: старая игра с ветки gh-pages и новая на том же адресе. Сначала node tools/build.mjs.
 // node qa/legacy.mjs [--ref=origin/gh-pages] — играем до волны 9 в старой, перезагружаемся посреди волны в новую, доигрываем
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { serve } from '../tools/serve.mjs';
 import { slot } from '../tools/page.mjs';
 import { ROOT } from '../tools/bundle.mjs';
 const ref = process.argv.find(s => s.startsWith('--ref='))?.slice(6) ?? 'FETCH_HEAD',
-  old = path.join(ROOT, 'qa/tmp/legacy');
+  old = path.join(ROOT, 'qa/tmp/legacy-' + ref.replace(/\W/g, '-'));
 if (ref === 'FETCH_HEAD') execFileSync('git', ['fetch', '-q', 'origin', 'gh-pages'], { cwd: ROOT });
 rmSync(old, { recursive: true, force: true });
 mkdirSync(old, { recursive: true });
 execFileSync('git', ['--work-tree=' + old, 'restore', '--source=' + ref, '--worktree', '--', '.'], { cwd: ROOT });
 const from = { dir: old }, s = await serve(0, from), home = `http://127.0.0.1:${s.address().port}/?qa`, free = await slot(), err = [];
+const STATE_V = +readFileSync(path.join(ROOT, 'src/sim/schema.ts'), 'utf8').match(/STATE_V = (\d+)/)[1];
 let bad = 0, b;
 const check = (n, ok, x = '') => (console.log(`  ${ok ? '✓' : '✗'} ${n} ${ok ? '' : JSON.stringify(x)}`), ok || bad++);
 try {
@@ -50,7 +51,7 @@ try {
   await n.locator('#starts button', { hasText: 'Продолжить' }).click({ timeout: 5000 });
   const now = await look(n), w = await n.evaluate(() => [__mmd.ctx.sim.state.v, __mmd.ctx.sim.level.version]);
   check(`партия та же: волна ${was.wave}, башен ${was.towers.split(',').length}, врагов ${was.foes}`, JSON.stringify(was) === JSON.stringify(now), { was, now });
-  check('версии сохранения переведены', w[0] > v[0] && w[1] >= v[1], { v, w });
+  check(`версия сохранения ${v} стала ${w}, как в правилах`, w[0] === STATE_V && w[0] >= v[0] && w[1] >= v[1], { v, w, STATE_V });
   const go = await n.evaluate(() => {
     const s = __mmd.ctx.sim, t = s.state, h = s.level.hills.filter(q => q.crest);
     const crest = h.length > 0 && h.every(q => s.relayAt(q.crest).crest);
