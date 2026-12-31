@@ -46,7 +46,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     quality,
     load: perf,
     gpu,
-    probe: () => probe(stage, post.passes),
+    probe: () => probe(stage, post.passes, ctx.art.knobs),
     assets,
     events: new Emitter<Events>(),
     run: { paused: true, speed: 1 },

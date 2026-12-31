@@ -94,6 +94,8 @@ export interface Stage {
 export interface Flashes {
   /** Вспышка гаснет сама за life секунд. power 1 — выстрел, 3 — взрыв. */
   pop(x: number, y: number, z: number, color: THREE.ColorRepresentation, power: number, life: number): void;
+  /** Все вспышки, погасшие тоже: спрайты врагов светлеют рядом с ними. */
+  readonly lights?: readonly THREE.PointLight[];
 }
 /** Следы боя на земле: текстура поверх карты, живёт до конца партии. */
 export interface Marks {
@@ -122,6 +124,8 @@ export interface Art extends Part {
   /** 1 — земля читается со снимка, 0 — рисуется вживую; сравнивает qa/land.mjs. */
   base?: { value: number };
   baseMap?: { value: THREE.Texture };
+  /** Чем выключить составляющие света: ?test меряет мир без каждой. */
+  knobs?: Record<string, { value: number }>;
 }
 /** Существа и строения: где что стоит на экране сейчас. */
 export interface Entities extends Part {

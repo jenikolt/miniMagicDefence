@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import type { Ctx, Flashes } from '../core/types';
-/** Постоянный запас точечных источников: добавлять на ходу нельзя, пересоберутся шейдеры. Их же читают спрайты врагов. */
+import { FLASHES, shared } from './shade';
+/** Запас вспышек. В сцене их нет: шейдер мира берёт горящие из shared (shade.ts), спрайты врагов — отсюда. */
 export class Flash implements Flashes {
   lights: THREE.PointLight[] = [];
   private s: { left: number; life: number; power: number }[] = [];
+  /** Сколько вспышек освещают мир разом: на телефоне — самые яркие. */
+  private most: number;
   constructor(private ctx: Ctx) {
-    for (let i = 0; i < (ctx.quality.level ? 6 : 4); i++) {
+    this.most = [2, 4, FLASHES][ctx.quality.level];
+    for (let i = 0; i < FLASHES; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 7, 1.6);
-      ctx.stage.scene.add(l);
       this.lights.push(l);
       this.s.push({ left: 0, life: 1, power: 0 });
     }
@@ -38,5 +41,12 @@ export class Flash implements Flashes {
       this.lights[i].intensity = this.now(i) * 9;
       s.left = Math.max(0, s.left - game);
     }
+    let n = 0;
+    for (const l of [...this.lights].sort((a, b) => b.intensity - a.intensity)) {
+      if (n >= this.most || l.intensity < 0.01) break;
+      shared.uFP.value[n]!.copy(l.position);
+      shared.uFC.value[n++]!.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity);
+    }
+    shared.uFN.value = n;
   }
 }

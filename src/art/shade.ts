@@ -4,6 +4,7 @@ import pal from './palette.json';
 import { GROUND, HASH } from './glsl-ground';
 import { LOOK, MODEL, type Look } from './glsl-model';
 export const LAMPS = 12;
+export const FLASHES = 6;
 const C = (n: keyof typeof pal) => new THREE.Color(pal[n]);
 const white = () => {
   const t = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -33,7 +34,13 @@ export const shared = {
   uLP: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 1)) },
   uLC: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) },
   uLN: { value: 0 },
+  /** Вспышки, что горят сейчас: место и цвет с силой, от яркой к слабой. */
+  uFP: { value: Array.from({ length: FLASHES }, () => new THREE.Vector3(0, -99, 0)) },
+  uFC: { value: Array.from({ length: FLASHES }, () => new THREE.Vector3()) },
+  uFN: { value: 0 },
 };
+/** Телефон: тень одной сглаженной пробой вместо пяти. Ставится до первого материала. */
+export const lite = { on: false };
 const swap = (src: string, a: string, b: string) => {
   if (!src.includes(a)) console.warn('Шейдер three изменился:', a);
   return src.replace(a, () => b);
@@ -69,7 +76,7 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       s.fragmentShader,
       '#include <common>',
       `#include <common>
-      varying vec3 vWP,vWN,vTone;varying float vKind;uniform float uLook;uniform vec4 uLP[${LAMPS}];uniform vec3 uLC[${LAMPS}];uniform int uLN;
+      varying vec3 vWP,vWN,vTone;varying float vKind;uniform float uLook;uniform vec4 uLP[${LAMPS}];uniform vec3 uLC[${LAMPS}];uniform int uLN;uniform vec3 uFP[${FLASHES}],uFC[${FLASHES}];uniform int uFN;
       ${HASH}${GROUND}${MODEL}`,
     );
     f = swap(
@@ -85,13 +92,21 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       f,
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
-      for(int i=0;i<${LAMPS};i++){if(i>=uLN)break;vec3 l=uLP[i].xyz-vWP;float d=length(l),k=max(0.,1.-d/uLP[i].w);
-        reflectedLight.directDiffuse+=diffuseColor.rgb*uLC[i]*k*k*(.3+.7*max(0.,dot(aW,l/max(d,.05))));
+      for(int i=0;i<${LAMPS};i++){if(i>=uLN)break;vec3 l=uLP[i].xyz-vWP;float q=dot(l,l),R=uLP[i].w;
+        if(q<R*R){float d=sqrt(q),k=1.-d/R;reflectedLight.directDiffuse+=diffuseColor.rgb*uLC[i]*k*k*(.3+.7*max(0.,dot(aW,l/max(d,.05))));}
         if(aGloss>0.)reflectedLight.directDiffuse+=uLC[i]*shimmer(l)*.42;}
-      #if NUM_POINT_LIGHTS>0
-      if(aGloss>0.)for(int i=0;i<NUM_POINT_LIGHTS;i++)reflectedLight.directDiffuse+=pointLights[i].color*shimmer((pointLights[i].position+vViewPosition)*mat3(viewMatrix))*.06;
-      #endif`,
+      /* вспышки: формула точечного света three (дальность 7, спад 1.6), но считаются только горящие и только вблизи */
+      for(int i=0;i<${FLASHES};i++){if(i>=uFN)break;vec3 l=uFP[i]-vWP;float q=dot(l,l);
+        if(q<49.){float d=sqrt(q),w=1.-q*q/2401.;reflectedLight.directDiffuse+=diffuseColor.rgb*uFC[i]*(RECIPROCAL_PI*w*w/max(pow(d,1.6),.01)*max(0.,dot(aW,l/max(d,1e-4))));}
+        if(aGloss>0.)reflectedLight.directDiffuse+=uFC[i]*shimmer(l)*.06;}`,
     );
+    if (lite.on) {
+      const pars = THREE.ShaderChunk.shadowmap_pars_fragment,
+        from = pars.indexOf('float phi = interleavedGradientNoise'),
+        to = pars.indexOf('* 0.2;', from);
+      if (from < 0 || to < 0) console.warn('Тени three изменились: пять проб остались');
+      else f = swap(f, '#include <shadowmap_pars_fragment>', `${pars.slice(0, from)}shadow = texture( shadowMap, shadowCoord.xyz );${pars.slice(to + 6)}`);
+    }
     // альфа — метка для контуров в обработке: земля .5, постройка .58, скала .37
     s.fragmentShader = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=aEdge;');
   }

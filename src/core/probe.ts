@@ -9,7 +9,8 @@ export interface Pass {
   run(): void;
 }
 const TIMES = 14;
-export function probe(stage: Stage, passes: Pass[]): Record<string, number> {
+/** Мир без одной составляющей: knobs — чем её выключить, 0 — нет. */
+export function probe(stage: Stage, passes: Pass[], knobs: Record<string, { value: number }> = {}): Record<string, number> {
   const r = stage.renderer,
     gl = r.getContext(),
     half = new Uint16Array(4),
@@ -58,6 +59,13 @@ export function probe(stage: Stage, passes: Pass[]): Record<string, number> {
   only('мир: непрозрачное одним цветом', solid);
   stage.scene.overrideMaterial = null;
   flat.dispose();
+  for (const name in knobs) {
+    const k = knobs[name]!,
+      was = k.value;
+    k.value = 0;
+    put(`мир: ${name}`, time(world.to, world.run));
+    k.value = was;
+  }
   tiny.dispose();
   return out;
 }

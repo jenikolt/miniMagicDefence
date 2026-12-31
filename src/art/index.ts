@@ -7,7 +7,7 @@ import { createMats, color } from './materials';
 import { LandBake } from './bake';
 import { Flash } from './flashes';
 import { MarkMap } from './marks';
-import { ArtMaterial, GROUND_COLORS, LAMPS, shared } from './shade';
+import { ArtMaterial, GROUND_COLORS, LAMPS, lite, shared } from './shade';
 import { Weather } from './weather';
 export { Post } from './post';
 /** Свет: затишье и бой. Меняются только числа, шейдеры те же. */
@@ -24,6 +24,7 @@ export function createArt(ctx: Ctx): Art {
     tone = new THREE.Color(),
     sun = new THREE.DirectionalLight(MOOD.calm.sun, MOOD.calm.k),
     hemi = new THREE.HemisphereLight(MOOD.calm.sky, MOOD.calm.low, MOOD.calm.h);
+  lite.on = ctx.quality.level < 2;
   scene.background = color('sky');
   sun.castShadow = true;
   sun.shadow.mapSize.set(ctx.quality.shadow, ctx.quality.shadow);
@@ -80,6 +81,7 @@ export function createArt(ctx: Ctx): Art {
     ready: bake.ready,
     base: shared.uBase,
     baseMap: shared.tBase,
+    knobs: { 'без ламп': shared.uLN, 'без вспышек': shared.uFN, 'без снимка земли': shared.uBase },
     level(l) {
       const d = new Uint8Array(l.size * l.size * 4);
       for (let i = 0; i < l.size * l.size; i++) {
