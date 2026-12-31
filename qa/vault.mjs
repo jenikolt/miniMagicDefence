@@ -52,10 +52,10 @@ try {
   await click('#starts button', 'Карты');
   check('после перезагрузки две партии и одна карта', String(await rows()) === '2,1', await rows());
   // удаляем партию на сохранённой карте: карта остаётся
-  await click('.games li:nth-child(2) .x');
+  await click('.games li:nth-child(2) .x:not(.f)');
   await click('.box.ask button', 'Оставить');
   check('отказ ничего не удаляет', String(await rows()) === '2,1', await rows());
-  await click('.games li:nth-child(2) .x');
+  await click('.games li:nth-child(2) .x:not(.f)');
   await click('.box.ask button', 'Удалить');
   check('удалена только партия', String(await rows()) === '1,1', await rows());
   await boot();
@@ -71,7 +71,7 @@ try {
   await click('.box.end button', 'В начало');
   await click('#starts button', 'Карты');
   check('павшая партия из списка ушла, у карты рекорд', String(await rows()) === '1,1' && /777/.test(await p.locator('.maps li').innerText()), await p.locator('.box.library').innerText());
-  await click('.maps .x');
+  await click('.maps .x:not(.f)');
   await click('.box.ask button', 'Удалить');
   check('удалена только карта', String(await rows()) === '1,0', await rows());
   // сохранение первой итерации: одна партия под именем last, без ретрансляторов и условий
