@@ -162,9 +162,9 @@ export function makeBot(M, sim, opt, seed) {
           if (beams < 8) wants.push([sim.price({ do: 'crystal' }) * (o.w?.gem ?? 1) * (n > beams * 1.4 ? 0.5 : 1), { do: 'crystal' }]);
         }
         if (o.upgrades) {
-          const w = M.threat(sim), all = Object.values(w).reduce((a, b) => a + b, 0);
+          const use = M.useOf(sim);
           for (const t of s.towers) {
-            const fit = M.ALL_KINDS.reduce((a, e) => a + (w[e] * M.fitOf(t, e)) / all, 0), forge = t.level > 2 ? 1.7 : 1;
+            const fit = use(t), forge = t.level > 2 ? 1.7 : 1;
             wants.push([(sim.price({ do: 'upgrade', tower: t.id }) * (o.w?.up ?? 1) * forge * 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, routes.reduce((a, _, g) => a + cover(t.cell, rangeOf(t), g, t.kind), 0) / 10)), { do: 'upgrade', tower: t.id, ...(t.level === 2 ? { path: pathOf(t) } : {}) }]);
           }
         }
@@ -224,11 +224,12 @@ export function makeBot(M, sim, opt, seed) {
     }
     const { want } = (s.relays.length && o.split) ? share(heat) : wish(heat);
     for (; moves > 0; moves--) {
-      const has = id => s.crystals.filter(k => k.tower === id).length;
+      // погашенный Змеем кристалл не светит: башне нужен другой
+      const lit = k => k.turning <= M.TURN, has = id => s.crystals.filter(k => k.tower === id && lit(k)).length;
       let need = null;
       for (const [id, n] of want) if (has(id) < n && sim.can({ do: 'aim', crystal: 0, tower: id }).why !== CLOSED) { need = id; break; }
       if (need === null) return;
-      const spare = s.crystals.find(k => k.tower === null) ?? s.crystals.find(k => has(k.tower) > (want.get(k.tower) ?? 0));
+      const spare = s.crystals.find(k => k.tower === null && lit(k)) ?? s.crystals.find(k => lit(k) && has(k.tower) > (want.get(k.tower) ?? 0));
       if (!spare) return;
       sim.act({ do: 'aim', crystal: spare.id, tower: need });
     }
@@ -245,7 +246,7 @@ export function makeBot(M, sim, opt, seed) {
     return v ? Math.min(v, 60) * M.damageK(t.level) * (1.25 - (0.25 * t.mana) / t.maxMana) : 0;
   };
   let clock = 0, shopped = -1;
-  return Object.assign(think, { shop, ready: () => redirect(heatAhead, 20) });
+  return Object.assign(think, { shop, place: placeNow, ready: () => redirect(heatAhead, 20) });
   function magic() {
     if (!o.magic || (o.blunder && R() < o.blunder)) return false;
     const a = M.bestCast(sim, o.magic, o.spells);

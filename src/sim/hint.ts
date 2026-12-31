@@ -1,9 +1,9 @@
 // Что сейчас полезнее всего: чистая логика для подсказок. Интерфейс решает, как показать; бот «по_подсказкам» играет только по ней.
-import { bestCast, bestPath, fitOf, lackKind, STRAIGHT, threat } from './aid';
+import { bestCast, bestPath, fitOf, lackKind, STRAIGHT, useOf } from './aid';
 import { bestMast } from './masts';
 import { lines, roads } from './roads';
-import { BEAM, FOE, lift, REACHES, reach } from './numbers';
-import { ALL_KINDS, type Cell, type Command, type Level, type Sim, type Tower, type TowerKind } from './schema';
+import { BEAM, FOE, lift, REACHES, reach, TURN } from './numbers';
+import { type BossKind, type Cell, type Command, type Crystal, type Level, type Sim, type Tower, type TowerKind } from './schema';
 export interface Hint {
   /** relay — призма на темени накормит башни или, внизу, осветит закрытые места; cast — пора колдовать; dark — башня в тени утёса без луча: призму не ставили или её сломали. */
   why: 'relay' | 'dark' | 'free' | 'repair' | 'cover' | 'source' | 'crystal' | 'upgrade' | 'hungry' | 'double' | 'dry' | 'wall' | 'cast';
@@ -14,7 +14,14 @@ export interface Hint {
   /** Только для dark: башня без луча и была ли призма раньше. */
   tower?: number;
   broken?: boolean;
+  /** Покупка — подготовка к этому вожаку: он придёт на волне lordAt, и башня его берёт. */
+  lord?: BossKind;
+  lordAt?: number;
+  /** Только для hungry: лучи башни погасил Змей, свет нужен от другого кристалла. */
+  dim?: boolean;
 }
+/** Кристалл в силах светить: не погашен Змеем. */
+const lit = (c: Crystal) => c.turning <= TURN;
 const top = (l: Level, c: Cell) => l.layers.height[c.z * l.size + c.x],
   range = (l: Level, t: Tower) => reach(t.kind, t.level, lift(l, top(l, t.cell)), t.path),
   /** Сколько клеток пути накрывает башня: для Вихря и Глубины путь — прямая, для остальных — дорога. */
@@ -161,15 +168,17 @@ export function hint(sim: Sim): Hint | null {
         return n;
       },
       hot = s.towers.map(t => {
-        const own = s.crystals.filter(c => c.tower === t.id).length;
-        return { t, n: heat(t), own, beams: own + s.relays.filter(r => r.feeds.some(f => f.tower === t.id)).length };
+        // погашенный Змеем кристалл не светит, хоть и повёрнут сюда
+        const all = s.crystals.filter(c => c.tower === t.id),
+          own = all.filter(lit).length;
+        return { t, n: t.numb > 0 ? 0 : heat(t), own, dim: all.length > own, beams: own + s.relays.filter(r => r.feeds.some(f => f.tower === t.id)).length };
       }),
       // призма кормит соседей: её луч тоже при деле
       fed = (id: number) => s.relays.some(r => r.id === id && r.feeds.some(f => hot.some(h => h.n && h.t.id === f.tower))),
       // луч, который сейчас никому не нужен
       idle =
-        s.crystals.find(c => c.tower === null) ??
-        s.crystals.find(c => hot.some(h => h.t.id === c.tower && !h.n) || (s.relays.some(r => r.id === c.tower) && !fed(c.tower!)));
+        s.crystals.find(c => c.tower === null && lit(c)) ??
+        s.crystals.find(c => lit(c) && (hot.some(h => h.t.id === c.tower && !h.n) || (s.relays.some(r => r.id === c.tower) && !fed(c.tower!))));
     const need = hot
       .filter(h => h.n > 0 && sim.route(h.t.cell) && (h.beams < 1 || (h.beams < 2 && (h.t.hungry || h.n > 2))))
       .sort((a, b) => a.beams - b.beams || +b.t.hungry - +a.t.hungry || b.n - a.n)[0];
@@ -178,8 +187,8 @@ export function hint(sim: Sim): Hint | null {
       need && !need.beams && !idle
         ? hot.filter(h => h.own && (h.beams > 1 || h.n < need.n / 3)).sort((a, b) => a.n / a.beams - b.n / b.beams)[0]
         : null;
-    const from = idle ?? (spare ? s.crystals.find(c => c.tower === spare.t.id) : undefined);
-    if (need && from) return { why: need.beams ? 'double' : 'hungry', command: { do: 'aim', crystal: from.id, tower: need.t.id } };
+    const from = idle ?? (spare ? s.crystals.find(c => c.tower === spare.t.id && lit(c)) : undefined);
+    if (need && from) return { why: need.beams ? 'double' : 'hungry', command: { do: 'aim', crystal: from.id, tower: need.t.id }, ...(need.dim && !need.beams ? { dim: true } : {}) };
     if (wall) return { why: 'wall', command: null, at: wall.at };
     if (blind) return dark();
     if (hot.filter(h => h.t.hungry && !h.beams).length > 1) return { why: 'dry', command: null };
@@ -193,10 +202,9 @@ export function hint(sim: Sim): Hint | null {
       n = s.towers.length,
       want: [number, Hint][] = [],
       add = (k: number, h: Hint | null) => h?.command && want.push([k && k * sim.price(h.command), h]),
-      foes = threat(sim),
+      use = useOf(sim),
       soon = due(sim),
-      calm = soon.reduce((a, b) => a + b, 0) / soon.length,
-      all = Object.values(foes).reduce((a, b) => a + b, 0);
+      calm = soon.reduce((a, b) => a + b, 0) / soon.length;
     if (blind) add(0, dark());
     if (s.crystals.some(c => c.tower === null)) add(0, build('free'));
     if (s.phase === 'calm')
@@ -215,7 +223,7 @@ export function hint(sim: Sim): Hint | null {
       for (const t of s.towers) {
         // башня из старой партии: путь даром
         if (t.level > 2 && !t.path) add(0, { why: 'upgrade', command: { do: 'upgrade', tower: t.id, path: bestPath(sim, t) } });
-        const fit = ALL_KINDS.reduce((a, e) => a + (foes[e] * fitOf(t, e)) / all, 0),
+        const fit = use(t),
           road = l.gates.reduce((a, _, g) => a + (cover(l, g, t.cell, range(l, t), t.kind) * soon[g]) / calm, 0) / 10;
         add((t.level > 2 ? 1.36 : 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, road)), {
           why: 'upgrade',
@@ -227,11 +235,20 @@ export function hint(sim: Sim): Hint | null {
     for (const [, h] of want) {
       const price = sim.price(h.command!),
         lack = price - s.points;
-      if (lack <= 0 && sim.can(h.command!).ok) return h;
+      if (lack <= 0 && sim.can(h.command!).ok) return lordly(h);
       if (lack > 0 && lack < price * 0.35) break;
     }
     // купить нечего, но почему башня молчит, сказать стоит
     return dark();
+  }
+  /** Покупка кстати перед вожаком ближайших двух волн: сказать, к кому готовимся. */
+  function lordly(h: Hint): Hint {
+    const c = h.command!,
+      t = c.do === 'build' ? { kind: c.kind, path: null } : c.do === 'upgrade' ? { kind: s.towers.find(q => q.id === c.tower)!.kind, path: c.path ?? null } : null;
+    if (t)
+      for (const n of [s.next.n, s.next.n + 1])
+        for (const lord of sim.bosses(n)) if (fitOf(t, lord) >= 0.5) return { ...h, lord, lordAt: n };
+    return h;
   }
   function build(why: 'free' | 'cover'): Hint | null {
     const kind = bestKind(sim),

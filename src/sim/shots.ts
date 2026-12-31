@@ -5,6 +5,9 @@ import { surface } from './minds';
 import { isBoss } from './bosses';
 import type { Battle } from './battle';
 
+/** Закован в латы: Искра и огонь его почти не берут. */
+const plated = (e: Enemy) => N.FOE[e.kind].spark <= 0.5 && N.FOE[e.kind].layer === 'ground';
+
 export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
   const { s } = b,
     w = N.wayOf(t.kind, t.path),
@@ -42,7 +45,8 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
           wet = cur.layer === 'ground' && b.wet(cur.x, cur.z) ? N.WET.spark : 1;
         if (cur.chill > 0) ice.push(cur.id);
         b.hurt(cur, base * k * b.air.spark * Math.max(wet, cur.chill > 0 ? N.COMBO.shatter : 1) * (f + Math.max(0, 1 - f) * N.BOOST.pierce * t.boost), t, 'spark', ev);
-        k *= w.fade || N.CHAIN.fade;
+        // через замёрзшего молния проходит, не слабея
+        if (cur.chill <= 0 || N.COMBO.shatter <= 1) k *= w.fade || N.CHAIN.fade;
         let best: Enemy | null = null,
           low = jump * jump;
         for (const e of s.enemies) {
@@ -94,10 +98,14 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
     }
     case 'frost': {
       shot.r = N.FROST.r + N.FROST.rStep * lv + 0.4 * t.boost + w.r;
-      const chill = N.FROST.chill + N.FROST.chillStep * lv + 0.6 * t.boost + w.chill;
+      // стихия земли у Стужи — не в уроне, а в том, сколько держится холод
+      const land = b.air.power.frost,
+        chill = (N.FROST.chill + N.FROST.chillStep * lv + 0.6 * t.boost + w.chill) * land;
       around(shot.r, e => {
-        if (e.chill <= 0) t.aided++;
-        fell(e, w.hold);
+        // задержан один раз: Оковами или холодом
+        const was = t.aided;
+        fell(e, w.hold * land);
+        if (e.chill <= 0 && t.aided === was) t.aided++;
         e.chill = Math.max(e.chill, chill * (e.layer === 'ground' && b.wet(e.x, e.z) ? N.WET.chill : 1));
         b.hurt(e, base, t, 'frost', ev);
       });
@@ -146,7 +154,8 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
       if (t.target !== target.id) {
         t.target = target.id;
         t.heat = 0;
-        t.reload += N.RAY.turn + w.turn;
+        // на своей земле Луч и цель меняет быстрее: иначе лишняя сила уходила бы в уже убитых
+        t.reload += (N.RAY.turn + w.turn) / b.air.power.ray;
       }
       const burnt = [target];
       if (w.targets > 1) {
@@ -166,13 +175,16 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
       const split: number[] = [];
       for (const e of burnt) {
         hits.push(e.id);
-        if (e.chill > 0 && N.FOE[e.kind].spark < 0.5) {
-          if (e.crack <= 0) split.push(e.id);
-          e.crack = N.COMBO.crack.left;
-        }
+        // трещина бежит по замёрзшим латам рядом
+        if (e.chill > 0 && plated(e) && e.crack < N.COMBO.crack.left - 0.5)
+          for (const q of s.enemies)
+            if (q.hp > 0 && q.chill > 0 && plated(q) && (q.x - e.x) ** 2 + (q.z - e.z) ** 2 <= N.COMBO.crack.r ** 2) {
+              if (q.crack <= 0) split.push(q.id);
+              q.crack = N.COMBO.crack.left;
+            }
         b.hurt(e, base * (1 + ((w.hot || N.RAY.hot) - 1) * t.heat) * (e.crack > 0 ? N.COMBO.crack.ray : 1), t, 'ray', ev);
       }
-      if (split.length) b.combo('crack', at, 0.6, split, ev);
+      if (split.length) b.combo('crack', at, N.COMBO.crack.r, split, ev);
       t.heat = Math.min(1, t.heat + 1 / (N.RAY.warm * N.KIND.ray.rate));
       return;
     }
@@ -182,7 +194,8 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
       shot.r = b.range(t);
       around(shot.r, e => {
         const under = e.layer === 'under';
-        b.hurt(e, base * (under ? 1 : w.ground || N.DEPTH.ground), t, 'depth', ev);
+        // Гул бьёт в полную силу и тех, кто лежит сбитый: выброшенный землекоп не уходит от него
+        b.hurt(e, base * (under || e.kind === 'mole' || (w.eject && e.down > 0) ? 1 : w.ground || N.DEPTH.ground), t, 'depth', ev);
         if (e.hp <= 0) return;
         if (under && w.eject && !isBoss(e.kind)) {
           surface(b, e, true, ev);

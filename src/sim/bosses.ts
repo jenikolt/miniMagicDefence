@@ -14,7 +14,7 @@ export function host(l: Level): BossKind {
   if (m.includes('swarm')) return 'brood';
   return face === 'crags' || face === 'lakes' ? 'wyrm' : face === 'river' ? 'mole' : face === 'swamp' ? 'brood' : BOSS_KINDS[l.seed % 4];
 }
-/** Вожаки волны n: на 10-й хозяин долины, дальше остальные по кругу; с 30-й — по двое. */
+/** Вожаки волны n: на 10-й и 20-й — хозяин долины, с 30-й он приводит второго, каждый раз другого. */
 export function bossesOf(l: Level, n: number): BossKind[] {
   if (n < N.BOSS.every || n % N.BOSS.every) return [];
   const turn = n / N.BOSS.every - 1,
@@ -63,7 +63,7 @@ function aim(b: Battle, e: Enemy): { x: number; z: number; tower: number | null 
     here = { x: e.x, z: e.z, tower: null };
   switch (e.kind) {
     case 'warlord':
-      return s.enemies.filter(q => q !== e && q.layer === 'ground' && q.rage <= 0 && gap(q, e.x, e.z) < T.r).length > 2 ? here : null;
+      return s.enemies.filter(q => q !== e && q.hp > 0 && q.layer === 'ground' && q.rage <= 0 && gap(q, e.x, e.z) < T.r).length > 2 ? here : null;
     case 'brood':
       return s.enemies.length < N.MAX_FOES - 20 && b.field.stand(e.x, e.z) ? here : null;
     default: {
@@ -72,7 +72,7 @@ function aim(b: Battle, e: Enemy): { x: number; z: number; tower: number | null 
         top = 0;
       for (const t of s.towers) {
         if (t.numb > 0 || gap(e, t.cell.x + 0.5, t.cell.z + 0.5) > T.reach) continue;
-        const v = e.kind === 'wyrm' ? 1 + s.crystals.reduce((n, c) => n + (c.tower === t.id ? 1 + c.flow : 0), 0) : t.level + t.dealt * 1e-4;
+        const v = e.kind === 'wyrm' ? 1 + t.mana / t.maxMana + s.crystals.reduce((n, c) => n + (c.tower === t.id && c.turning <= 0 ? 1 + c.flow : 0), 0) : t.level + t.dealt * 1e-4;
         if (v > top) {
           top = v;
           best = t;
@@ -89,17 +89,18 @@ function strikeTrick(b: Battle, e: Enemy, ev: SimEvent[]) {
     at = e.mark ?? { x: e.x, z: e.z, r: T.r },
     hits: number[] = [];
   let tower: number | null = null;
-  const tale = s.stats.bosses.find(q => q.id === e.id);
-  if (tale) tale.tricks++;
   // купол над местом удара принимает приём на себя
   const dome = (k === 'wyrm' || k === 'mole') && s.domes.find(d => gap(d, at.x, at.z) <= d.r);
   if (dome) {
     ev.push({ e: 'blocked', dome: dome.id, x: at.x, z: at.z });
     return;
   }
+  const tale = s.stats.bosses.find(q => q.id === e.id);
+  if (tale) tale.tricks++;
   if (k === 'warlord') {
     for (const q of s.enemies)
-      if (q !== e && q.hp > 0 && q.layer !== 'under' && gap(q, e.x, e.z) < T.r) {
+      // замёрзшего рог не разгорячит
+      if (q !== e && q.hp > 0 && q.chill <= 0 && q.layer !== 'under' && gap(q, e.x, e.z) < T.r) {
         q.rage = T.left;
         hits.push(q.id);
       }

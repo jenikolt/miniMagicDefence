@@ -7,6 +7,7 @@ import { noCombos, noFoes, noSpells, plainFoe, plainTower } from './migrate';
 import { bossesOf } from './bosses';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
+  PATH_IDS,
   STATE_V,
   STEP,
   type Command,
@@ -93,7 +94,8 @@ export function createSim(level: Level, saved?: State): Sim {
       const c = s.crystals[crystal];
       c.tower = tower;
       c.via = tower === null ? [] : (b.sight.route(post(tower)!.cell) ?? []);
-      c.turning = tower === null ? 0 : N.TURN;
+      // погашенный Змеем кристалл поворотом не разжечь: свой срок он отбывает, куда бы ни смотрел
+      if (c.turning <= N.TURN) c.turning = tower === null ? 0 : N.TURN;
       out.push({ e: 'aimed', crystal, tower, auto });
     },
     /** Сеть изменилась: лучи ищут новый путь; погасшие и осиротевшие подхватывают самую голодную башню без луча. */
@@ -165,6 +167,7 @@ export function createSim(level: Level, saved?: State): Sim {
         const t = find(k.tower);
         if (!t) return no('Этой башни уже нет');
         if (t.level === 2 && !k.path) return no('Сначала выберите путь башни');
+        if (k.path && !PATH_IDS.includes(k.path)) return no('Такого пути у башни нет');
         return pay();
       }
       case 'repair': {

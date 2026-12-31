@@ -9,6 +9,7 @@ import { aimSiege, atWall, dig, fly, leech, lob, sink, ward } from './minds';
 import { spells } from './spells';
 import { plainFoe } from './migrate';
 import { balk, isBoss, trick } from './bosses';
+import { oldWaves } from './waves';
 import {
   STEP,
   type Enemy,
@@ -53,6 +54,8 @@ export class Battle {
     this.sight = new Sight(level);
     this.burrow = new Burrow(level);
     this.air = N.climate(level);
+    // в партии прошлой версии чужая земля башен не ослабляет: их ставили, не зная о ней
+    if (oldWaves(s)) this.air = { ...this.air, power: Object.fromEntries(Object.entries(this.air.power).map(([k, v]) => [k, Math.max(1, v)])) as N.Climate['power'] };
     this.head = new Int16Array(level.size * level.size);
     this.rebuild();
   }
@@ -240,7 +243,8 @@ export class Battle {
         // Вихрь ждёт летунов, Глубина — тех, кто под землёй, Луч не бросает начатого
         else if (t.kind === 'gale' && e.layer !== 'air') d += 500;
         else if (t.kind === 'depth' && e.layer !== 'under') d += 500;
-        else if (t.kind === 'ray') d = e.id === t.target ? -Infinity : d - e.hp * 0.2;
+        // Игла выбирает самого крепкого, обычный Луч и Веер — кто ближе к замку, с поправкой на здоровье
+        else if (t.kind === 'ray') d = e.id === t.target ? -Infinity : t.path === 'b' ? -e.hp : d - e.hp * 0.2;
         if (d < low) {
           low = d;
           best = e;
@@ -542,7 +546,7 @@ export class Battle {
     s.stats.breach[Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'e' : 'w') : dz < 0 ? 's' : 'n'] += lost;
     return false;
   }
-  /** Сдвинуть, если там можно стоять: летуна — всегда. */
+  /** Сдвинуть до ближайшей преграды: через воду, обрыв и башню по земле не перебросить. Летуна — всегда. */
   shove(e: Enemy, dx: number, dz: number) {
     const S = this.level.size - 1;
     if (e.layer === 'air') {
@@ -550,13 +554,14 @@ export class Battle {
       e.z = Math.max(1, Math.min(S, e.z + dz));
       return;
     }
-    for (const k of [1, 0.6, 0.3])
-      if (this.field.stand(e.x + dx * k, e.z + dz * k)) {
-        e.x += dx * k;
-        e.z += dz * k;
-        if (e.prey !== null) e.prey = e.beam = null;
-        return;
-      }
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.3));
+    let k = 0;
+    while (k < n && this.field.stand(e.x + dx / n, e.z + dz / n)) {
+      e.x += dx / n;
+      e.z += dz / n;
+      k++;
+    }
+    if (k && e.prey !== null) e.prey = e.beam = null;
   }
   turn(e: Enemy, dx: number, dz: number) {
     let d = Math.atan2(dx, dz) - e.dir;

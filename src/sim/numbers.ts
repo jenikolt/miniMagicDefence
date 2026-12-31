@@ -32,14 +32,14 @@ interface Kind {
 }
 export const KIND: Record<TowerKind, Kind> = {
   spark: { cost: 60, range: 4.5, damage: 9.5, rate: 1, shot: 3 },
-  flame: { cost: 70, range: 4.2, damage: 6.6, rate: 0.5, shot: 6 }, // damage — урон огня в секунду
-  frost: { cost: 50, range: 4.1, damage: 5, rate: 0.7, shot: 4 },
+  flame: { cost: 60, range: 4.2, damage: 12, rate: 0.5, shot: 6 }, // damage — урон огня в секунду
+  frost: { cost: 55, range: 4.1, damage: 5, rate: 0.7, shot: 4 },
   gale: { cost: 60, range: 4.8, damage: 2.6, rate: 0.6, shot: 4.5 },
-  ray: { cost: 75, range: 5.2, damage: 8.5, rate: 5, shot: 0.65 }, // непрерывный: пять ударов в секунду
+  ray: { cost: 60, range: 5.2, damage: 9.5, rate: 5, shot: 0.65 }, // непрерывный: пять ударов в секунду
   depth: { cost: 65, range: 4.6, damage: 16, rate: 0.5, shot: 5.5 },
 };
 /** Дальность: step — за ступень холма, level — за уровень, low — на сколько ступеней поле ниже подножия: с земли видно хуже. */
-export const RANGE = { step: 0.9, level: 0.25, low: 0.65 };
+export const RANGE = { step: 0.9, level: 0.25, low: 1.25 };
 export const DAMAGE = [1, 2.4, 5.4];
 const DRAIN = [1, 1.15, 1.35];
 const over = (level: number) => Math.max(0, level - 3);
@@ -58,7 +58,7 @@ export const GALE = { r: 1.5, rStep: 0.2, push: 1, brace: 5, down: 3.2, downStep
 /** Луч: warm — за сколько секунд разогревается до hot-кратного урона; turn — пауза при смене цели. */
 export const RAY = { warm: 2.5, hot: 4, turn: 0.6 };
 /** Глубина: ground — доля урона по тем, кто на поверхности. */
-export const DEPTH = { ground: 0.13 };
+export const DEPTH = { ground: 0.13 }; // Крота, даже вылезшего, бьёт в полную силу: он и наверху по пояс в земле
 /** Кого башня вообще достаёт. */
 export const REACHES: Record<TowerKind, readonly Layer[]> = {
   spark: ['ground', 'air'],
@@ -112,16 +112,16 @@ const way = (o: Partial<Way>): Way => ({
 });
 export const PLAIN = way({});
 export const PATH: Record<TowerKind, Record<Path, Way>> = {
-  spark: { a: way({ chain: 4, fade: 0.9, jump: 0.8 }), b: way({ damage: 2.1, chain: -3, armor: 0.7 }) },
-  flame: { a: way({ damage: 0.75, trail: 3, left: 1.4 }), b: way({ rate: 0.6, left: 0.5, blast: 2.6, r: 0.5, armor: 0.7 }) },
-  frost: { a: way({ r: 1.2, chill: 1.2 }), b: way({ damage: 3, r: -0.4, hold: 1.1 }) },
-  ray: { a: way({ damage: 0.42, targets: 3 }), b: way({ damage: 0.9, hot: 7, turn: 0.5, range: 0.8 }) },
-  gale: { a: way({ damage: 1.8, r: 0.7, pull: 1 }), b: way({ damage: 1.2, push: 1.8, grip: 0.5, down: 1.6, air: 1.5 }) },
-  depth: { a: way({ ground: 0.5, stun: 0.5 }), b: way({ damage: 1.2, range: 1.8, eject: 1 }) },
+  spark: { a: way({ chain: 4, fade: 0.9, jump: 0.8 }), b: way({ damage: 2.8, chain: -3, armor: 0.8 }) },
+  flame: { a: way({ damage: 0.95, trail: 3, left: 1.5 }), b: way({ rate: 0.6, left: 0.5, blast: 2.8, r: 0.5, armor: 0.85 }) },
+  frost: { a: way({ rate: 1.6, range: 1.9, r: 1.7, chill: 1.2 }), b: way({ damage: 3.5, rate: 0.8, range: -0.7, r: -0.5, hold: 1.1 }) },
+  ray: { a: way({ damage: 0.45, hot: 2.5, targets: 3 }), b: way({ damage: 1.8, hot: 8, range: 0.8 }) },
+  gale: { a: way({ damage: 1.9, r: 0.9, pull: 1, air: 0.8 }), b: way({ damage: 1.6, push: 2, grip: 0.5, down: 1.6, air: 2 }) },
+  depth: { a: way({ ground: 0.5, stun: 0.5 }), b: way({ damage: 2.4, range: 1.8, eject: 1 }) },
 };
 export const wayOf = (kind: TowerKind, path?: Path | null): Way => (path ? PATH[kind][path] : PLAIN);
-/** Сочетания: shatter — Искра по замёрзшему (мокрый бьётся своим множителем, берётся больший); spread — порыв раздувает пожар: шире и дольше, один раз; crack — секунд латы расколоты, доля урона сквозь них и прибавка Лучу. */
-export const COMBO = { shatter: 1.5, spread: { r: 0.45, left: 1.8 }, crack: { left: 4, armor: 0.75, ray: 1.25 } };
+/** Сочетания: shatter — Искра по замёрзшему, и дальше по цепи молния не слабеет (мокрый бьётся своим множителем, берётся больший); spread — порыв раздувает пожар: шире и дольше, один раз; crack — секунд латы расколоты, как далеко бежит трещина, доля урона сквозь них и прибавка Лучу. */
+export const COMBO = { shatter: 2.5, spread: { r: 0.45, left: 1.8 }, crack: { left: 5, r: 1.6, armor: 0.9, ray: 1.5 } };
 
 /** Высота, которая идёт в счёт дальности. В тумане все видят одинаково: ни холм не помогает, ни поле не мешает. */
 export const lift = (l: Level, height: number) => (l.mission.modifiers.includes('fog') ? 0 : height || -RANGE.low);
@@ -181,8 +181,8 @@ export const FOE: Record<EnemyKind, Foe> = {
     every: 0.8,
     points: 2,
     cost: 0.5,
-    spark: 1.3,
-    flame: 0.35,
+    spark: 1.8,
+    flame: 0.22,
     size: 0.45,
     layer: 'ground',
     weight: 0,
@@ -195,7 +195,7 @@ export const FOE: Record<EnemyKind, Foe> = {
     points: 20,
     cost: 5.8,
     spark: 0.2,
-    flame: 0.3,
+    flame: 0.2,
     size: 0.7,
     layer: 'ground',
     weight: 0.8,
@@ -210,20 +210,20 @@ export const FOE: Record<EnemyKind, Foe> = {
     points: 40,
     cost: 10,
     spark: 0.2,
-    flame: 0.3,
+    flame: 0.2,
     size: 0.8,
     layer: 'ground',
     weight: 0.9,
   },
   leech: { hp: 60, speed: 1, hit: 1.5, every: 1.2, points: 10, cost: 1.5, spark: 1, flame: 1, size: 0.55, layer: 'ground', weight: 0.3 },
   shaman: { hp: 55, speed: 0.85, hit: 1, every: 1.5, points: 28, cost: 7, spark: 1, flame: 1, size: 0.5, layer: 'ground', weight: 0.3 },
-  warlord: { hp: 520, speed: 0.55, hit: 7, every: 1.8, points: 110, cost: 26, spark: 0.35, flame: 0.4, size: 1, layer: 'ground', weight: 1 },
-  brood: { hp: 420, speed: 0.8, hit: 4, every: 1, points: 110, cost: 26, spark: 1, flame: 0.8, size: 1, layer: 'ground', weight: 0.9 },
-  wyrm: { hp: 340, speed: 0.75, hit: 3.5, every: 1.2, points: 110, cost: 26, spark: 0.8, flame: 1, size: 1, layer: 'air', weight: 0.9 },
-  mole: { hp: 420, speed: 0.6, hit: 6, every: 1.6, points: 110, cost: 26, spark: 0.5, flame: 0.7, size: 1, layer: 'under', weight: 0.95 },
+  warlord: { hp: 520, speed: 0.55, hit: 7, every: 1.8, points: 110, cost: 52, spark: 0.5, flame: 0.25, size: 1, layer: 'ground', weight: 1 },
+  brood: { hp: 420, speed: 0.8, hit: 4, every: 1, points: 110, cost: 36, spark: 1, flame: 0.8, size: 1, layer: 'ground', weight: 0.9 },
+  wyrm: { hp: 340, speed: 0.75, hit: 3.5, every: 1.2, points: 110, cost: 45, spark: 0.8, flame: 1, size: 1, layer: 'air', weight: 0.9 },
+  mole: { hp: 420, speed: 0.6, hit: 6, every: 1.6, points: 110, cost: 75, spark: 0.5, flame: 0.45, size: 1, layer: 'under', weight: 0.95 },
 };
 /** Вожаки: каждая every-я волна; stay: 1 — хозяин долины возвращается каждый раз, 0 — вожаки сменяются по кругу; share — их доля бюджета (на двоих вдвое меньше каждому плюс надбавка duo); с оборота pair приходят вдвоём. */
-export const BOSS = { every: 10, share: 0.32, duo: 0.24, pair: 2, hold: 0.4, stay: 1 };
+export const BOSS = { every: 10, share: 0.2, duo: 0.13, pair: 2, hold: 0.4, stay: 1 };
 /** Приём: every — секунд между приёмами, first — до первого, omen — замах, r — круг, left — сколько действует, reach — откуда достаёт;
  * stands — стоит ли в замахе; many и kin — сколько зверят и какой доли силы матери. cold — во сколько раз холод замедляет подготовку. */
 export const TRICK = {
@@ -284,11 +284,11 @@ export interface Climate {
 }
 /** Земля помогает одной стихии и мешает другой: своя у каждого лица карты. */
 export const HOME: Record<Face, Partial<Record<TowerKind, number>>> = {
-  river: { depth: 2.4, gale: 0.8, spark: 0.8 },
-  lakes: { gale: 2.2, flame: 0.7 },
-  swamp: { spark: 1.6, flame: 0.7 },
-  crags: { ray: 1.6, depth: 0.7, spark: 0.8 },
-  open: { flame: 2, spark: 0.7, ray: 0.8 },
+  river: { depth: 3, frost: 0.5 },
+  lakes: { gale: 3, flame: 0.5 },
+  swamp: { spark: 3, gale: 0.5 },
+  crags: { ray: 3, depth: 0.5 },
+  open: { flame: 3, ray: 0.5 },
 };
 const EVEN: Record<TowerKind, number> = { spark: 1, flame: 1, frost: 1, ray: 1, gale: 1, depth: 1 };
 export function climate(l: Level): Climate {

@@ -3,14 +3,24 @@ import { BOSS, DIGGER, FOE, SINCE, roll } from './numbers';
 import { bossesOf, isBoss } from './bosses';
 import { roads } from './roads';
 import { CASTLE, type EnemyKind, type Level, type State, type TroopKind, type WavePlan } from './schema';
-/** Сначала волны растут быстро (игрок застраивается), к одиннадцатой — ещё раз (приходят новые враги, а улучшения уже по карману), потом ровно.
+/** Сначала волны растут быстро (игрок застраивается), к двенадцатой — ещё раз (приходят новые враги, а улучшения уже по карману), потом ровно.
  * hump — прибавка к росту вокруг волны at, шириной wide; swell — какой частью прибавки растёт число, остальное — сила каждого. */
-export const WAVE = { start: 8, growth: 1.17, rush: 0.33, calm: 0.8, hump: 0.78, at: 6, wide: 1.9, swell: 0.42 };
-export function budget(n: number) {
-  let b = WAVE.start;
-  for (let i = 1; i < n; i++)
-    b *= WAVE.growth + WAVE.rush * Math.pow(WAVE.calm, i - 1) + WAVE.hump * Math.exp(-(((i - WAVE.at) / WAVE.wide) ** 2));
+export const WAVE = { start: 8, growth: 1.185, rush: 0.33, calm: 0.8, hump: 0.97, at: 7, wide: 2.8, swell: 0.42 };
+export function budget(n: number, W = WAVE) {
+  let b = W.start;
+  for (let i = 1; i < n; i++) b *= W.growth + W.rush * Math.pow(W.calm, i - 1) + W.hump * Math.exp(-(((i - W.at) / W.wide) ** 2));
   return b;
+}
+/** Волны до пятой итерации: слабее втрое, потому что башни были без путей и стихий земли. */
+const WAVE_3 = { ...WAVE, growth: 1.17, hump: 0.78, at: 6, wide: 1.9 };
+/** Последняя волна, сыгранная по старым правилам: здоровье замка тогда не записывали (−1). 0 — партия новая. */
+export const oldWaves = (s: State) => s.stats.reports.reduce((n, r) => (r.hp < 0 ? r.n : n), 0);
+/** Партия прошлой версии не должна пасть на первой же волне: новые волны набирают силу за EASE волн. */
+const EASE = 15;
+export function budgetOf(s: State, n: number) {
+  const old = oldWaves(s),
+    k = old ? Math.min(1, Math.max(0, n - old) / EASE) : 1;
+  return k < 1 ? Math.pow(budget(n), k) * Math.pow(budget(n, WAVE_3), 1 - k) : budget(n);
 }
 /** Больше стольких в отряде — дальше растёт в основном сила, а не число. */
 const CROWD: Record<TroopKind, number> = { infantry: 12, pack: 18, armor: 6, flyer: 11, digger: 8, siege: 4, leech: 7, shaman: 4 };
@@ -30,7 +40,7 @@ export function planWave(s: State, level: Level): WavePlan {
     gates = level.gates.length,
     last = s.next?.groups ?? [],
     report = s.stats.reports.at(-1),
-    B = budget(n) * level.mission.waves,
+    B = budgetOf(s, n) * level.mission.waves,
     want = level.mission.enemyWeights,
     // новые враги приходят по одному; в железный поход латники раньше
     iron = want.armor > 1.5 ? 3 : 5,

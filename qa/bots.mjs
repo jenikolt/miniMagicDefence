@@ -117,6 +117,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
     const own = r.filter(q => q.name === 'разумный'), part = k => own.filter(q => q.kinds[k]).length / (own.length || 1);
     if (own.length) console.log('умелый строит (доля партий, башен за партию):', KINDS.map(([k, n]) => `${n} ${(100 * part(k)).toFixed(0)}% ${(own.reduce((x, q) => x + (q.kinds[k] ?? 0), 0) / own.length).toFixed(1)}`).join(', '));
     if (a.check) {
+      const tenth = own.filter(q => q.wave === 10).length / (own.length || 1);
       const M = med, goals = [
         ['разумный 20–30', M.разумный >= 20 && M.разумный <= 30],
         ['новичок 8–12', M.новичок >= 8 && M.новичок <= 12],
@@ -129,6 +130,7 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
         ['заклинания нужны', M.разумный > M.без_заклинаний],
         ['поле слабее холмов', M.только_поле < M.только_холмы],
         ['никто не вечен', r.every(q => q.over)],
+        [`первый вожак не решает: на 10-й волне умелый падает не чаще чем в 5 % партий (${(100 * tenth).toFixed(1)} %)`, tenth <= 0.05],
       ];
       for (const [g, ok] of goals) console.log(ok ? '✓' : '✗', g);
       if (goals.some(g => !g[1])) process.exitCode = 1;

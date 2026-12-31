@@ -4,13 +4,14 @@
 // Ответ заметен, если волна растёт хотя бы в 1.3 раза. --matrix — оборона из одного вида башен против каждого врага.
 import { pool } from './bots.mjs';
 import { makeBot } from './brain.mjs';
-const LADDER = Array.from({ length: 22 }, (_, i) => 0.12 * 1.25 ** i);
-/** Башня, которая этому врагу почти не мешает: ею занята остальная оборона. */
-const WEAK = { infantry: 'depth', pack: 'flame', armor: 'gale', flyer: 'flame', digger: 'spark', siege: 'depth', leech: 'depth', shaman: 'gale' };
+import { LORDS, squads, WEAK } from './lab.mjs';
+// в пятой итерации 13-я волна выросла втрое, и лестница продлена вниз: со старой нижней ступенью 0.12 слабые обороны упирались в пол, и ответы терялись
+const LADDER = Array.from({ length: 28 }, (_, i) => 0.0315 * 1.25 ** i);
 const TOWERS = ['spark', 'flame', 'frost', 'ray', 'gale', 'depth'], SPELLS = ['meteor', 'quake', 'dome', 'tide'], FOES = Object.keys(WEAK), WAVE = 13, PURSE = 1700;
 
 export function job(M, { seed, foe, base, add, magic }) {
   const level = M.makeLevel(seed), G = level.gates.length, unit = M.budget(WAVE);
+  level.mission.lesson = true; // земля ровная: стихии здесь не меряем
   const sim = M.createSim(level), s = sim.state, buy = (kinds, points) => { s.points = points; makeBot(M, sim, { kinds, economy: false, prisms: 0 }, seed).shop(); };
   s.source.level = 4;
   s.source.rate = M.sourceRate(4);
@@ -18,14 +19,13 @@ export function job(M, { seed, foe, base, add, magic }) {
   while (s.crystals.length < 5) s.crystals.push({ id: s.crystals.length, tower: null, via: [], turning: 0, flow: 0 });
   s.wave = WAVE - 1;
   // сначала башни ответа, чтобы им достались хорошие места, потом остальные: на тех же правах
-  buy({ [add ?? base]: 1 }, PURSE / 2);
-  buy({ [base]: 1 }, PURSE / 2);
+  const purse = LORDS.includes(foe) ? PURSE * 2 : PURSE; // вожак тяжелее любого отряда
+  buy({ [add ?? base]: 1 }, purse / 2);
+  buy({ [base]: 1 }, purse / 2);
   for (const t of s.towers) t.mana = t.maxMana;
   const snap = sim.snapshot(), holds = m => {
     const st = structuredClone(snap);
-    st.next = { n: WAVE, groups: [0, 1, 2].map(i => M.squad(foe, (unit * m) / 3, i % G)) };
-    // шаман один не ходит: щит нужен чужой
-    if (foe === 'shaman') st.next.groups = [0, 1, 2].flatMap(i => [M.squad('shaman', (unit * m) / 9, i % G), M.squad('infantry', (unit * m * 2) / 9, i % G)]);
+    st.next = { n: WAVE, groups: squads(M, foe, unit * m, G) };
     st.store.mana = st.store.max;
     const q = M.createSim(level, st), bot = makeBot(M, q, { frozen: true, prisms: 0, magic: magic ? 0.8 : 0, spells: magic && [magic] }, seed);
     bot.ready();
