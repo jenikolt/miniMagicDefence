@@ -34,9 +34,25 @@ async function run(w, h, touch) {
     const mid = await p.evaluate(() => ({ foes: __mmd.ctx.sim.state.enemies.length, wave: __mmd.ctx.sim.state.wave, paused: __mmd.ctx.run.paused }));
     check(`${id}: идёт поздний бой`, mid.wave >= 20 && mid.foes > 20 && !mid.paused, mid);
     await p.screenshot({ path: path.join(ROOT, `qa/shots/bench-${w}-fight.png`) });
-    await p.waitForSelector('.bench .result', { timeout: 40000 });
+    // отвлеклись: пауза, меню и уход в другое приложение не должны попасть в замер
+    const hp = await p.evaluate(() => __mmd.ctx.sim.state.castle.maxHp);
+    check(`${id}: здоровье замка обычное`, hp <= 1000, hp);
+    await p.locator('button[aria-label*="еню"], button[title*="еню"]').first().click();
+    const menu = await p.locator('#modals .menu').textContent();
+    check(`${id}: меню не обещает сохранить`, /Прервать проверку/.test(menu) && !/сохран/i.test(menu), menu.slice(0, 300));
+    await p.waitForTimeout(1500);
+    await p.keyboard.press('Escape');
+    await p.evaluate(async () => {
+      const hide = v => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, raf = window.requestAnimationFrame;
+      hide(true);
+      const wait = []; window.requestAnimationFrame = f => (wait.push(f), 0); // в фоне кадров нет
+      await new Promise(r => setTimeout(r, 4000));
+      window.requestAnimationFrame = raf; hide(false); wait.forEach(f => raf(f));
+    });
+    await p.waitForSelector('.bench .result', { timeout: 60000 });
     const res = await p.locator('.bench .result').textContent();
     check(`${id}: итог — ${res}`, /\d+ кадр/.test(res) && /мс/.test(res), res);
+    check(`${id}: перерывы не попали в замер`, +res.match(/самый долгий (\d+)/)[1] < 1000, res);
     const now = await saved();
     check(`${id}: партии и рекорды целы`, now === was, (i => [was.slice(i - 60, i + 60), now.slice(i - 60, i + 60)])([...now].findIndex((c, i) => c !== was[i])));
     await p.locator('.bench [data-esc]').click();

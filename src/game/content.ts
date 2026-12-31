@@ -325,7 +325,7 @@ export function epilogue(s: State, l?: Level): { title: string; why: string; lin
                                   : 'Зовите волну раньше, когда замок цел: за смелость платят.';
   return {
     title: `Замок пал на ${s.wave}-й волне`,
-    why: `${held ? `Отбито ${count(held, 'волна', 'волны', 'волн')}. ` : ''}${where} ${cause}`,
+    why: `${held ? `${held % 10 === 1 && held % 100 !== 11 ? 'Отбита' : 'Отбито'} ${count(held, 'волна', 'волны', 'волн')}. ` : ''}${where} ${cause}`,
     lines,
     advice,
   };

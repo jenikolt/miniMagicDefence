@@ -4,20 +4,19 @@ import type { Ctx, Level, Sim } from '../core/types';
 import type { State } from '../sim/schema';
 import type { Shell } from '../ui';
 import { createSim } from '../sim';
-import { btn, el, esc, fmt } from '../ui/dom';
+import { btn, el, esc, fmt, plural } from '../ui/dom';
 /** Снимки готовит qa/late.mjs --bench: партии умелого бота в самой гуще. */
 const FIGHTS = [
     ['bench/9-24.json', 'Волна 24, утёсы и железный поход'],
     ['bench/7-22.json', 'Волна 22, долина в грозу'],
   ] as const,
-  SECONDS = 25;
+  SECONDS = 25,
+  /** Столько миллисекунд не меряем после начала боя и после каждого перерыва: мир ещё собирается. */
+  WARM = 1000;
 export function openFight(j: { level: Level; state: State }): Sim {
   const l = { ...j.level, layers: { ...j.level.layers } };
   for (const k in l.layers) (l.layers as any)[k] = Uint8Array.from((l.layers as any)[k]);
-  const s = createSim(l, j.state);
-  // замок не падёт: меряем бой, а не оборону
-  s.state.castle.hp = s.state.castle.maxHp = 1e9;
-  return s;
+  return createSim(l, j.state);
 }
 export interface Score {
   /** Кадров в секунду, миллисекунды обычного (середина) и плохого (5 % худших) кадра, самый долгий. */
@@ -35,8 +34,11 @@ export function verdict(s: Score) {
 }
 export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: () => void) {
   const gaps: number[] = [];
-  let prev = 0,
-    from = 0,
+  /** Замер копит только живой бой: пауза, окно и уход со страницы не в счёт. */
+  let on = false,
+    prev = 0,
+    warm = 0,
+    spent = 0,
     foes = 0,
     name = '',
     last = '';
@@ -46,8 +48,9 @@ export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: 
       const sim = openFight(await (await fetch(ctx.assets.url(file))).json());
       close();
       name = title;
-      gaps.length = foes = prev = 0;
-      from = -1;
+      gaps.length = foes = prev = spent = 0;
+      warm = WARM;
+      on = true;
       fight(sim);
     } catch {
       b.textContent = 'Не загрузилось: нужна сеть';
@@ -71,30 +74,36 @@ export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: 
         esc(btn('К игре', () => (m.close(), quit()), 'quiet')),
       );
   }
+  const rest = () => ((prev = 0), (warm = WARM));
+  document.addEventListener('visibilitychange', rest);
   return {
     page,
     get running() {
-      return from !== 0;
+      return on;
     },
     /** Вышли из боя через меню: замера не будет. */
     stop() {
-      from = 0;
+      on = false;
     },
-    /** Каждый кадр боя; now — настоящие часы. */
-    frame(now: number) {
-      if (from === 0) return;
-      // первую секунду мир ещё собирается
-      if (from < 0) from = now + 1000;
-      if (now > from && prev) gaps.push(now - prev);
+    /** Каждый кадр боя; now — настоящие часы, still — бой стоит. */
+    frame(now: number, still: boolean) {
+      if (!on) return;
+      const c = ctx.sim.state.castle;
+      // замок не падёт: меряем бой, а не оборону
+      c.hp = c.maxHp;
+      if (still || document.hidden) return void rest();
+      const gap = prev ? now - prev : 0;
       prev = now;
       foes = Math.max(foes, ctx.sim.state.enemies.length);
-      if (now < from + SECONDS * 1000) return;
-      from = 0;
+      if (warm > 0) return void (warm -= gap);
+      gaps.push(gap);
+      if ((spent += gap) < SECONDS * 1000) return;
+      on = false;
       gaps.sort((a, b) => a - b);
       const n = gaps.length || 1,
         at = (k: number) => gaps[Math.min(n - 1, Math.floor(n * k))] ?? 0,
         s: Score = { fps: (1000 * n) / (gaps.reduce((a, b) => a + b, 0) || 1), mid: at(0.5), bad: at(0.95), worst: gaps[n - 1] ?? 0, foes };
-      last = `${name}: ${fmt(s.fps)} кадров в секунду. Обычный кадр ${fmt(s.mid)} мс, пять худших из ста — от ${fmt(s.bad)} мс, самый долгий ${fmt(s.worst)} мс. Врагов до ${s.foes}, экран ${innerWidth}×${innerHeight}×${devicePixelRatio}. ${verdict(s)}`;
+      last = `${name}: ${fmt(s.fps)} ${plural(Math.round(s.fps), 'кадр', 'кадра', 'кадров')} в секунду. Обычный кадр ${fmt(s.mid)} мс, пять худших из ста — от ${fmt(s.bad)} мс, самый долгий ${fmt(s.worst)} мс. Врагов до ${s.foes}, экран ${innerWidth}×${innerHeight}×${devicePixelRatio}. ${verdict(s)}`;
       page();
     },
   };

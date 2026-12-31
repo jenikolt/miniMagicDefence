@@ -41,7 +41,8 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       const l = ctx.sim.level,
         star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
       star.disabled = vault.has(mapId(l));
-      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), keep(star), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), btn('Выйти, партия сохранится', () => leave(), 'quiet')]);
+      // пробный бой страницы ?test не сохраняется: ни карту, ни партию не обещаем
+      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), ...(trial ? [] : [keep(star)]), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), btn(trial ? 'Прервать проверку' : 'Выйти, партия сохранится', () => leave(), 'quiet')]);
     },
     zoom: d => input.zoom(d),
     taught: () => taught.set(),
@@ -212,7 +213,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
     keepSafe(true);
-    if (started && ctx.sim.state.phase === 'wave') held = true;
+    if (started && !trial && ctx.sim.state.phase === 'wave') held = true;
   });
   addEventListener('pagehide', () => keepSafe(true));
   document.addEventListener('pointerdown', () => ctx.audio.unlock(), { capture: true });
@@ -250,7 +251,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         if (ctx.sim.state.phase === 'calm') ctx.sim.act({ do: 'wave' });
       } else if ((since += dt) > 10) keepSafe();
       play.update(dt);
-      if (trial && bench.running) bench.frame(performance.now());
+      if (trial && bench.running) bench.frame(performance.now(), held || ui.open);
       if (trial && started && !bench.running) {
         trial = mute.on = started = play.enabled = false;
         play.reset();
