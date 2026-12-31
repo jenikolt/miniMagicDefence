@@ -29,8 +29,15 @@ float aN(vec2 p,int s){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);ivec2 a=ivec2(i);
 /* середина пикселя плоскости → точка мира */
 vec2 aXZ(ivec2 p){vec2 k=(vec2(p)+.5)/vec2(20.,10.);return vec2(k.y+k.x,k.y-k.x)*.5;}
 `;
+/** Снимок земли в игровых пикселях: ширина и высота, UP — строк за верхним углом карты. По бокам за картой земля рисуется вживую. */
+export const BASE = { W: 1920, H: 1440, UP: 240 };
 export const GROUND = /* glsl */ `
-uniform vec3 uG[29];uniform sampler2D tCells,tMarks;uniform float uSize;
+uniform vec3 uG[29];uniform sampler2D tCells;uniform float uSize;
+#ifdef BAKE
+bool aLive=false;
+#else
+uniform sampler2D tMarks,tBase;uniform float uBase;
+#endif
 #define gDark uG[0]
 #define gBase uG[1]
 #define gMid uG[2]
@@ -50,7 +57,7 @@ uniform vec3 uG[29];uniform sampler2D tCells,tMarks;uniform float uSize;
 #define gSite uG[16]
 const uint GL_L[${GLYPHS.length}]=${list('L')},GL_D[${GLYPHS.length}]=${list('D')};
 /* клетка: r — ступень, g — вид: 1 мостовая, 2 место башни, 5 вода, 6 болото, 7 брод; b — 1 холм-утёс, .2 башня, .3 замок; a — меньше 1 на темени утёса */
-vec4 cellAt(vec2 q){vec4 t=texture2D(tCells,q/uSize);return vec4(floor(t.r*255.+.5),floor(t.g*255.+.5),t.b,t.a);}
+vec4 cellAt(vec2 q){vec4 t=texelFetch(tCells,clamp(ivec2(floor(q)),ivec2(0),ivec2(int(uSize)-1)),0);return vec4(floor(t.r*255.+.5),floor(t.g*255.+.5),t.b,t.a);}
 vec3 grass(ivec2 p,vec2 q){
   float a=aN(q*.42,1)*.62+aN(q*1.3,2)*.38,j=(aH(p,3)-.5)*.07,b=a+j;
   vec3 c=b<.36?gDark:b<.58?gBase:b<.74?gMid:gLite;
@@ -128,6 +135,24 @@ float toneOf(vec3 c,float kind){float b=kind<.5?${lum('grass')}:kind<1.5?${lum('
   float t=clamp(dot(c,vec3(.3,.6,.1))/b,.24,1.28);return t<1.?mix(t,1.,smoothstep(.45,.78,t)):1.+(t-1.)*.45;}
 /* насколько близко подножие постройки из клетки t; g — от середины той клетки */
 float stand(vec4 t,vec2 g){if(t.b<.1||t.b>.5)return 0.;g-=vec2(.05,-.02);float d=t.b<.25?length(g)-.52:max(abs(g.x),abs(g.y))-.5;return clamp(1.-max(d,0.)/.26,0.,1.);}
+#ifndef BAKE
+/* следы боя поверх готовой земли */
+vec3 scars(vec3 c,ivec2 p,vec2 q,float wet){
+  vec3 m=textureLod(tMarks,q/uSize,0.).rgb;m.rb*=1.-wet; /* на воде остаётся только лёд */
+  if(m.r+m.g+m.b>.04){
+    float n=aN(q*2.6,61)*.55+aN(q*7.,62)*.3+aH(p,63)*.15;
+    float k=m.b*1.15-n*.5;
+    if(k>.05){float e=vor(q*2.3);if(e<.035+k*.075)c=gSoot*.75;else if(e<.1+k*.08&&k>.25)c*=.8;}
+    k=m.r*1.25-n*.62;c=k>.42?mix(gSoot,c,.12):k>.22?mix(gSoot,c,.42):k>.04?c*vec3(.8,.72,.66):c;
+    if(k>.42&&aH(p,64)<.035)c=gPave*.9;
+    k=m.g*1.1-n*.95;
+    /* иней: корка с гранями, по краю — иглы и искры */
+    if(k>-.12){float v2=vor(q*3.2+5.);bool rib=v2<.12,spk=aH(p>>ivec2(1,0),65)<.1+max(k,0.)*.35;
+      c=k>.2?mix(gIce*(rib?1.12:.74),c,.22):k>.06?mix(gIce*.8,c,rib?.1:.6):rib&&k>-.05?mix(gIce,c,.35):spk?mix(gIce,c,.5):c;}
+  }
+  return c;
+}
+#endif
 vec3 flatGround(vec3 P,float kind,float tint){
   ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,(P.x+P.z)*-10.)));
   vec2 q=aXZ(ivec2(p.x,-p.y-1));
@@ -174,26 +199,32 @@ vec3 flatGround(vec3 P,float kind,float tint){
   /* постройка стоит на земле: плотная тень вплотную к подножию, дальше полутон */
   if(in1){vec2 g=f-.5;float s=max(max(stand(me,g),max(stand(nw,g+vec2(1.,0.)),stand(nn,g+vec2(0.,1.)))),max(stand(ne,g-vec2(1.,0.)),stand(ns,g-vec2(0.,1.))));
     s+=n0*.5*step(.05,s);c*=s>.66?vec3(.3,.29,.38):s>.3?vec3(.6,.59,.68):s>.08?vec3(.82,.81,.86):vec3(1.);}
-  /* следы боя */
-  vec3 m=texture2D(tMarks,q/uSize).rgb;m.rb*=1.-wet; /* на воде остаётся только лёд */
-  if(m.r+m.g+m.b>.04){
-    float n=aN(q*2.6,61)*.55+aN(q*7.,62)*.3+aH(p,63)*.15;
-    float k=m.b*1.15-n*.5;
-    if(k>.05){float e=vor(q*2.3);if(e<.035+k*.075)c=gSoot*.75;else if(e<.1+k*.08&&k>.25)c*=.8;}
-    k=m.r*1.25-n*.62;c=k>.42?mix(gSoot,c,.12):k>.22?mix(gSoot,c,.42):k>.04?c*vec3(.8,.72,.66):c;
-    if(k>.42&&aH(p,64)<.035)c=gPave*.9;
-    k=m.g*1.1-n*.95;
-    /* иней: корка с гранями, по краю — иглы и искры */
-    if(k>-.12){float v2=vor(q*3.2+5.);bool rib=v2<.12,spk=aH(p>>ivec2(1,0),65)<.1+max(k,0.)*.35;
-      c=k>.2?mix(gIce*(rib?1.12:.74),c,.22):k>.06?mix(gIce*.8,c,rib?.1:.6):rib&&k>-.05?mix(gIce,c,.35):spk?mix(gIce,c,.5):c;}
-  }
-  return c;
+#ifdef BAKE
+  aLive=wet>0.||aRune>0.;return c;
+#else
+  return scars(c,p,q,wet);
+#endif
 }
+#ifndef BAKE
+/* готовый рисунок (bake.ts); альфа 0 — здесь вода, жила маны или край снимка: считаем вживую */
+vec4 snap(vec3 P){
+  ivec2 t=ivec2(floor(vec2((P.x-P.z)*20.,(P.x+P.z)*-10.)));t=ivec2(t.x+${BASE.W / 2},-t.y-1+${BASE.UP});
+  return uBase>.5&&t.x>=0&&t.y>=0&&t.x<${BASE.W}&&t.y<${BASE.H}?texelFetch(tBase,t,0):vec4(0.);
+}
+#endif
 vec3 ground(vec3 P,vec3 N,float kind,float tint){
   vec3 res=gBase;
   if(kind>4.5&&kind<5.5&&N.y<.5){ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,P.y*${PPU_Y.toFixed(4)})));res=falls(p,fract(P.y/${RISE.toFixed(2)}+.001)*${(RISE * PPU_Y).toFixed(2)})*tint;}
   else if(kind>2.5&&kind<3.5||N.y<.5)res=cliff(ivec2(floor(vec2((P.x-P.z)*20.,P.y*${PPU_Y.toFixed(4)}))),P,N);
-  else res=flatGround(P,kind,tint);
+  else{
+#ifdef BAKE
+    res=flatGround(P,kind,tint);
+#else
+    vec4 b=snap(P);
+    if(b.a>.1){ivec2 p=ivec2(floor(vec2((P.x-P.z)*20.,(P.x+P.z)*-10.)));aEdge=b.a*.5;res=scars(b.rgb,p,aXZ(ivec2(p.x,-p.y-1)),0.);}
+    else res=flatGround(P,kind,tint);
+#endif
+  }
   return res;
 }
 `;

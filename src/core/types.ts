@@ -117,6 +117,11 @@ export interface Art extends Part {
   /** Материал земли: рисунок травы, камня и обрывов, следы боя. Геометрия мира несёт атрибуты normal, color (оттенок клетки) и kind:
    * 0 трава, 1 мостовая, 2 место для башни, 3 обрыв, 4 тропа, 5 вода, 6 болото, 7 брод. */
   ground: THREE.Material;
+  /** Собран шейдер снимка земли; ждёт экран загрузки. */
+  ready?: Promise<unknown>;
+  /** 1 — земля читается со снимка, 0 — рисуется вживую; сравнивает qa/land.mjs. */
+  base?: { value: number };
+  baseMap?: { value: THREE.Texture };
 }
 /** Существа и строения: где что стоит на экране сейчас. */
 export interface Entities extends Part {
@@ -159,6 +164,8 @@ export interface Ctx {
   /** Сколько миллисекунд процессор потратил с начала сеанса: правила, части, отрисовка. */
   load: Readonly<{ sim: number; parts: number; draw: number }>;
   gpu: GpuClock;
+  /** Цена каждого прохода кадра, мс; останавливает игру на секунду-две. */
+  probe(): Record<string, number>;
   assets: Assets;
   events: Emitter<Events>;
   /** Текущая партия; на заставке — показательная. */

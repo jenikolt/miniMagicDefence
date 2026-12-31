@@ -1,6 +1,7 @@
 // Обработка кадра в низком разрешении: контуры по глубине, свечение, палитра с узором. 
 import * as THREE from 'three';
 import type { Stage } from '../core/stage';
+import type { Pass } from '../core/probe';
 import type { Quality } from '../core/types';
 import { haze } from './weather';
 const V = `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -74,6 +75,7 @@ export class Post {
     this.quad.frustumCulled = false;
     stage.depth.value = this.rt.depthTexture;
     this.resize(stage.gw, stage.gh);
+    this.build();
   }
   /** Цель, в которую рисуется сцена: по ней прогреваются шейдеры. */
   get target() {
@@ -90,26 +92,45 @@ export class Post {
     this.stage.renderer.setRenderTarget(to);
     this.stage.renderer.render(this.quad, this.cam);
   }
+  /** Проходы кадра по порядку; ?test меряет каждый отдельно (core/probe.ts). */
+  readonly passes: Pass[] = [];
+  private build() {
+    const { stage } = this,
+      { renderer: r, scene, camera } = stage,
+      u = this.blur.uniforms,
+      blur = (from: THREE.Texture, to: THREE.WebGLRenderTarget, x: number, y: number, cut: number) => {
+        u.map.value = from;
+        u.dir.value.set(x, y);
+        u.cut.value = cut;
+        this.pass(this.blur, to);
+      };
+    this.passes.push(
+      {
+        name: 'мир',
+        to: this.rt,
+        run: () => {
+          r.setRenderTarget(this.rt);
+          r.clear();
+          r.render(scene, camera);
+        },
+      },
+      {
+        name: 'сдвиги врагов',
+        to: stage.shift,
+        run: () => {
+          if (!stage.moving) return;
+          r.setRenderTarget(stage.shift);
+          r.clear();
+          r.render(stage.movers, camera);
+        },
+      },
+      { name: 'свечение 1', to: this.b, run: () => blur(this.rt.texture, this.b, 2 / stage.gw, 0, 0.85) },
+      { name: 'свечение 2', to: this.a, run: () => blur(this.b.texture, this.a, 0, 2 / stage.gh, 0) },
+      { name: 'контуры и цвет', to: stage.out, run: () => this.pass(this.final, stage.out) },
+      { name: 'на экран', to: null, run: () => stage.blit() },
+    );
+  }
   render() {
-    const { renderer: r, scene, camera, out, gw, gh } = this.stage,
-      u = this.blur.uniforms;
-    r.setRenderTarget(this.rt);
-    r.clear();
-    r.render(scene, camera);
-    if (this.stage.moving) {
-      r.setRenderTarget(this.stage.shift);
-      r.clear();
-      r.render(this.stage.movers, camera);
-    }
-    u.map.value = this.rt.texture;
-    u.dir.value.set(2 / gw, 0);
-    u.cut.value = 0.85;
-    this.pass(this.blur, this.b);
-    u.map.value = this.b.texture;
-    u.dir.value.set(0, 2 / gh);
-    u.cut.value = 0;
-    this.pass(this.blur, this.a);
-    this.pass(this.final, out);
-    this.stage.blit();
+    for (const p of this.passes) p.run();
   }
 }

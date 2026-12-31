@@ -10,6 +10,8 @@ export interface Run {
   frames: Row[];
   /** [секунда замера, мс видеокарты]. */
   gpu: [number, number][];
+  /** Цена каждого прохода последнего кадра, мс (core/probe.ts). */
+  passes: Record<string, number>;
 }
 export function logText(ctx: Ctx, runs: Run[]) {
   const gl = ctx.stage.renderer.getContext(),

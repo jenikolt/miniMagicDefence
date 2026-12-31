@@ -4,6 +4,7 @@ import type { Art, Ctx } from '../core/types';
 import { RELAY_TOP, SOURCE_TOP, TOWER_TOP, groundY } from '../core/layout';
 import { damp } from '../core/anim';
 import { createMats, color } from './materials';
+import { LandBake } from './bake';
 import { Flash } from './flashes';
 import { MarkMap } from './marks';
 import { ArtMaterial, GROUND_COLORS, LAMPS, shared } from './shade';
@@ -37,6 +38,8 @@ export function createArt(ctx: Ctx): Art {
   sun.position.set(24 - 30, 42, 24 + 12); // слева-сверху на экране, как в спрайтах
   scene.add(sun, sun.target, hemi);
   shared.tMarks.value = marks.rt.texture;
+  const ground = new ArtMaterial({ name: 'ground' }, 'ground'),
+    bake = new LandBake(renderer, scene, ground, shared);
   const glow = { mana: color('mana'), spark: color('spark'), flame: color('flame'), frost: color('frost'), gale: color('gale'), ray: color('ray'), depth: color('depth') },
     limit = [5, 9, LAMPS][ctx.quality.level],
     warm = new Map<number, number>();
@@ -58,6 +61,7 @@ export function createArt(ctx: Ctx): Art {
     if (key === stood || !cells) return;
     stood = key;
     const d = cells.image.data as Uint8Array,
+      was = d.slice(),
       put = (x: number, z: number, v: number) => {
         const i = (z * level.size + x) * 4 + 2;
         if (d[i] < 200) d[i] = v;
@@ -66,12 +70,16 @@ export function createArt(ctx: Ctx): Art {
     for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) put(level.castle.x + x, level.castle.z + z, 77);
     for (const t of state.towers) put(t.cell.x, t.cell.z, 51);
     cells.needsUpdate = true;
+    for (let i = 2; i < d.length; i += 4) if (d[i] !== was[i]) bake.touch((i >> 2) % level.size, Math.floor((i >> 2) / level.size));
   };
   return {
     mats: createMats(),
     flashes,
     marks,
-    ground: new ArtMaterial({ name: 'ground' }, 'ground'),
+    ground,
+    ready: bake.ready,
+    base: shared.uBase,
+    baseMap: shared.tBase,
     level(l) {
       const d = new Uint8Array(l.size * l.size * 4);
       for (let i = 0; i < l.size * l.size; i++) {
@@ -89,6 +97,7 @@ export function createArt(ctx: Ctx): Art {
       shared.tCells.value = cells;
       shared.uSize.value = l.size;
       marks.reset(l.size);
+      bake.reset();
       flashes.clear();
       warm.clear();
       weather.level(l, GROUND_COLORS);
@@ -102,6 +111,7 @@ export function createArt(ctx: Ctx): Art {
         m = MOOD[state.phase];
       weather.update(dt, time);
       stand();
+      bake.flush();
       const e = fresh ? 1 : 1 - Math.exp(-dt * 0.9);
       fresh = false;
       sun.color.lerp(tone.copy(m.sun).multiply(weather.sun), e);

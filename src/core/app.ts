@@ -4,6 +4,7 @@ import { STEP, type EnemyKind } from '../sim/schema';
 import { Emitter } from './events';
 import { Stage, pickQuality } from './stage';
 import { GpuClock } from './gpu';
+import { probe } from './probe';
 import { Assets } from './assets';
 import { loadSettings } from './settings';
 import { stubArt, stubAudio, stubEntities, stubFx, stubWorld } from './stubs';
@@ -45,6 +46,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     quality,
     load: perf,
     gpu,
+    probe: () => probe(stage, post.passes),
     assets,
     events: new Emitter<Events>(),
     run: { paused: true, speed: 1 },
@@ -176,6 +178,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     createSim,
     crowd: (s: Sim, n: number, kinds?: EnemyKind[]) => crowd(s.state, s.level, n, 6, 17, kinds),
     tick: step,
+    draw,
     /** n шагов по dt и один кадр. */
     step(dt = 1 / 30, n = 1, shade = true) {
       for (let i = 0; i < n; i++) step(dt);
@@ -191,7 +194,9 @@ export async function boot(canvas: HTMLCanvasElement) {
   stage.renderer.setRenderTarget(post.target);
   const warm = stage.renderer.compileAsync(stage.scene, stage.camera);
   stage.renderer.setRenderTarget(null);
-  await Promise.race([warm, new Promise(r => setTimeout(r, 9000))]).catch(e => console.warn('Прогрев шейдеров', e));
+  await Promise.race([Promise.all([warm, ctx.art.ready]), new Promise(r => setTimeout(r, 9000))]).catch(e => console.warn('Прогрев шейдеров', e));
+  // снимок земли снимается на экране загрузки, а не в первом кадре игры
+  step(0);
   draw();
   ui.loading(1);
   ui.ready();

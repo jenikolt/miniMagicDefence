@@ -14,6 +14,7 @@ export function report(log) {
     // в долгих кадрах видно, кто их задержал: процессор игры или всё остальное
     const edge = Math.max(34, at(gap, 0.95)), slow = F.filter(q => q[0] >= edge), shade = at(F.map(q => q[5]), 0.5) * 1.4;
     if (slow.length) out.push(`  долгие кадры (от ${f(edge, 0)} мс): ${slow.length}, из них процессор занял больше половины у ${slow.filter(q => own(q) > q[0] / 2).length}, с перерисовкой теней ${slow.filter(q => q[5] > shade).length}`);
+    if (r.passes) out.push(`  проходы, мс: ${Object.entries(r.passes).map(([k, v]) => `${k} ${f(v)}`).join(', ')}`);
     let t = 0;
     const sec = [];
     for (const q of F) { (sec[Math.floor(t / 5000)] ??= []).push(q); t += q[0]; }

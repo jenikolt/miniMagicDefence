@@ -16,13 +16,14 @@ async function run(w, h, touch) {
     p.on('console', m => m.type() === 'error' && err.push(m.text().slice(0, 200)));
     await attach(p, { js, css });
     const open = async q => { await p.goto('http://qa.local/?qa&live' + q); await p.waitForFunction(() => document.body.dataset.ready && (document.querySelector('.bench') || document.querySelector('#starts button')), null, { timeout: 60000 }); },
-      saved = () => p.evaluate(() => new Promise(ok => { const r = indexedDB.databases ? indexedDB.databases() : Promise.resolve([]); r.then(async l => { const out = []; for (const { name } of l) { const d = await new Promise(k => { const o = indexedDB.open(name); o.onsuccess = () => k(o.result); }); for (const t of d.objectStoreNames) out.push([t, await new Promise(k => { const o = d.transaction(t).objectStore(t).getAll(); o.onsuccess = () => k(JSON.stringify(o.result)); })]); d.close(); } ok(JSON.stringify([out, Object.entries(localStorage).map(q => q[0] + '=' + q[1].slice(0, 60)).sort()])); }); }));
+      saved = () => p.evaluate(() => new Promise(ok => { const r = indexedDB.databases ? indexedDB.databases() : Promise.resolve([]); r.then(async l => { const out = []; for (const { name } of l) { const d = await new Promise(k => { const o = indexedDB.open(name); o.onsuccess = () => k(o.result); }); for (const t of d.objectStoreNames) out.push([t, await new Promise(k => { const o = d.transaction(t).objectStore(t).getAll(); o.onsuccess = () => k(JSON.stringify(o.result)); })]); d.close(); } ok(JSON.stringify([out, Object.entries(localStorage).map(q => q[0] + '=' + q[1]).sort()])); }); }));
     // своя партия на той же карте, что и бой проверки: её легче всего испортить
     await open('');
     await p.evaluate(() => { const P = __mmd; P.game.begin(9); const s = P.ctx.sim; s.state.points = 900; const q = s.level.hills[0].slots[0]; s.act({ do: 'build', kind: 'spark', cell: q }); P.ctx.flush(); dispatchEvent(new Event('pagehide')); });
     await p.waitForTimeout(700);
     await open('&test');
     const was = await saved(); // после перехода: уход со страницы сам пишет партию
+    // база могла не успеть до перехода — тогда партия в localStorage, игра берёт то, что новее
     check(`${id}: своя партия записана`, was.includes('spark'), was.slice(0, 80));
     check(`${id}: страница открылась, бои на месте`, (await p.locator('.bench .scroll > button').count()) === 2);
     const voices = p.locator('.bench .voices button'), n = await voices.count();

@@ -27,6 +27,9 @@ export const shared = {
   tCells: { value: white() as THREE.Texture },
   tMarks: { value: white() as THREE.Texture },
   uSize: { value: 48 },
+  /** Снимок ровной земли (bake.ts); uBase 0 — ещё не готов, земля рисуется вживую. */
+  tBase: { value: white() as THREE.Texture },
+  uBase: { value: 0 },
   uLP: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 1)) },
   uLC: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3()) },
   uLN: { value: 0 },

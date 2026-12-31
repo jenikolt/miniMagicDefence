@@ -53,6 +53,7 @@ pnpm run cpu                   # нагрузка: толпа из 250 и нас
 node qa/late.mjs               # поздние партии умелого бота для съёмки и замеров; --bench — и для страницы ?test
 node qa/gallery.mjs --name=x   # 32 позы за один проход: земли, погода, башни, враги, заклинания, поздние бои; --grey — ещё и серые листы
 node qa/crowd.mjs --check      # видно ли врагов в толпе; qa/bench.mjs — страница ?test; qa/audio-late.mjs — разборчив ли звук поздней волны
+node qa/land.mjs               # снимок земли не отличить от живого рисунка
 node qa/benchlog.mjs файл      # разбор замера, скачанного с телефона: процессор или видеокарта
 pnpm run build && node qa/offline.mjs   # после сборки ещё qa/legacy.mjs и qa/freeze.mjs
 pnpm run shot --name=x --set=1 --crowd=120

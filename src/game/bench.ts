@@ -133,7 +133,7 @@ export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: 
         at = (k: number) => gaps[Math.min(n - 1, Math.floor(n * k))] ?? 0,
         s: Score = { fps: (1000 * n) / (gaps.reduce((a, b) => a + b, 0) || 1), mid: at(0.5), bad: at(0.95), worst: gaps[n - 1] ?? 0, cpu: rows.reduce((a, q) => a + q[1] + q[2] + q[3], 0) / n, gpu: gpu.length ? gpu.reduce((a, q) => a + q[1], 0) / gpu.length : null, foes };
       last = `${name}: ${fmt(s.fps)} ${plural(Math.round(s.fps), 'кадр', 'кадра', 'кадров')} в секунду. Обычный кадр ${fmt(s.mid)} мс, пять худших из ста — от ${fmt(s.bad)} мс, самый долгий ${fmt(s.worst)} мс. Процессор занят ${fmt(s.cpu, 1)} мс на кадр${s.gpu === null ? '' : `, видеокарта ${fmt(s.gpu, 1)}`}. Врагов до ${s.foes}, экран ${innerWidth}×${innerHeight}×${devicePixelRatio}. ${verdict(s)}`;
-      runs.push({ fight: name, result: last, breaks, frames: rows, gpu });
+      runs.push({ fight: name, result: last, breaks, frames: rows, gpu, passes: ctx.probe() });
       page();
     },
   };
