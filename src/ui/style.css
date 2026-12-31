@@ -342,3 +342,10 @@ details.about .notes { margin: 8px 0 0; }
   #tray.shelf:is([data-n='6'], [data-n='7'], [data-n='8']) .card { min-width: 0; padding: 3px 8px; min-height: 44px; font-size: 18px; column-gap: 6px; }
   #tray.shelf:is([data-n='6'], [data-n='7'], [data-n='8']) .card .ico { width: 22px; height: 22px; }
 }
+/* страница ?test: бой с замером и голоса */
+.box.bench button { width: 100%; }
+.bench .voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.bench .voices button { min-height: 44px; font-size: 18px; padding: 6px 8px; }
+.bench h3 { margin: 14px 0 6px; }
+.bench .scroll > button { margin-top: 8px; }
+.bench .result { color: var(--mana); }

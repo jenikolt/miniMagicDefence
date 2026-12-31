@@ -1,0 +1,101 @@
+// Проверка на своём устройстве, страница ?test: настоящий поздний бой с замером кадров и все голоса игры по одному.
+// Партии, карты и рекорды игрока не трогает.
+import type { Ctx, Level, Sim } from '../core/types';
+import type { State } from '../sim/schema';
+import type { Shell } from '../ui';
+import { createSim } from '../sim';
+import { btn, el, esc, fmt } from '../ui/dom';
+/** Снимки готовит qa/late.mjs --bench: партии умелого бота в самой гуще. */
+const FIGHTS = [
+    ['bench/9-24.json', 'Волна 24, утёсы и железный поход'],
+    ['bench/7-22.json', 'Волна 22, долина в грозу'],
+  ] as const,
+  SECONDS = 25;
+export function openFight(j: { level: Level; state: State }): Sim {
+  const l = { ...j.level, layers: { ...j.level.layers } };
+  for (const k in l.layers) (l.layers as any)[k] = Uint8Array.from((l.layers as any)[k]);
+  const s = createSim(l, j.state);
+  // замок не падёт: меряем бой, а не оборону
+  s.state.castle.hp = s.state.castle.maxHp = 1e9;
+  return s;
+}
+export interface Score {
+  /** Кадров в секунду, миллисекунды обычного (середина) и плохого (5 % худших) кадра, самый долгий. */
+  fps: number;
+  mid: number;
+  bad: number;
+  worst: number;
+  /** Больше всего врагов на карте. */
+  foes: number;
+}
+export function verdict(s: Score) {
+  if (s.fps >= 50 && s.bad <= 34) return 'Плавно, запас есть.';
+  if (s.fps >= 30 && s.bad <= 50) return 'Играть можно, но в гуще боя кадры редеют.';
+  return 'Тяжело: на этом устройстве поздние волны тормозят.';
+}
+export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: () => void) {
+  const gaps: number[] = [];
+  let prev = 0,
+    from = 0,
+    foes = 0,
+    name = '',
+    last = '';
+  async function go(file: string, title: string, b: HTMLButtonElement, close: () => void) {
+    b.disabled = true;
+    try {
+      const sim = openFight(await (await fetch(ctx.assets.url(file))).json());
+      close();
+      name = title;
+      gaps.length = foes = prev = 0;
+      from = -1;
+      fight(sim);
+    } catch {
+      b.textContent = 'Не загрузилось: нужна сеть';
+    }
+  }
+  function page() {
+    const voices = ctx.audio.voices?.() ?? [],
+      m = ui.modal(
+        'bench',
+        el('h2', '', 'Проверка на этом устройстве'),
+        el(
+          'div',
+          'scroll',
+          last ? el('p', 'result', last) : el('p', '', `Каждый бой идёт ${SECONDS} секунд сам, со звуком. Потом здесь появится, сколько вышло кадров в секунду. Ваши партии останутся как были.`),
+          ...FIGHTS.map(([f, t]) => {
+            const b = btn(t, () => void go(f, t, b, () => m.close()));
+            return b;
+          }),
+          ...voices.flatMap(g => [el('h3', '', g.group), el('div', 'voices', ...g.items.map(([id, label]) => btn(label, () => ctx.audio.sample?.(id), '')))]),
+        ),
+        esc(btn('К игре', () => (m.close(), quit()), 'quiet')),
+      );
+  }
+  return {
+    page,
+    get running() {
+      return from !== 0;
+    },
+    /** Вышли из боя через меню: замера не будет. */
+    stop() {
+      from = 0;
+    },
+    /** Каждый кадр боя; now — настоящие часы. */
+    frame(now: number) {
+      if (from === 0) return;
+      // первую секунду мир ещё собирается
+      if (from < 0) from = now + 1000;
+      if (now > from && prev) gaps.push(now - prev);
+      prev = now;
+      foes = Math.max(foes, ctx.sim.state.enemies.length);
+      if (now < from + SECONDS * 1000) return;
+      from = 0;
+      gaps.sort((a, b) => a - b);
+      const n = gaps.length || 1,
+        at = (k: number) => gaps[Math.min(n - 1, Math.floor(n * k))] ?? 0,
+        s: Score = { fps: (1000 * n) / (gaps.reduce((a, b) => a + b, 0) || 1), mid: at(0.5), bad: at(0.95), worst: gaps[n - 1] ?? 0, foes };
+      last = `${name}: ${fmt(s.fps)} кадров в секунду. Обычный кадр ${fmt(s.mid)} мс, пять худших из ста — от ${fmt(s.bad)} мс, самый долгий ${fmt(s.worst)} мс. Врагов до ${s.foes}, экран ${innerWidth}×${innerHeight}×${devicePixelRatio}. ${verdict(s)}`;
+      page();
+    },
+  };
+}

@@ -2,6 +2,8 @@
 // Основное место — IndexedDB; при сворачивании партия ещё и в localStorage: он пишется сразу. Берём то, что новее.
 import { liftLevel, liftState } from '../sim';
 import type { LayerName, Level, State } from '../sim/schema';
+/** Идёт бой страницы ?test: отметки «уроки пройдены», «башню уже видел» и рекорды не пишем. */
+export const mute = { on: false };
 const LAST = 'mmd:last',
   BEST = 'mmd:best';
 export interface Best {
@@ -90,6 +92,7 @@ const local = {
   },
   set(k: string, v: unknown) {
     try {
+      if (mute.on) return;
       if (v === null) localStorage.removeItem(k);
       else localStorage.setItem(k, JSON.stringify(v));
     } catch {

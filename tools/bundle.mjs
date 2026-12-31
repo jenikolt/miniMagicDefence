@@ -28,6 +28,12 @@ export const sounds = () =>
     .filter(f => f.endsWith('.mp3'))
     .sort()
     .map(f => `audio/${f}`);
+/** Поздние бои страницы ?test: качаются, только когда их запускают. */
+export const fights = () =>
+  readdirSync(path.join(ROOT, 'assets/bench'))
+    .filter(f => f.endsWith('.json'))
+    .sort()
+    .map(f => `bench/${f}`);
 export async function bundle({ minify = false, only = null } = {}) {
   const stubs = only ? Object.keys(PART).filter(k => !only.includes(k)) : [];
   const r = await esbuild.build({

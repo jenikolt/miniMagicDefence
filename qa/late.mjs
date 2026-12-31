@@ -1,4 +1,5 @@
 // Поздние волны по-настоящему: умелый бот доигрывает до волны, снимок берётся за 6 с до самой большой толпы у замка.
+//   --bench — ещё и положить снимки страницы ?test в assets/bench (короче: числа до тысячных)
 // node qa/late.mjs [--list=5:20,9:22] [--bot=разумный] — пишет qa/tmp/late/<зерно>-<волна>.json; открыть: node tools/shot.mjs --late=9:22 --t=6
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -42,4 +43,8 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
   const a = Object.fromEntries(process.argv.slice(2).map(s => s.replace(/^--/, '').split('='))),
     jobs = (a.list ?? LATE).split(',').map(s => s.split(':').map(Number)).map(([seed, wave]) => ({ mod: import.meta.url, seed, wave, bot: a.bot ?? 'разумный' }));
   for (const r of (await pool(jobs)).sort()) console.log(r);
+  if ('bench' in a) {
+    mkdirSync(path.join(ROOT, 'assets/bench'), { recursive: true });
+    for (const [seed, wave] of [[9, 24], [7, 22]]) writeFileSync(path.join(ROOT, `assets/bench/${seed}-${wave}.json`), JSON.stringify(JSON.parse(lateText(seed, wave)), (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toFixed(3) : v)));
+  }
 }

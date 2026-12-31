@@ -7,9 +7,10 @@ import { createSim, makeLevel } from '../sim';
 import { createHud } from '../ui/hud';
 import { btn, el, fmt } from '../ui/dom';
 import { Play } from './play';
-import { Vault, mapId, taught, type Best, type Game } from './vault';
+import { Vault, mapId, mute, taught, type Best, type Game } from './vault';
 import { chooser, clock, confirm, library, notesOf } from '../ui/maps';
 import { epilogue, mapName } from './content';
+import { createBench } from './bench';
 export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number, lesson?: boolean): void; play: Play } {
   const stage = ctx.stage as Stage,
     ui = ctx.ui as Shell,
@@ -22,7 +23,9 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     fallen = -1,
     drift = 0,
     /** Уже сказали, что браузер не сохраняет. */
-    warned = false;
+    warned = false,
+    /** Бой страницы ?test: ничего не сохраняет, не стирает и не идёт в рекорд. */
+    trial = false;
   const vault = new Vault();
   const hud = createHud(ctx, ui, play, {
     wave: () => {
@@ -65,15 +68,16 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     since = 0;
     const s = ctx.sim.state;
     // нетронутую карту в список не кладём
-    if (!started || fallen >= 0 || s.phase === 'over' || !(s.wave || s.stats.built || s.stats.relays)) return;
+    if (!started || trial || fallen >= 0 || s.phase === 'over' || !(s.wave || s.stats.built || s.stats.relays)) return;
     void vault.save(ctx.sim.level, ctx.sim.snapshot(), now).then(ok => {
       if (ok || warned || now) return;
       warned = true;
       play.say('Браузер не даёт сохранять: партия живёт, пока открыта страница', true);
     });
   };
-  function run(sim: Sim, resumed: boolean) {
+  function run(sim: Sim, resumed: boolean, test = false) {
     started = true;
+    trial = mute.on = test;
     held = false;
     fallen = -1;
     ctx.run.speed = 1;
@@ -87,7 +91,8 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     document.body.classList.remove('fallen');
     ctx.events.emit('start', { resumed });
     // в бой возвращаемся на паузе: сначала осмотреться
-    if (resumed && sim.state.phase === 'wave') held = true;
+    if (resumed && !test && sim.state.phase === 'wave') held = true;
+    if (test) return;
     void navigator.storage?.persist?.().catch(() => false);
     keepSafe();
   }
@@ -125,7 +130,8 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       }));
   function leave() {
     keepSafe(true);
-    started = false;
+    started = trial = mute.on = false;
+    bench.stop();
     play.enabled = false;
     play.reset();
     demo();
@@ -167,6 +173,12 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       },
     });
   }
+  const bench = createBench(
+    ctx,
+    ui,
+    s => run(s, true, true),
+    () => demo(),
+  );
   function ending() {
     const s = ctx.sim.state,
       e = epilogue(s, ctx.sim.level),
@@ -208,7 +220,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   void vault
     .load()
     .catch(() => {})
-    .finally(() => started || demo());
+    .finally(() => started || (demo(), new URLSearchParams(location.search).has('test') && bench.page()));
   return {
     play,
     begin,
@@ -224,7 +236,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
           play.enabled = false;
           document.body.classList.add('fallen');
           ctx.events.emit('over', null);
-          void vault.dropGame(mapId(ctx.sim.level));
+          if (!trial) void vault.dropGame(mapId(ctx.sim.level));
         }
     },
     update(dt) {
@@ -238,6 +250,11 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         if (ctx.sim.state.phase === 'calm') ctx.sim.act({ do: 'wave' });
       } else if ((since += dt) > 10) keepSafe();
       play.update(dt);
+      if (trial && bench.running) bench.frame(performance.now());
+      if (trial && started && !bench.running) {
+        trial = mute.on = started = play.enabled = false;
+        play.reset();
+      }
       if (fallen >= 0 && (fallen += dt) > 5.5) {
         fallen = -1;
         started = false;

@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFi
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { bundle, files as loaded, html, ROOT, sounds } from './bundle.mjs';
+import { bundle, files as loaded, html, ROOT, sounds, fights } from './bundle.mjs';
 const probe = process.argv.includes('--probe'),
   site = path.join(ROOT, probe ? 'dist/probe' : 'dist/site'),
   A = path.join(ROOT, 'assets'),
@@ -15,7 +15,7 @@ const { js: code, css } = await bundle({ minify: true }),
   js = probe ? code + ';window.__PROBE__=1;' : code,
   put = (f, d) => writeFileSync(path.join(site, f), d);
 cpSync(path.join(A, 'icons'), path.join(site, 'icons'), { recursive: true });
-for (const f of [...loaded(), ...sounds()]) {
+for (const f of [...loaded(), ...sounds(), ...fights()]) {
   const d = readFileSync(path.join(A, f));
   mkdirSync(path.dirname(path.join(site, f)), { recursive: true });
   put(f, f.endsWith('.glb') ? gzipSync(d, { level: 9 }) : d); // Pages не сжимает .glb
@@ -64,7 +64,7 @@ put(
   ),
 );
 // отпечатки нужны странице: по ним она просит именно те файлы, с которыми собрана
-const stamps = Object.fromEntries([...loaded(), ...sounds()].map(f => [f, sha(readFileSync(path.join(site, f)))]));
+const stamps = Object.fromEntries([...loaded(), ...sounds(), ...fights()].map(f => [f, sha(readFileSync(path.join(site, f)))]));
 const { packs } = JSON.parse(readFileSync(path.join(A, 'audio/clips.json'), 'utf8'));
 for (const n in packs)
   if (packs[n].v !== stamps[`audio/${n}.mp3`]) throw new Error(`звуки ${n} не совпадают с clips.json: node tools/audio.mjs`);
@@ -86,10 +86,10 @@ put(
   readFileSync(path.join(ROOT, 'tools/sw.js'), 'utf8').replace('__FILES__', () => JSON.stringify(hashes)),
 );
 if (probe) process.exit();
-const mime = { glb: 'model/gltf-binary', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', mp3: 'audio/mpeg', woff2: 'font/woff2' },
+const mime = { glb: 'model/gltf-binary', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', mp3: 'audio/mpeg', json: 'application/json', woff2: 'font/woff2' },
   inline = Object.fromEntries(
     files
-      .filter(f => /^(models|textures|sprites|audio)\//.test(f))
+      .filter(f => /^(models|textures|sprites|audio|bench)\//.test(f))
       .map(f => [f, `data:${mime[f.split('.').pop()]};base64,${readFileSync(path.join(site, f)).toString('base64')}`]),
   );
 const safe = s => s.replace(/<\/script/gi, '<\\/script');

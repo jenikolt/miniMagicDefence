@@ -134,6 +134,10 @@ export interface Fx extends Part {
 }
 export interface Audio extends Part {
   unlock(): void;
+  /** Все голоса игры для проверки на слух (страница ?test): группа и пары «имя, подпись по-русски». */
+  voices?(): { group: string; items: [string, string][] }[];
+  /** Сыграть голос по имени из voices() так, как он звучит в игре рядом с замком. */
+  sample?(name: string): void;
   volume: { sound: number; music: number };
 }
 export interface UI {
