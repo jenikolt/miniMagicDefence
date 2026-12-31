@@ -76,8 +76,8 @@ export class Mist {
       new THREE.ShaderMaterial({
         uniforms: { uT: this.time },
         // seed: фаза, вид (0 светлячок, 1 дым, 2 искра, 3 лист), размах, срок
-        vertexShader: /* glsl */ `attribute vec4 seed;uniform float uT;varying vec4 vC;
-        void main(){vec3 p=position;float f=seed.x*6.283,t;
+        vertexShader: /* glsl */ `attribute vec4 seed;uniform float uT;varying vec4 vC;varying float vL;
+        void main(){vec3 p=position;float f=seed.x*6.283,t;vL=0.;
           if(seed.y<.5){
             p+=vec3(sin(uT*.31+f)+.5*sin(uT*.83+f*3.),.35+.3*sin(uT*.6+f*2.),cos(uT*.27+f*1.7)+.5*cos(uT*.71+f))*vec3(seed.z,1.,seed.z);
             t=max(0.,sin(uT*(.7+seed.x*.6)+f*5.));vC=vec4(vec3(1.,1.15,.42)*t*1.1,0.);gl_PointSize=t>.75?2.:1.;if(t<.05)gl_PointSize=0.;
@@ -85,11 +85,16 @@ export class Mist {
             t=fract(uT/seed.w+seed.x);
             if(seed.y<1.5){p+=vec3(t*t*.9+sin(f+t*5.)*.09,t*seed.z,-t*t*.5);float a=min(t*6.,1.)*(1.-t)*.42;a=floor(a*8.+.5)/8.;vC=vec4(vec3(.17,.2,.27)*a,a);gl_PointSize=2.+floor(t*5.);}
             else if(seed.y>2.5){ /* лист по ветру */
-              p+=vec3(1.,0.,-1.)*(t-.5)*16.+vec3(0.,abs(sin(f+t*17.))*seed.z,sin(f*3.+t*9.)*.8);vC=vec4(mix(vec3(.3,.1,.03),vec3(.36,.22,.05),seed.x)*step(.03,t)*step(t,.97),1.);gl_PointSize=sin(f+uT*7.)>0.?3.:2.;}
+              p+=vec3(1.,0.,-1.)*(t-.5)*16.+vec3(0.,abs(sin(f+t*17.))*seed.z,sin(f*3.+t*9.)*.8);vC=vec4(mix(vec3(.3,.1,.03),vec3(.36,.22,.05),seed.x),1.);gl_PointSize=t<.03||t>.97?0.:3.;if(gl_PointSize<1.)vC=vec4(0.);vL=1.+floor(fract(seed.x*7.+uT*.9)*4.);}
             else{p+=vec3(sin(f+t*7.)*.14,t*seed.z,cos(f*2.+t*5.)*.14);vC=vec4(vec3(1.6,.55,.16)*step(t,.8),0.);gl_PointSize=1.;}
           }
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-        fragmentShader: `varying vec4 vC;void main(){if(vC.r+vC.a<.01)discard;gl_FragColor=vC;}`,
+        // лист кувыркается: косая черта, плашмя, другая косая, ребром; светлый край спереди
+        fragmentShader: `varying vec4 vC;varying float vL;void main(){if(vC.r+vC.a<.01)discard;vec4 c=vC;
+          if(vL>.5){vec2 q=floor(gl_PointCoord*3.);float k=floor(vL+.1);
+            bool on=k<1.5?q.x+q.y==2.||q==vec2(1.,2.):k<2.5?q.y==1.||q==vec2(1.,0.):k<3.5?q.x==q.y||q==vec2(1.,0.):q.y==1.&&q.x<2.;
+            if(!on)discard;if(q.x>1.5)c.rgb*=1.5;}
+          gl_FragColor=c;}`,
         transparent: true,
         depthWrite: false,
         toneMapped: false,
