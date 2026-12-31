@@ -40,6 +40,7 @@ export async function boot(canvas: HTMLCanvasElement) {
   const ctx = {
     stage,
     quality,
+    load: () => perf.sim + perf.parts + perf.draw,
     assets,
     events: new Emitter<Events>(),
     run: { paused: true, speed: 1 },

@@ -155,6 +155,8 @@ export interface Settings {
 export interface Ctx {
   stage: Stage;
   quality: Quality;
+  /** Сколько миллисекунд процессор всего потратил на кадры: правила, части, отрисовка. */
+  load(): number;
   assets: Assets;
   events: Emitter<Events>;
   /** Текущая партия; на заставке — показательная. */

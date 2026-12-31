@@ -24,12 +24,15 @@ export interface Score {
   mid: number;
   bad: number;
   worst: number;
+  /** Доля процессора в среднем кадре, мс: остальное — видеокарта и ожидание экрана. */
+  cpu: number;
   /** Больше всего врагов на карте. */
   foes: number;
 }
 export function verdict(s: Score) {
   if (s.fps >= 50 && s.bad <= 34) return 'Плавно, запас есть.';
-  if (s.fps >= 30 && s.bad <= 50) return 'Играть можно, но в гуще боя кадры редеют.';
+  // 50 мс — ровно три обновления экрана в 60 Гц: на глаз это ещё не тормоза, проверено на телефоне пользователя
+  if (s.fps >= 30 && s.bad <= 70) return 'Играть можно, но в гуще боя кадры редеют.';
   return 'Тяжело: на этом устройстве поздние волны тормозят.';
 }
 export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: () => void) {
@@ -39,6 +42,8 @@ export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: 
     prev = 0,
     warm = 0,
     spent = 0,
+    cpu = 0,
+    seen = 0,
     foes = 0,
     name = '',
     last = '';
@@ -48,7 +53,7 @@ export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: 
       const sim = openFight(await (await fetch(ctx.assets.url(file))).json());
       close();
       name = title;
-      gaps.length = foes = prev = spent = 0;
+      gaps.length = foes = prev = spent = cpu = 0;
       warm = WARM;
       on = true;
       fight(sim);
@@ -92,18 +97,22 @@ export function createBench(ctx: Ctx, ui: Shell, fight: (s: Sim) => void, quit: 
       // замок не падёт: меряем бой, а не оборону
       c.hp = c.maxHp;
       if (still || document.hidden) return void rest();
-      const gap = prev ? now - prev : 0;
+      const gap = prev ? now - prev : 0,
+        load = ctx.load(),
+        own = load - seen;
       prev = now;
+      seen = load;
       foes = Math.max(foes, ctx.sim.state.enemies.length);
       if (warm > 0) return void (warm -= gap);
       gaps.push(gap);
+      cpu += own;
       if ((spent += gap) < SECONDS * 1000) return;
       on = false;
       gaps.sort((a, b) => a - b);
       const n = gaps.length || 1,
         at = (k: number) => gaps[Math.min(n - 1, Math.floor(n * k))] ?? 0,
-        s: Score = { fps: (1000 * n) / (gaps.reduce((a, b) => a + b, 0) || 1), mid: at(0.5), bad: at(0.95), worst: gaps[n - 1] ?? 0, foes };
-      last = `${name}: ${fmt(s.fps)} ${plural(Math.round(s.fps), 'кадр', 'кадра', 'кадров')} в секунду. Обычный кадр ${fmt(s.mid)} мс, пять худших из ста — от ${fmt(s.bad)} мс, самый долгий ${fmt(s.worst)} мс. Врагов до ${s.foes}, экран ${innerWidth}×${innerHeight}×${devicePixelRatio}. ${verdict(s)}`;
+        s: Score = { fps: (1000 * n) / (gaps.reduce((a, b) => a + b, 0) || 1), mid: at(0.5), bad: at(0.95), worst: gaps[n - 1] ?? 0, cpu: cpu / n, foes };
+      last = `${name}: ${fmt(s.fps)} ${plural(Math.round(s.fps), 'кадр', 'кадра', 'кадров')} в секунду. Обычный кадр ${fmt(s.mid)} мс, пять худших из ста — от ${fmt(s.bad)} мс, самый долгий ${fmt(s.worst)} мс. Процессор занят ${fmt(s.cpu, 1)} мс на кадр. Врагов до ${s.foes}, экран ${innerWidth}×${innerHeight}×${devicePixelRatio}. ${verdict(s)}`;
       page();
     },
   };

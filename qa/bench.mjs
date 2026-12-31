@@ -52,7 +52,9 @@ async function run(w, h, touch) {
     await p.waitForSelector('.bench .result', { timeout: 60000 });
     const res = await p.locator('.bench .result').textContent();
     check(`${id}: итог — ${res}`, /\d+ кадр/.test(res) && /мс/.test(res), res);
-    check(`${id}: перерывы не попали в замер`, +res.match(/самый долгий (\d+)/)[1] < 1000, res);
+    const own = +(res.match(/Процессор занят ([\d,]+)/)?.[1] ?? '0').replace(',', '.');
+    check(`${id}: доля процессора ${own} мс`, own > 0.2 && own < 20, res);
+    check(`${id}: перерывы не попали в замер`, +res.match(/самый долгий ([\d\s]+)/)[1].replace(/\s/g, '') < 1000, res);
     const now = await saved();
     check(`${id}: партии и рекорды целы`, now === was, (i => [was.slice(i - 60, i + 60), now.slice(i - 60, i + 60)])([...now].findIndex((c, i) => c !== was[i])));
     await p.locator('.bench [data-esc]').click();
