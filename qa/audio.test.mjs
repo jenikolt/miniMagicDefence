@@ -235,11 +235,13 @@ test('30 выстрелов в секунду: каждого вида не бо
     });
   let most = 0,
     nodes = 0;
-  const played = {};
+  const played = {},
+    blows = [];
   const shotOf = g.s.engine.shot.bind(g.s.engine);
   g.s.engine.shot = (n, ...a) => {
     const ok = shotOf(n, ...a);
     if (ok) played[n] = (played[n] ?? 0) + 1;
+    if (ok && n === 'castle') blows.push(g.ac.currentTime);
     return ok;
   };
   g.play(
@@ -263,10 +265,39 @@ test('30 выстрелов в секунду: каждого вида не бо
   console.log('# сыграно за 20 с', JSON.stringify(played), 'голосов до', most);
   assert.ok(most <= 26, String(most));
   for (const k of towers) assert.ok(played[k] > 40, `${k} пропал: ${played[k]}`);
-  assert.ok(played.castle > 20, 'замок слышен');
+  // было «больше двадцати за 20 с»: удар шёл ровно раз в полсекунды и глушил бой. Теперь осада бьёт реже нарочно, важно другое: нет долгой тишины
+  const still = Math.max(...blows.map((t, i) => t - (blows[i - 1] ?? 0)), 20 - blows.at(-1));
+  assert.ok(still <= 1.3 && blows.length >= 15, `замок молчал ${still.toFixed(2)} с, ударов ${blows.length}`);
   assert.ok(g.ac.all.length < nodes + 12, `источники копятся: ${nodes} → ${g.ac.all.length}`);
   g.play(4);
   assert.equal(g.s.engine.voices.size, 0);
+});
+test('одиночный удар по замку не теряется: ни после прежнего, ни под заклинаниями, ни при потере башни в полном бою', () => {
+  const towers = ['spark', 'flame', 'frost'];
+  let worst = 0;
+  for (let round = 0; round < 60; round++) {
+    const g = game(({ sim: { state: s } }) => towers.forEach((k, i) => s.towers.push(tower(i + 1, k, 20 + i * 4, 20)))),
+      blows = [],
+      shotOf = g.s.engine.shot.bind(g.s.engine),
+      at = 60 + round,
+      hit = { e: 'strike', enemy: 1, prey: 'castle', amount: 1 };
+    g.s.engine.shot = (n, ...a) => {
+      const ok = shotOf(n, ...a);
+      if (ok && n === 'castle') blows.push(g.ac.currentTime);
+      return ok;
+    };
+    g.play(5, i => [
+      ...[1, 2, 3].map(k => shot(k, towers[k - 1])),
+      ...(i === 40 || i === at ? [hit] : []),
+      ...(i % 20 === round % 20 ? [{ e: 'cast', spell: ['meteor', 'quake', 'dome', 'tide'][round % 4], at: { x: 22, z: 26 }, r: 2 }] : []),
+      ...(i % 17 === round % 17 ? [{ e: 'cut', crystal: 0, tower: 1 }] : []),
+    ]);
+    const heard = blows.find(t => t >= at / 30 - 1e-6);
+    assert.ok(heard !== undefined, `круг ${round}: удар пропал`);
+    worst = Math.max(worst, heard - at / 30);
+  }
+  console.log(`# одиночный удар по замку ждал не дольше ${worst.toFixed(2)} с`);
+  assert.ok(worst <= 1.3, `ждал ${worst.toFixed(2)} с`);
 });
 test('пауза: бой смолкает, фон и решения звучат', () => {
   const g = game(({ sim: { state: s } }) => {

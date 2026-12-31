@@ -143,6 +143,21 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
         if (!seen.has(b)) seen.set(b, 10 ** (A.loud(b.getChannelData(0), b.sampleRate, true) / 10) * (b.length / b.sampleRate));
         return seen.get(b);
       },
+      /** Какая часть энергии записи прозвучит, если движок гасит её через brief секунд (тот же спад, что в engine.shot). */
+      kept = (b, rate, brief) => {
+        if (!brief || brief + 0.6 >= b.duration / rate) return 1;
+        const d = b.getChannelData(0),
+          step = b.sampleRate * rate;
+        let all = 0,
+          got = 0;
+        for (let i = 0; i < d.length; i++) {
+          const q = d[i] ** 2,
+            late = i / step - brief;
+          all += q;
+          got += late > 0.6 ? 0 : q * Math.exp(-20 * Math.max(0, late));
+        }
+        return got / all;
+      },
       shot = e.shot.bind(e),
       hush = e.hush.bind(e);
     let t = 0,
@@ -150,16 +165,16 @@ export async function war({ plan, sec, speed, phone, stems, probe, wav, settings
       most = 0,
       sum = 0;
     e.hush = v => (stolen++, (v.cut = t), hush(v));
-    e.shot = (name, bus, gain, rate, at, gap) => {
+    e.shot = (name, bus, gain, rate, at, gap, brief) => {
       asked[name] = (asked[name] ?? 0) + 1;
-      const ok = shot(name, bus, gain, rate, at, gap);
+      const ok = shot(name, bus, gain, rate, at, gap, brief);
       if (!ok) return (lost[name] = (lost[name] ?? 0) + 1), ok;
       const v = [...e.voices].at(-1),
         level = v.g.gain.value,
         b = v.src.buffer;
       if (taps[name]) link.call(v.g, taps[name][1]);
       const duck = bus === 'mob' ? (e.duckMob?.v || 1) * e.bus.mob.gain.value : bus === 'amb' ? e.bus.amb.gain.value : 1;
-      energy[name] = (energy[name] ?? 0) + (power(b) / rate) * (level * duck) ** 2;
+      energy[name] = (energy[name] ?? 0) + ((power(b) * kept(b, rate, brief)) / rate) * (level * duck) ** 2;
       log.push([+t.toFixed(3), name, +(20 * Math.log10(level)).toFixed(1), b.duration, seen.size && [...seen.keys()].indexOf(b)]);
       return ok;
     };

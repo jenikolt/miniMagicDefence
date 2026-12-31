@@ -25,7 +25,8 @@ export const HEAT = { up: 7 / 12, low: 0.55, grow: 0.75 } as const;
 export interface Voice {
   at(x: number, z: number, up?: number, floor?: number): Place;
   atTower(id: number, floor?: number): Place;
-  play(n: RecordName, bus: Bus, gain?: number, rate?: number, at?: Place, gap?: number): boolean;
+  /** brief — столько секунд звук идёт в полную силу, дальше гаснет. */
+  play(n: RecordName, bus: Bus, gain?: number, rate?: number, at?: Place, gap?: number, brief?: number): boolean;
   /** Сейчас прозвучало то, чему уступают и заклинания. */
   urgent(): void;
   /** Дело игрока: в волне короче и тише. */
@@ -37,6 +38,7 @@ interface Note {
   z: number;
   d: number;
   k: number;
+  tries: number;
 }
 export class Sky {
   private ray: Loop;
@@ -72,7 +74,7 @@ export class Sky {
     for (const l of s.lobs) this.throwers.add(l.enemy);
     this.digK = this.wingK = this.knocks = 0;
     for (const n of WARNS) {
-      this.notes[n].k = 0;
+      this.notes[n].k = this.notes[n].tries = 0;
       this.fuss[n] = 0;
     }
   }
@@ -102,11 +104,14 @@ export class Sky {
       }
       case 'impact':
         this.e.duck(0.7, 0.4);
-        v.play('impact', 'main', 1, span(0.96, 1.04), clear(v.at(e.at.x, e.at.z, 0, 0.85)));
+        v.play('impact', 'main', 1.3, span(0.96, 1.04), clear(v.at(e.at.x, e.at.z, 0, 0.85)), 0, 0.4);
         return true;
       case 'blocked':
-        // первый удар ясный, под градом — всё тише
-        if (v.play('dome_hit', 'hurt', 1 / (1 + 0.25 * this.knocks), span(0.97, 1.03), v.at(e.x, e.z, 1, 0.5), 0.2)) this.knocks = Math.min(4, this.knocks + 1);
+        // первый удар ясный, бой ему чуть уступает; под градом — всё тише и без уступки
+        if (v.play('dome_hit', 'hurt', this.knocks < 0.5 ? 1.45 : 1 / (1 + 0.25 * this.knocks), span(0.97, 1.03), v.at(e.x, e.z, 1, 0.7), 0.2)) {
+          if (this.knocks < 0.5) this.e.yield(0.2, 0.6);
+          this.knocks = Math.min(4, this.knocks + 1);
+        }
         return true;
       case 'surface':
         this.rising.delete(e.enemy);
@@ -175,7 +180,10 @@ export class Sky {
         { gap, duck } = WARN[n];
       // глуше за краем, но не до неузнаваемости; туман предупреждение не прячет
       at.lp = Math.max(at.lp, 4000);
-      if (this.v.play(n, 'main', (1.12 * o.k) / (1 + 0.35 * this.fuss[n]), span(0.96, 1.04), at, gap)) {
+      const said = this.v.play(n, 'main', (1.12 * o.k) / (1 + 0.35 * this.fuss[n]), span(0.96, 1.04), at, gap);
+      // первое предупреждение не теряется: не нашлось места — ещё раз в следующем кадре, до полусекунды
+      if (!said && this.fuss[n] < 0.5 && o.tries++ < 15) continue;
+      if (said) {
         // уступает бой только первому: дюжина подряд не должна его качать
         if (this.fuss[n] < 0.5) {
           this.e.yield(0.4, duck);
@@ -183,7 +191,7 @@ export class Sky {
         }
         this.fuss[n] = Math.min(3, this.fuss[n] + 1);
       }
-      o.k = 0;
+      o.k = o.tries = 0;
     }
   }
   /** Раз в четверть секунды: крылья в кадре, ход под землёй в кадре или у замка. */
@@ -244,7 +252,7 @@ export class Sky {
     } else this.ray.set(0, 0, 0.09);
   }
 }
-const note = (): Note => ({ x: 0, z: 0, d: 0, k: 0 }),
+const note = (): Note => ({ x: 0, z: 0, d: 0, k: 0, tries: 0 }),
   /** Крупное и важное за краем кадра не глохнет. */
   clear = (at: Place) => {
     if (at !== CENTER) at.lp = 20000;

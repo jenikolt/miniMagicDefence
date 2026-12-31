@@ -23,7 +23,7 @@ const SPELLS = new Set<string>(['cast_meteor', 'impact', 'cast_quake', 'cast_dom
 /** Долгие и громкие: столько секунд жалоба голодной башни ждёт, иначе её не слышно. */
 const ROAR: Partial<Record<RecordName, number>> = { cast_meteor: 1, impact: 0.9, cast_quake: 1.1, cast_dome: 1, cast_tide: 1.5, wave: 2.3, calm: 2, source: 1.7, crystal: 1 };
 /** Осада: удар по замку раз в step звучит тяжело, и бой ему уступает; между такими — глуше, реже и с лёгкой уступкой. */
-const SIEGE = { step: 2.6, gap: [0.75, 1.15], soft: 0.92 } as const;
+const SIEGE = { step: 2.6, gap: [0.75, 1.15], soft: 0.92, wait: 1.15 } as const;
 const WEIGHT: Record<EnemyKind, number> = { infantry: 1, pack: 0.6, armor: 2.5, flyer: 1, digger: 1.5, siege: 2.5, leech: 1.5, shaman: 2 };
 /** Угроза 0..1 для музыки: враги у замка и здоровье замка. */
 export function threatOf(s: State, level: Level) {
@@ -163,8 +163,8 @@ export class Sound implements Audio {
     this.sky = new Sky(e, this.bank, this.ctx, {
       at: (x, z, up, floor) => this.at(x, z, up, floor),
       atTower: (id, floor) => this.atTower(id, floor),
-      play: (n, bus, gain = 1, rate, at, gap) =>
-        this.play(n, bus, (SPELLS.has(n) || n === 'boulder') && this.clock - this.said < 0.35 ? gain * 0.6 : gain, rate, at, gap),
+      play: (n, bus, gain = 1, rate, at, gap, brief) =>
+        this.play(n, bus, (SPELLS.has(n) || n === 'boulder') && this.clock - this.said < 0.35 ? gain * 0.6 : gain, rate, at, gap, brief),
       urgent: () => this.urgent(),
       deed: (n, rate, at, gap, soft) => this.deed(n, rate, at, gap, soft),
     });
@@ -221,8 +221,12 @@ export class Sound implements Audio {
     return t ? this.at(t.cell.x + 0.5, t.cell.z + 0.5, 1.5, floor) : CENTER;
   }
   private play(n: RecordName, bus: Bus, gain = 1, rate = 1, at: Place = CENTER, gap = 0, tail = 0) {
-    const wide = bus === 'ui' ? 0 : 1.2;
-    if (SPELLS.has(n)) this.boom = this.clock;
+    // сигнал, удар по своим и решение игрока узнают и по силе: она почти не гуляет, меняется высота
+    const wide = bus === 'ui' ? 0 : bus === 'mob' ? 1.2 : 0.5;
+    if (SPELLS.has(n)) {
+      this.boom = this.clock;
+      this.hold(0.6);
+    }
     if (ROAR[n]) this.roar = Math.max(this.roar, this.clock + ROAR[n]);
     if (bus !== 'mob') return this.engine!.shot(n, bus, gain * 10 ** (span(-wide, wide / 2) / 20), rate, at, gap, tail);
     const front = this.clock >= this.beat && at.gain > 0.9 && HEAVY.has(n),
@@ -283,7 +287,7 @@ export class Sound implements Audio {
     const { hp, maxHp } = this.ctx.sim.state.castle;
     this.alarm = hp < maxHp * 0.25 ? 2 : hp < maxHp * 0.5 ? 1 : 0;
     this.threat = this.goal = this.heat = this.look = this.beat = this.heavy = this.knock = this.roar = 0;
-    this.owed = false;
+    this.owed = -1;
     this.said = this.boom = -9;
     this.worn.clear();
     this.hand.clear();
@@ -420,21 +424,24 @@ export class Sound implements Audio {
   private struck(s: State) {
     const k = s.castle.hp / Math.max(1, s.castle.maxHp),
       now = k < 0.25 ? 2 : k < 0.5 ? 1 : 0;
-    this.owed = true;
+    if (this.owed < 0) this.owed = this.clock;
     if (now > this.alarm) this.knock = this.heavy = 0;
     this.blow(s);
     if (now > this.alarm && s.castle.hp > 0) this.play('bell', 'main', 1, now === 2 ? 1.1225 : 1, CENTER, 2);
     this.alarm = Math.max(now, this.alarm);
   }
-  /** Удар, который ещё не прозвучал: пережидает прежний, потерю башни или луча и начало заклинания, но не пропадает. */
-  private owed = false;
+  /** Удар, который ещё не прозвучал: пережидает прежний, потерю башни или луча и начало заклинания, но не дольше SIEGE.wait, и не пропадает. */
+  private owed = -1;
   private blow(s: State) {
-    if (this.clock < this.knock || this.clock - this.said < 0.35 || this.clock - this.boom < 0.4) return;
-    this.owed = false;
+    const late = this.clock - this.owed;
+    // старый удар уже ни о чём не говорит: запись не пришла или бой стоял
+    if (late > 2) this.owed = -1;
+    if (late > 2 || (late < SIEGE.wait && (this.clock < this.knock || this.clock - this.said < 0.35 || this.clock - this.boom < 0.4))) return;
     const k = s.castle.hp / Math.max(1, s.castle.maxHp),
       c = this.ctx.sim.level.castle,
       heavy = this.clock >= this.heavy;
     if (!this.play('castle', 'hurt', (1.12 + 0.12 * (1 - k)) * (heavy ? 1 : SIEGE.soft), span(0.95, 1.05) * (heavy ? 1 : 0.92), this.at(c.x + 0.5, c.z + 0.5, 2, 0.75), 0.5)) return;
+    this.owed = -1;
     this.knock = this.clock + span(...SIEGE.gap);
     if (heavy) {
       this.heavy = this.clock + SIEGE.step;
@@ -478,7 +485,7 @@ export class Sound implements Audio {
     this.solo!.update(dt);
     this.beams(s);
     this.sky!.update(dt, s, run);
-    if (this.owed && run) this.blow(s);
+    if (this.owed >= 0 && run) this.blow(s);
     if (run) this.hungry(s.towers, dt);
     this.valley(s, run, dt);
     if (ctx.settings.music > 0) this.music!.update(this.threat, this.playing ? s.wave : 0);

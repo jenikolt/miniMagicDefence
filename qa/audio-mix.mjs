@@ -225,7 +225,7 @@ try {
       },
     ],
     ['cut-storm', 12, { fight: true, weather: ['storm'], ground: 2, events: CUTS.map(t => [t, { e: 'cut', crystal: 0, tower: 1 }]) }],
-    ['sky', 16, { fight: true, sky: true }],
+    ['sky', 30, { fight: true, sky: true }],
     ['warn', 40, { fight: true, sky: true, events: WARNS.flatMap(([, e], k) => [0, 1, 2].map(q => [2 + k * 3 + q * 12, e])) }],
     ['dozen', 14, { fight: true, sky: true, events: DOZEN }],
     ['spells', 24, { fight: true, sky: true, events: SPELLS.map(([, e], k) => [2 + k * 3, e]) }],
@@ -323,7 +323,8 @@ try {
   // третья итерация: насколько событие громче своего же боя
   const over = (n, t, len = 8) => Math.max(...out[n].win.slice(t * 10, t * 10 + len)) - out[n].mid;
   // бой сам ходит вверх-вниз: сколько в нём случайного подъёма за такое же время
-  const idle = Array.from({ length: 13 }, (_, i) => over('sky', 1 + i)).sort((a, z) => a - z)[6];
+  // 53 окна, а не 13: по тринадцати эталон сам гулял от 1.1 до 2.6 дБ
+  const idle = Array.from({ length: 53 }, (_, i) => over('sky', 1 + i / 2)).sort((a, z) => a - z)[26];
   console.log(`обычный подъём боя за 0.8 с: ${idle.toFixed(1)} дБ`);
   WARNS.forEach(([n], k) => {
     const v = [0, 1, 2].map(q => over('warn', 2 + k * 3 + q * 12));
