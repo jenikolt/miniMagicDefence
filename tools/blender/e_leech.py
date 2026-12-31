@@ -1,16 +1,17 @@
-# e_leech.py — пожиратель маны: членистое брюхо на коротких лапах, хобот-воронка, на спине кровяной мешок в жилах. Правила — в sprites.py.
-# Мешок багровый: бирюза — цвет маны игрока, она видна внутри только в кадрах питья (hit 2–6).
+# e_leech.py — пожиратель маны: членистое брюхо, лапы коленями врозь, хобот с зубастой присоской, на спине двудольный кровяной мешок и хребет с шипами. Правила — в sprites.py.
+# Мешок багровый: бирюза — цвет маны игрока, она — только искрами на мешке и каплей в пасти в кадрах питья (hit 2–6): тело всегда то же.
 @enemy('leech')
 def leech(p, anim, t):
-    p.crease = .11; p.tall = 1.18
+    p.crease = .1; p.tall = 1.18
     walk = anim == 'walk'; f = t if anim == 'die' else 0; g = min(1, f * 1.2); g = g * (2 - g)
     w = 2 * PI * t if walk else 0; hop = .05 * abs(math.cos(w)) if walk else 0
     # хобот: насколько поднят; брюхо: насколько раздулось
     up, fat = pose(t, {0: (0, 0), .25: (.55, -.06), .375: (1, .05), .5: (1, .12), .625: (1, .06), .75: (.95, .12), 1: (0, 0)}) if anim == 'hit' else (.05 * math.sin(w), 0)
     for q in (-1, 1):
         z, y = gait(t + (0 if q > 0 else .5), .25, .12) if walk else (.02, 0)
-        hip, foot = (q * (.24 + .06 * g), .3 - .18 * g, 0), (q * (.27 + .1 * g), .08 + y, z)
-        limb(p, 'grubDark', hip, foot, .115, .08); p.box('grubDark', .2, .08, .22, q * (.27 + .1 * g), y, z + .02, r=0)
+        hip, knee, foot = (q * .22, .42 - .28 * g, 0), (q * (.44 + .06 * g), .46 - .3 * g + y * .7, z * .5 - .04), (q * (.33 + .14 * g), .08 + y, z)  # колено торчит в сторону: плечи видны и сзади
+        limb(p, 'grubDark', hip, knee, .1, .095); limb(p, 'grubDark', knee, foot, .09, .065); p.ball('grub', .105, *knee, seg=6, n=4); p.box('grubDark', .18, .08, .2, foot[0], y, z + .02, r=0)
+        limb(p, 'bone', (knee[0], knee[1] + .04, knee[2]), (knee[0] + q * .09, knee[1] + .19 * (1 - .5 * g), knee[2] - .05), .05, .01)
         for e in (-1, 1): limb(p, 'bone', (foot[0] + e * .06, foot[1] - .03, foot[2] + .1), (foot[0] + e * .08, foot[1] - .07, foot[2] + .22), .045, .01)
     s = 1 + fat; flat = 1 - .72 * g; wide = 1 + .22 * g
     with p.at(0, hop, 0, rx=3 * walk, rz=5 * math.sin(w)):
@@ -20,17 +21,19 @@ def leech(p, anim, t):
             p.ball(m, r * s, 0, .46 * flat, z * s * wide, sx=wide, sy=.96 * flat, sz=.4, seg=10, n=6)
             p.ball('grubLight', r * s * .9, 0, .41 * flat, z * s * wide + .035, sx=wide * .8, sy=flat, sz=.4, seg=8, n=5, a1=12)
         limb(p, 'grubDark', (0, .4 * flat, -.3 * s * wide), (.05 * math.sin(w), (.3 + .1 * up) * flat, -.52 * wide), .1, .015)  # хвостик
-        # мешок: багровый пузырь в жилах; пьёт — между жилами проступает бирюза, гибнет — почти сдувается
-        r = .29 * (1 + fat * 1.3) * (1 - .42 * g); y = .85 * flat + fat * .3 + .06 * g; full = max(0, min(1, (up - .5) * 2)) if anim == 'hit' and .2 < t < .8 else 0
-        with p.at(0, y, -.17, rx=-8, rz=0):
-            if full: p.ball('mana', r, seg=10, n=6, a1=min(88, -40 + 100 * full * (1 + 3 * max(0, fat)))); p.ball('sac', r * .985, seg=10, n=6)
-            else: p.ball('sac', r, sy=1 - .25 * g, seg=10, n=6)
-            if not full: p.ball('sac', r * .62, -r * .3, -r * .1, -r * .62, seg=8, n=5); p.ball('sac', r * .5, r * .5, r * .12, -r * .42, seg=8, n=5)  # дряблые доли
-            for a0, da, b0, b1 in ((40, 26, -.3, 1.25), (118, -34, -.3, 1.0), (165, 20, -.3, 1.15), (230, -24, -.3, 1.2), (300, 30, -.3, .95), (352, -22, -.3, 1.1)):  # жилы вьются вверх и не сходятся
-                k = r * 1.02; p.tube('sacDark', [(k * math.cos(b) * math.cos(a), k * math.sin(b) * (1 - .25 * g), k * math.cos(b) * math.sin(a)) for b, a in ((lerp(b0, b1, u), (a0 + da * math.sin(u * 4)) * D2R) for u in np.linspace(0, 1, 7))], [.036, .034, .02], 4)
+        # мешок из двух долей в жилах, между ними хребет с шипами; пьёт — в долях загораются редкие бирюзовые искры, гибнет — почти сдувается
+        r = .29 * (1 + fat * 1.3) * (1 - .42 * g); y = .82 * flat + fat * .3 + .06 * g; full = max(0, min(1, (up - .5) * 2)) if anim == 'hit' and .2 < t < .8 else 0; v = 1 - .25 * g
+        with p.at(0, y, -.17, rx=-8):
+            for q in (-1, 1):
+                C = np.array((q * r * .46, 0, 0)); R = r * .74; on = lambda a, b, k=1.0: tuple(C + (q * k * R * math.cos(b) * math.cos(a), k * R * math.sin(b) * v, -k * R * math.cos(b) * math.sin(a) * 1.25))
+                p.ball('sac', R, *C, sy=v, sz=1.25, seg=9, n=6)
+                for a0, da, b0, b1 in ((-50, 30, -.3, .9), (15, -28, -.3, 1.1), (75, 24, -.3, .85)):
+                    p.tube('sacDark', [on((a0 + da * math.sin(u * 4)) * D2R, lerp(b0, b1, u), 1.02) for u in np.linspace(0, 1, 6)], [.036, .034, .02], 4)
+                if full:
+                    for a, b, k in ((-20, .5, 1), (48, .25, .8), (95, .75, .9), (-70, .1, .75)): p.ball('mana', .062 * k * full, *on(a * D2R, b), seg=6, n=4)
+            for z, h, k in ((.24, .2, .06), (.06, .27, .07), (-.13, .26, .07), (-.3, .18, .06)):  # хребет: ломает круглый верх мешка
+                c = r * .62 * v; e = z * r / .29; x = .065 if z in (.24, -.13) else -.065; limb(p, 'grubDark', (0, c * .5, e), (x * .6, c * 1.05, e - .02), k + .035, k); limb(p, 'bone', (x * .6, c, e - .02), (x * 2.2, c + h * (1 - .35 * g), e - .1), k, .01)
             p.cyl('grubDark', r * 1.0, .1, 0, -r * .86, 0, r2=r * 1.08, seg=10, b=0)
-            for i in range(5):  # зубчатый воротник держит мешок
-                a = (i * 72 + 18) * D2R; limb(p, 'grubDark', (r * math.cos(a), -r * .6, r * math.sin(a)), (r * 1.12 * math.cos(a), -r * .02, r * 1.12 * math.sin(a)), .07, .015)
         for q in (-1, 1): p.box('eye', .1, .08, .07, q * .19, .6 * flat, .34 + .04 * g, r=0, rz=q * 20); p.box('grubDark', .15, .05, .09, q * .19, .69 * flat, .33 + .04 * g, r=0, rz=q * 20)
         a = np.array([(0, .5, .3), (0, .52, .48), (0, .38, .57), (0, .27, .59)]); b = np.array([(0, .6, .3), (0, .84, .46), (0, 1.12, .5), (0, 1.34, .44)])
         P = a + (b - a) * up; P[:, 0] += [0, .03 * math.sin(w), .08 * math.sin(w), .1 * math.sin(w)]
@@ -39,4 +42,8 @@ def leech(p, anim, t):
         S = spline(P, 4); L = len(S)
         for i in (3, 6, 9):  # кольца хобота
             u = unit(S[min(L - 1, i + 1)] - S[i - 1]); p.rod('grubDark', S[i] - u * .025, S[i] + u * .025, .125 - .01 * i / 3, seg=7, bev=.004)
-        u = unit(P[3] - P[2]); p.rod('grubDark', P[3] - u * .03, P[3] + u * .15, .08, .2, seg=8); p.rod('grub', P[3] + u * .13, P[3] + u * .175, .215, .225, seg=8, bev=.004); p.rod('soot', P[3] + u * .17, P[3] + u * .182, .16, seg=8, bev=.004)
+        # раструб — зубастая присоска с тёмным нутром, а не труба с кольцом; пьёт — внутри бирюзовая капля
+        u = unit(P[3] - P[2]); n1 = unit(np.cross(u, (1, 0, 0))); n2 = np.cross(u, n1)
+        p.rod('grub', P[3] - u * .04, P[3] + u * .08, .085, .165, seg=8); p.rod('grubDark', P[3] + u * .075, P[3] + u * .13, .175, .15, seg=8, bev=.004); p.rod('soot', P[3] + u * .12, P[3] + u * .14, .115, seg=8, bev=.004)
+        for i in range(6): o = n1 * math.cos(i * PI / 3) + n2 * math.sin(i * PI / 3); limb(p, 'bone', P[3] + u * .1 + o * .14, P[3] + u * .2 + o * .1, .045, .012)
+        if full: p.ball('mana', .065, *(P[3] + u * .14), seg=6, n=4)
