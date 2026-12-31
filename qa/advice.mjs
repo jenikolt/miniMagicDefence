@@ -61,6 +61,68 @@ try {
   }));
   const short = lives.filter(l => l[0] < 2);
   ok(`советов, исчезнувших раньше 2 с, не больше десятой доли: ${short.length} из ${lives.length}`, short.length <= lives.length / 10, JSON.stringify(short.slice(0, 8)));
+  const t = await open(), aim = await t.evaluate(() => {
+    const P = __mmd, st = P.stage, pl = P.game.play, out = { crests: 0, crestMiss: [], slots: 0, slotMiss: [], taps: 0, arrows: 0, tapMiss: [] }, RISE = 0.7;
+    for (let seed = 51001; out.crests < 40 && seed < 51120; seed++) {
+      const l = P.makeLevel(seed); st.level = l;
+      for (const h of l.hills) for (const c of [...h.slots, ...(h.crest ? [h.crest] : [])]) {
+        const top = l.layers.height[c.z * l.size + c.x] * RISE, q = st.project(c.x + 0.5, top, c.z + 0.5), r = st.pick(q.x, q.y)?.cell, crest = c === h.crest;
+        out[crest ? 'crests' : 'slots']++;
+        if (r?.x !== c.x || r?.z !== c.z) out[crest ? 'crestMiss' : 'slotMiss'].push([seed, c.x, c.z]);
+      }
+    }
+    // подсвеченная башня у края экрана: касание рамки берёт именно её
+    for (const seed of [51010, 5, 60]) {
+      P.game.begin(seed);
+      const s = P.ctx.sim, l = s.level; s.state.points = 5000;
+      for (const c of l.hills.flatMap(h => h.slots).filter(c => s.route(c)).slice(0, 14)) s.act({ do: 'build', kind: 'spark', cell: c });
+      for (let k = 0; k < 500; k++) {
+        if (s.state.phase === 'calm') s.act({ do: 'wave' });
+        s.state.castle.hp = s.state.castle.maxHp ?? 100;
+        pl.select(null); P.step(1 / 30, 6);
+        const w = pl.wish?.sel;
+        if (!w || w === 'castle' || !('tower' in w)) continue;
+        const tw = s.state.towers.find(q => q.id === w.tower);
+        if (!tw) continue;
+        // цель чуть дальше угла свободного места: рамка прижата, а башня в стороне от неё
+        const f = pl.wish, d = 5 + (k % 4) * 5, right = k & 4, low = k & 8, box = q => document.querySelector(q).getBoundingClientRect(),
+          top = box('#goal').bottom + 38, bottom = Math.min(box('#dock').top, box('#gems').top) - 42,
+          q = st.project(f.x, f.y, f.z), a = st.plane(q.x, q.y), b = st.plane(right ? innerWidth - 40 + d : 40 - d, low ? bottom + d : top - d);
+        st.move(a.u - b.u, a.v - b.v); st.place(); P.step(1 / 30, 1);
+        // дальше от рамки — стрелка: её касание подводит камеру, и башню уже можно взять
+        const arrow = document.querySelector('.mark.point.off');
+        if (arrow) { out.arrows++; arrow.click(); P.step(1 / 30, 1); }
+        const e = document.querySelector('.mark.point:not(.off):not([hidden])'), now = pl.wish?.sel;
+        if (!now || now === 'castle') continue;
+        if (!e) { out.tapMiss.push([seed, k, 'нет рамки']); continue; }
+        const [x, y] = e.style.transform.match(/-?[\d.]+/g).map(Number);
+        pl.tap(x, y, true); out.taps++;
+        if (pl.picked?.id !== now.tower) out.tapMiss.push([seed, k, x, y]);
+      }
+    }
+    return out;
+  });
+  const heal = await t.evaluate(() => {
+    const P = __mmd, pl = P.game.play;
+    P.game.begin(51011);
+    const s = P.ctx.sim, l = s.level; s.state.points = 5000;
+    for (const c of l.hills.flatMap(h => h.slots).filter(c => s.route(c)).slice(0, 5)) s.act({ do: 'build', kind: 'spark', cell: c });
+    const c = l.hills.find(h => h.crest).crest;
+    if (!s.act({ do: 'relay', cell: c }).ok) return 'призма не встала';
+    s.state.crystals.forEach((q, i) => s.act({ do: 'aim', crystal: q.id, tower: s.state.towers[i].id }));
+    s.state.relays[0].hp = 1; pl.acted++;
+    P.step(1 / 30, 400);
+    const goal = document.querySelector('#goal b').textContent;
+    if (goal !== 'Почините призму') return 'совет: ' + goal;
+    const w = pl.wish; P.stage.look(w.x, w.z); P.step(1 / 30, 1);
+    const q2 = P.stage.project(w.x, w.y, w.z); pl.tap(q2.x, q2.y, true); P.step(1 / 30, 30);
+    document.querySelector('#tray .fix[data-next]')?.click();
+    return s.state.relays[0].hp > 1 || 'не починена';
+  });
+  await t.close();
+  ok('раненую призму чинят по подсветке', heal === true, heal);
+  ok(`касание плиты утёса попадает в неё: ${aim.crests} плит, ${aim.slots} площадок`, aim.crests > 30 && !aim.crestMiss.length && aim.slotMiss.length < aim.slots / 50, JSON.stringify([aim.crestMiss, aim.slotMiss.length, aim.slotMiss.slice(0, 5)]));
+  ok(`касание рамки у угла экрана берёт подсвеченную башню: ${aim.taps} касаний, из них ${aim.arrows} через стрелку`, aim.taps > 40 && !aim.tapMiss.length, JSON.stringify([aim.tapMiss.length, aim.tapMiss.slice(0, 5)]));
   const p = await open(), get = f => p.evaluate(f), key = k => p.keyboard.press(k);
   await get(() => { __mmd.game.begin(5); const s = __mmd.ctx.sim, st = s.state; st.points = 1000; for (const c of s.level.hills.flatMap(h => h.slots).slice(0, 4)) s.act({ do: 'build', kind: 'spark', cell: c }); s.act({ do: 'wave' }); __mmd.step(1 / 30, 60); st.store.mana = st.store.max; __mmd.game.play.pickSpell('tide'); __mmd.step(1 / 30, 5); });
   ok('прилив в руке', await get(() => __mmd.game.play.spell === 'tide'));

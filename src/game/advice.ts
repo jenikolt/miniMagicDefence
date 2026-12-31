@@ -3,7 +3,9 @@ import type { Ctx } from '../core/types';
 import type { Cell, Command, Side, SpellKind, Tower, TowerKind } from '../sim/schema';
 import { bestKind, hint } from '../sim/hint';
 import { litSlot } from '../sim/masts';
-import { FROM, SPELLS, TOWERS } from './content';
+import { FROM, LESSONS, SPELLS, TOWERS } from './content';
+/** Урок и совет о призме на утёсе — одни и те же слова, иначе второе выглядит новым заданием. */
+const PRISM = LESSONS.find(l => l.id === 'prism')!;
 export interface Advice {
   goal: string;
   hint: string;
@@ -54,13 +56,17 @@ function word(ctx: Ctx, h: ReturnType<typeof hint>): Advice | null {
       cell: c?.do === 'relay' ? c.cell : undefined,
     };
   if (!c) return { goal: 'Маны не хватает всем', hint: 'После волны усильте источник или купите кристалл', point: null };
-  if (c.do === 'relay' && sim.relayAt(c.cell).crest) return { goal: 'На утёсе есть плита: призма там светит сама', hint: 'Поставьте её на отмеченную клетку, она накормит до четырёх башен', point: 'relay', cell: c.cell };
+  if (c.do === 'relay' && sim.relayAt(c.cell).crest) return { goal: PRISM.goal, hint: PRISM.hint, point: 'relay', cell: c.cell };
   if (c.do === 'relay') return { goal: 'За утёсом холм у дороги: его осветит призма', hint: 'Поставьте её на отмеченную клетку', point: 'relay', cell: c.cell };
   if (c.do === 'build')
     return h.why === 'free'
       ? { goal: sim.state.towers.length ? 'Кристалл свободен: поставьте ещё башню' : 'Поставьте первую башню', hint: '', point: 'slot', kind: c.kind, cell: c.cell }
       : { goal: 'Одна сторона прикрыта слабо: нужна ещё башня', hint: 'Лучей на всех не хватит, их можно перебрасывать', point: 'slot', kind: c.kind, cell: c.cell };
-  if (c.do === 'repair') return { goal: `Почините башню ${name(c.tower)}`, hint: 'Она в поле, и враги до неё достают', point: 'upgrade', tower: c.tower };
+  if (c.do === 'repair') {
+    // чинят и призму: среди башен её нет
+    const relay = sim.state.relays.some(r => r.id === c.tower);
+    return { goal: relay ? 'Почините призму' : `Почините башню ${name(c.tower)}`, hint: relay ? 'Без неё ближние башни останутся без маны' : 'Ещё одной волны она может не выдержать', point: 'upgrade', tower: c.tower };
+  }
   if (c.do === 'upgrade') return { goal: 'Очков хватает на улучшение', hint: `Коснитесь башни ${name(c.tower)}`, point: 'upgrade', tower: c.tower };
   if (c.do === 'source') return { goal: 'Лучи просят больше, чем даёт источник', hint: 'Коснитесь замка и усильте источник', point: 'source' };
   if (c.do === 'crystal') return { goal: 'Пора купить ещё кристалл', hint: 'Коснитесь замка: новый кристалл — новый луч', point: 'gem' };

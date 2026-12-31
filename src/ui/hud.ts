@@ -122,8 +122,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
         y = Math.min(bottom - tall, Math.max(top + tall, p.y)),
-        off = Math.abs(x - p.x) > 24 || Math.abs(y - p.y) > 24;
+        // рамка дальше этого от цели уже показывает на соседа: тогда стрелка
+        off = Math.hypot(x - p.x, y - p.y) > (k.startsWith('point') ? 16 : 24);
       m.e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      if (k.startsWith('point')) play.wishAt = off ? null : { x, y };
       m.e.hidden = off && !m.edge;
       flag(m.e, 'off', off);
       if (off) m.arrow.style.transform = `rotate(${Math.atan2(p.y - y, p.x - x)}rad)`;
@@ -363,6 +365,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       p = lesson?.point ?? tip?.point,
       m = ctx.sim.level.castle,
       own = play.gem?.tower ?? -1,
+      // башня или призма, чья карточка открыта
+      chosen = (play.picked ?? play.mast)?.id,
       // башня, которой советуют луч
       aimed = play.tower(adv?.point === 'tower' ? adv.tower! : null) ?? [...s.towers].filter(t => t.id !== own).sort((x, y) => play.need(y) - play.need(x))[0];
     if (((p === 'slot' && play.tool !== 'relay') || (p === 'relay' && play.tool === 'relay')) && play.tool && !play.cell) {
@@ -374,7 +378,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     else if (p === 'crystal' && !play.gem) to = ctx.entities.crystal(s.crystals[0].id);
     else if (p === 'tower' || p === 'crystal') {
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
-    } else if (p === 'upgrade' && play.picked?.id !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
+    } else if (p === 'upgrade' && chosen !== tip?.tower) to = ctx.entities.muzzle(tip!.tower!);
     else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
     // призму ставят по метке: если она за кадром или под панелью, подводим камеру один раз
     if (play.tool !== toolSeen) {
@@ -388,6 +392,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       if (q.x < f.left + 30 || q.x > innerWidth - 30 || q.y < f.top + 20 || q.y > f.bottom - 20) show(to.x, to.y, to.z);
     }
     const sel = p === 'source' || p === 'gem' ? 'castle' : p === 'upgrade' ? { tower: tip!.tower! } : p === 'tower' && aimed ? { tower: aimed.id } : null;
+    if (!to) play.wishAt = null;
     play.wish = to && sel ? { sel, x: to.x, y: to.y, z: to.z } : null;
     if (to) {
       // за краем экрана вместо рамки — стрелка со значком цели
@@ -417,7 +422,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (src) next(src, p === 'source' && !src.classList.contains('poor'));
     const gem = root.querySelector<HTMLElement>('#c-crystal');
     if (gem) next(gem, p === 'gem' && !gem.classList.contains('poor'));
-    for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && play.picked?.id === tip?.tower && !b.hidden && !b.classList.contains('poor'));
+    for (const b of tray.querySelectorAll<HTMLElement>('.up, .fix')) next(b, p === 'upgrade' && chosen === tip?.tower && !b.hidden && !b.classList.contains('poor'));
     const x = root.querySelector<HTMLElement>('#tray .x, #tray .shut');
     const start = p === 'wave' || (!lesson && !tip && s.phase === 'calm' && !play.tool);
     // на телефоне открытая карточка прячет кнопку волны: сначала закрыть её

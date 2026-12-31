@@ -197,8 +197,8 @@ export class Stage implements IStage {
     const l = this.level;
     if (!l) return null;
     const { u, v } = this.plane(px, py);
-    // сверху вниз по ступеням: первая плоскость, где высота клетки не ниже плоскости
-    for (let h = 3; h >= 0; h--) {
+    // сверху вниз по ступеням, от темени утёса: первая плоскость, где высота клетки не ниже плоскости
+    for (let h = 4; h >= 0; h--) {
       const y = h * RISE,
         s = (y * UP[1] - v) / 0.5, // (x+z)·√½
         x = (s + u) * Math.SQRT1_2,

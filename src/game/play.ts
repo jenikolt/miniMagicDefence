@@ -33,6 +33,10 @@ export class Play implements Hands {
   acted = 0;
   /** Что сейчас советует подсказка: под её меткой выбираем именно это. */
   wish: { sel: Sel; x: number; y: number; z: number } | null = null;
+  /** Где нарисована метка этой цели: у края экрана она прижата и стоит не там, где башня. */
+  wishAt: { x: number; y: number } | null = null;
+  /** Сколько раз уже сказано, что новой башне не хватило луча. */
+  private told = 0;
   enabled = false;
   private overlay: Overlay;
   private v = new THREE.Vector3();
@@ -138,6 +142,11 @@ export class Play implements Hands {
     if (!this.tool || !this.cell) return;
     const r = this.do(this.plan(this.tool, this.cell));
     if (r.ok) {
+      const t = this.tool === 'relay' ? null : this.s.towers.at(-1);
+      if (t && this.told < 3 && this.ctx.sim.route(t.cell) && !this.beams(t.id).length && !this.s.relays.some(m => m.feeds.some(f => f.tower === t.id))) {
+        this.told++;
+        this.say('Все лучи заняты: башня постреляет и погаснет. В бою дайте ей луч или купите кристалл');
+      }
       this.cell = null;
       this.tool = null;
     }
@@ -346,7 +355,8 @@ export class Play implements Hands {
     }
     const w = this.wish,
       q = w && this.ctx.stage.project(w.x, w.y, w.z),
-      wished = w && q && Math.hypot(q.x - x, q.y - y) < 24 ? w.sel : null;
+      hit = (p: { x: number; y: number } | null) => !!p && Math.hypot(p.x - x, p.y - y) < 24,
+      wished = w && (hit(q) || hit(this.wishAt)) ? w.sel : null;
     // касание метки важнее башни в руке
     if (wished) this.tool = this.cell = null;
     if (this.tool) {
