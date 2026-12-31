@@ -42,6 +42,8 @@ export class FoeFx {
   private sipT = new Float32Array(SIPS);
   private sips = Array.from({ length: SIPS }, () => new THREE.Vector3());
   private broke = 0;
+  /** Большая толпа: щит в покое — одна скоба над головой, а не углы вокруг каждого. */
+  private dense = false;
   constructor(
     private ctx: Ctx,
     private sp: Sprites,
@@ -137,6 +139,7 @@ export class FoeFx {
     for (let i = 0; i < HITS; i++) if (this.hitId[i] >= 0 && (this.hitT[i] -= game) <= 0) this.hitId[i] = -1;
     for (let i = 0; i < SIPS; i++) if (this.sipId[i] >= 0 && (this.sipT[i] -= game) <= 0) this.sipId[i] = -1;
     let shells = 0;
+    this.dense = s.enemies.length > 60;
     for (const e of s.enemies) {
       const drinks = e.kind === 'leech' && (e.prey === 'beam' || this.sipId.includes(e.id));
       if ((!drinks && e.ward <= 0) || e.layer === 'under' || e.hp <= 0) continue;
@@ -165,7 +168,7 @@ export class FoeFx {
   private shell(e: Enemy, f: Spot) {
     const h = Math.round(f.h * 26) + 9,
       wide = e.kind === 'flyer' ? 1.15 : e.kind === 'siege' ? 1.1 : e.kind === 'pack' ? 1 : 0.8,
-      k = this.hitId.indexOf(e.id) < 0 ? Math.min(1, e.ward / (e.maxHp * PART)) : 2;
+      k = this.hitId.indexOf(e.id) < 0 ? Math.min(1, e.ward / (e.maxHp * PART)) * (this.dense ? -1 : 1) : 2;
     this.spots.hold(SHELL, f.x, f.y, f.z, Math.round((h * wide) / 2) * 2, h, PALE, k);
   }
 }

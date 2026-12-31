@@ -21,15 +21,17 @@ export const SPARKLE = 0, // светящийся квадрат, к концу 
   ROCK = 14, // метеор: корка, горящая со стороны падения; угол — куда летит на экране
   FEATHER = 15, // перо, падает качаясь
   CLOD = 16; // ком земли: светлый верх, тёмный низ
+/** Эти по умолчанию под фигурами врагов: огонь и пыль видны между ними и вокруг, силуэты целы. */
+const UNDER = new Set([FIRE, SMOKE, SPIKE, SWIRL, CLOD]);
 const VERT = `
 attribute vec4 a0,a1,a2,a3,a4;
-varying vec2 vQ;flat varying vec3 vCol;flat varying vec4 vS;flat varying vec4 vDir; // vS: вид, размер, доля жизни, зерно; vDir: ось осколка, возраст, добавка
+uniform float over;varying vec2 vQ;flat varying vec3 vCol;flat varying vec4 vS;flat varying vec4 vDir; // vS: вид, размер, доля жизни, зерно; vDir: ось осколка, возраст, добавка
 ${GLSL}
 vec2 toPx(vec3 p){return((projectionMatrix*viewMatrix*vec4(p,1.)).xy*.5+.5)*res;}
 void main(){
-  float kind=mod(a2.w,32.),age=(a2.w>=32.?clock.y:clock.x)-a0.w,life=a1.w,t=life<0.?.5:age/life;
+  float kind=mod(a2.w,32.),age=(mod(a2.w,64.)>=32.?clock.y:clock.x)-a0.w,life=a1.w,t=life<0.?.5:age/life;
   gl_Position=vec4(2.,2.,2.,1.);
-  if(life==0.||age<0.||t>=1.)return;
+  if(life==0.||age<0.||t>=1.||(a2.w<64.)!=(over>.5))return;
   if(kind==10.){
     // капля падает в точку, привязанную к миру: при прокрутке дождь не едет за экраном
     float q=clock.y/.55+a4.y*7.,n=floor(q),f=q-n;
@@ -56,7 +58,8 @@ void main(){
   vec4 v=viewMatrix*vec4(p,1.);
   // нижняя половина спрайта лежит на земле в сторону зрителя, иначе её срежет склон
   float low=max(0.,c.y-(o.y+q.y));
-  v.z+=(kind==9.?9.:kind==6.?1.3:kind==8.?1.:kind==1.?.6:kind==11.?.05:kind==14.?4.:kind==12.||kind==13.?1.:.35)+low*${(1.74 / PPU).toFixed(5)};
+  // огонь, шипы и комья, оставленные поверх толпы, встают перед соседями, а не между ними
+  v.z+=(over>.5&&(kind==1.||kind==4.||kind==7.||kind==16.)?1.7:kind==9.?9.:kind==6.?1.3:kind==8.?1.:kind==1.?.6:kind==11.?.05:kind==14.?4.:kind==12.||kind==13.?1.:.35)+low*${(1.74 / PPU).toFixed(5)};
   gl_Position=vec4((o+q)/res*2.-1.,(projectionMatrix*v).z,1.);
   vQ=q;vCol=a2.rgb;vS=vec4(kind,N,t,a4.y);vDir=vec4(dir,age,kind==1.?a4.z:a4.w);
 }`;
@@ -155,7 +158,7 @@ void main(){
 export class Sprites {
   pool: Pool;
   /** Кисть: свойства следующих частиц. Меняется brush(), чтобы put() был коротким и без объектов. */
-  private s = { kind: 0, scene: false, c: [1, 1, 1] as RGB, life: 1, s0: 2, s1: 2, grav: 0, drag: 0 };
+  private s = { kind: 0, scene: false, c: [1, 1, 1] as RGB, life: 1, s0: 2, s1: 2, grav: 0, drag: 0, under: false };
   /** Высота земли, ниже которой частица не падает. */
   floor = -9;
   constructor(
@@ -167,11 +170,13 @@ export class Sprites {
     extra = 0,
   ) {
     this.pool = new Pool(fixed, max - fixed, 20, [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], extra);
-    this.pool.layer(scene, material(VERT, FRAG), 7);
+    this.pool.layer(scene, material(VERT, FRAG, { over: { value: 0 } }), 2.7);
+    this.pool.layer(scene, material(VERT, FRAG, { over: { value: 1 } }), 7);
   }
-  /** s0, s1 — размер в игровых пикселях в начале и в конце; scene — идти и на паузе. */
-  brush(kind: number, c: RGB, life: number, s0: number, s1: number, grav = 0, drag = 0, scene = false) {
+  /** under — рисовать под врагами: крупное и рыхлое не прячет толпу, фигуры видны поверх. s0, s1 — размер в игровых пикселях в начале и в конце; scene — идти и на паузе. */
+  brush(kind: number, c: RGB, life: number, s0: number, s1: number, grav = 0, drag = 0, scene = false, under = UNDER.has(kind)) {
     const s = this.s;
+    s.under = under;
     s.kind = kind;
     s.c = c;
     s.life = life;
@@ -211,7 +216,7 @@ export class Sprites {
     d[o + 8] = s.c[0];
     d[o + 9] = s.c[1];
     d[o + 10] = s.c[2];
-    d[o + 11] = s.kind + (s.scene ? 32 : 0);
+    d[o + 11] = s.kind + (s.scene ? 32 : 0) + (s.under ? 64 : 0);
     d[o + 12] = s.s0;
     d[o + 13] = s.s1;
     d[o + 14] = s.grav;

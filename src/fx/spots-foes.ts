@@ -44,6 +44,13 @@ void foeSpot(float kind,vec2 p,float r,float R,float t,float seed,vec2 xz,float 
   float q=r/R;
   if(kind==8.){
     float an=atan(p.y,p.x)/6.28318+.5,n=noise(xz*3.3);
+    if(vO.w>.5){
+      // за преградой — маленький знак: две скобки по бокам места; за три секунды до выхода они смыкаются в яркое кольцо
+      float u=abs(p.x-p.y)*.70711/max(r,.001),px=fwidth(r);
+      if(abs(r-R*.9)>px*(t>0.?1.1:.8))discard;
+      if(u<mix(.8,-.1,min(1.,t*1.15)))discard;
+      a=1.;c=t>0.?mix(c*1.2,vec3(1.85,1.35,.5),.4+.35*sin(clock.y*9.)*(1.-calm)):c*.8;return;
+    }
     // кольцо-часы: сперва редкий пунктир, за три секунды смыкается ярким
     if(abs(q-.93)<.045/R+.02*t){
       bool on=fract(an+.125)<t;
@@ -76,7 +83,7 @@ void foeSpot(float kind,vec2 p,float r,float R,float t,float seed,vec2 xz,float 
     float an=abs(fract(atan(p.y,p.x)/6.28318*4.+.5)-.5),in1=mix(1.05,.6,t);
     if(abs(q-in1)<.034/R&&an<.33){a=1.;c*=.6+.65*t;}
     else if(q<in1&&q>in1-.2&&an<.03/q){a=1.;c*=.6+.65*t;}
-    else if(q<in1&&chk<1.&&mod(floor(gl_FragCoord.y),2.)<1.){c*=.3+.5*t;a=.5;}
+    else if(vO.w<.5&&q<in1){c*=.3+.5*t;a=.1+.14*t;}
     else discard;
   }else if(kind==12.){
     float n=noise(xz*4.+seed*7.),e=.62+.3*n,k=1.-t;
@@ -106,22 +113,26 @@ void foeStand(float kind,vec2 q,vec4 d,vec3 at,inout vec3 c,inout float a){
     if(abs(x)>=1.||q.y>h||q.y<base)discard;
     float n=hash(vec2(floor(q.x/3.+go*.5),floor(q.y/2.)+go*3.)),lit=-x*.75+(q.y/H)*.9;
     a=1.;
-    if(h-q.y<1.1||1.-abs(x)<2./W||q.y-base<1.)c=vec3(.02,.013,.018);
+    if(h-q.y<1.1||1.-abs(x)<2./W||q.y-base<1.)c=vO.w>.5?c*1.5:vec3(.02,.013,.018);
+    else if(vO.w>.5)a=0.; // за преградой — контур кучи и огонёк
     else if(h-q.y<2.3)c*=x<.35?2.1:1.2;
     else c*=(lit>.42?1.55:lit>-.05?1.:.55)*(n>.78?1.35:n<.16?.45:1.);
     // щели светятся: внутри огонёк каски
     float e=abs(q.x-floor(sin(floor(q.y/2.)*2.4+go*.7)*2.+.5)-.5);
-    if(e<.8+.9*k&&q.y>1.&&q.y<h-2.5)c=mix(vec3(1.5,.55,.1),vec3(1.85,1.35,.5),k*.7);
+    if(e<.8+.9*k&&q.y>1.&&q.y<h-2.5){c=mix(vec3(1.5,.55,.1),vec3(1.85,1.35,.5),k*.7);a=1.;}
+    if(a<.5)discard;
   }else if(kind==17.){
     // вытянутый шестиугольник в один пиксель, внутри грани сверху
     vec2 m=vec2(q.x,q.y-(H*.5-2.));
     float ax=abs(m.x)/(W*.5-1.),ay=abs(m.y)/(H*.5),f=max(ax,ax*.45+ay),px=2./W,py=2./H,hit=step(1.01,k);
+    bool cap=k<0.;k=abs(k);
     float run=fract((m.x+m.y)*.018-clock.y*.42+id),shine=step(.9,run);
     if(f>1.)discard;
     if(max(ax+px,(ax+px)*.45+ay)>1.||max(ax,ax*.45+ay+py)>1.){
       // в покое видны только углы: в куче закрытых сетка не спорит с врагами
-      if(hit<.5&&(ax>1.-px*1.5?ay<.3:abs(ax-.52)<.2))discard;
-      if(hash(floor((q+99.)/4.)+id*50.)>k*1.25+.12)discard;
+      if(cap&&(m.y<0.||ax>.62))discard;
+      if(!cap&&hit<.5&&(ax>1.-px*1.5?ay<.3:abs(ax-.52)<.2))discard;
+      if(cap?ax>.62*k+.1:hash(floor((q+99.)/4.)+id*50.)>k*1.25+.12)discard;
       c=mix(c*(hit>.5?.95:.5),vec3(1.,.72,.9),max(shine*.45,hit*.6));a=1.;
     }else if(hit>.5&&m.y>0.&&(abs(ay-.5+ax*.5)<py*.55)&&mod(q.x-.5,2.)<1.){c*=.5+shine*.4;a=.8;}
     else if(hit>.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<1.){c*=.7;a=.22;}
@@ -138,7 +149,8 @@ void foeStand(float kind,vec2 q,vec4 d,vec3 at,inout vec3 c,inout float a){
       top=H*(1.-x*x)*(.35+.65*z);
     if(x>1.||q.y<0.||q.y>top)discard;
     bool clod=abs(q.y-y*top)<1.6;
-    if(clod){c=vec3(.16,.105,.07);a=1.;}
+    if(clod){c=vO.w>.5?c*.7:vec3(.16,.105,.07);a=1.;}
+    else if(vO.w>.5)discard;
     else if(z>.5&&q.y<top*(.55+.3*k)&&mod(q.x-.5+floor(q.y),2.)<1.){c*=1.-.6*q.y/top;a=.85;}
     else discard;
   }

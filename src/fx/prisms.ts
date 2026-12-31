@@ -6,7 +6,7 @@ import { RELAY_TOP, groundY } from '../core/layout';
 import { clamp } from '../core/anim';
 import type { Beams } from './beams';
 import { MANA, MANA_DIM, MANA_HOT } from './colors';
-import { DASH, DOTS, SKY } from './ribbons';
+import { DASH, SKY } from './ribbons';
 import { HALO, PRISM, SPARKLE, type Sprites } from './sprites';
 import { IDLE, thick, type Wire } from './wire';
 /** Больше призм с узлами не рисуем: столько мест в запасе. */
@@ -100,7 +100,7 @@ export class Prisms {
           of = this.lanes(r.id, f.tower, s);
         n.last.push(f.tower);
         n.width.push(w);
-        if (flow < IDLE) this.wire.line(p, b, MANA_DIM, 1, DOTS, 0, time * 2, 6, of - 1, of);
+        if (flow < IDLE) this.wire.thread(p, b, MANA_DIM, time * 2, 6, of - 1, of);
         else {
           this.wire.beam(p, b, MANA, w, flow, n.phase, 0, of - 1, of);
           if ((n.drip += run * flow * 6) > 1) {

@@ -43,7 +43,7 @@ export class NewAttacks {
     if (f && heat > 0.3) this.later.add(this.clock.game, f.x, f.y + 0.6, f.z, LIGHT_OF.ray, 0.3 + 0.7 * heat, 0.3, 0);
   }
   /** Порыв: серпы летят от башни, на месте встаёт воронка, пыль уходит от башни. */
-  gale(e: Shot, m: P, y: number, power: number) {
+  gale(e: Shot, m: P, y: number, power: number, lush: number) {
     const { sp, rnd } = this,
       { x, z } = e.at,
       r = Math.max(0.6, e.r),
@@ -55,33 +55,34 @@ export class NewAttacks {
       f = e.hits.length ? this.ctx.entities.enemy(e.hits[0]) : null,
       top = f ? f.y + f.h * 0.5 : y + 0.6;
     sp.floor = -9;
-    for (let i = 0; i < 3; i++) {
+    for (let i = lush > 0.5 ? 0 : 1; i < 3; i++) {
       sp.brush(GUST, i ? GALE : GALE_HOT, BLOW + 0.1, 13 + i * 3, 25 * power);
       sp.put(sx, m.y - 0.1, sz, (x - sx) / BLOW, (top - m.y + 0.1) / BLOW, (z - sz) / BLOW, i * 0.055);
     }
     // воронка: узкая внизу, наверху во весь радиус порыва
-    const n = this.ctx.quality.level ? 6 : 4,
+    const n = lush > 0.7 ? (this.ctx.quality.level ? 5 : 4) : lush > 0.4 ? 3 : 2,
       high = Math.max(1.3, top - y + 0.5);
     for (let i = 0; i < n; i++) {
       const k = i / (n - 1),
         w = r * 2 * PPU * (0.3 + 0.7 * k);
-      sp.brush(SWIRL, i % 2 ? GALE : GALE_HOT, 0.6, w * 0.7, w, 0, 1);
+      // верхний виток выше голов и виден поверх толпы: по нему узнают Вихрь
+      sp.brush(SWIRL, i % 2 ? GALE : GALE_HOT, 0.6, w * 0.7, w, 0, 1, false, i < n - 1);
       sp.put(x, y + 0.1 + high * k, z, ux * 0.8, 0.3, uz * 0.8, BLOW + i * 0.025);
     }
     // край порыва — рваные дуги на земле, не сплошной обод
     sp.brush(SWIRL, GALE, 0.5, r * 1.5 * PPU, r * 2 * PPU);
-    sp.put(x, y + 0.05, z, 0, 0, 0, BLOW);
+    if (lush > 0.4) sp.put(x, y + 0.05, z, 0, 0, 0, BLOW);
     sp.floor = y;
     sp.brush(PUFF, DUST, 0.6, 5, 11, -0.4, 2.5);
-    for (let i = Math.ceil(7 * this.rich); i > 0; i--) {
+    for (let i = Math.ceil(7 * this.rich * lush); i > 0; i--) {
       const a = Math.atan2(ux, uz) + (rnd() - 0.5) * 2,
         v = 3 + rnd() * 3;
       sp.put(x, y + 0.15, z, Math.sin(a) * v, 0.5, Math.cos(a) * v, BLOW, 0, 0.7 + rnd() * 0.5);
     }
-    this.later.add(this.clock.game + BLOW, x, y + 0.9, z, LIGHT_OF.gale, 0.7 * power, 0.35, 0);
+    this.later.add(this.clock.game + BLOW, x, y + 0.9, z, LIGHT_OF.gale, 0.7 * power * lush, 0.35, 0);
   }
   /** Удар молота: свет из жерла, вал земли до края дальности, комья подпрыгивают, когда он проходит. */
-  depth(e: Shot, y: number, power: number) {
+  depth(e: Shot, y: number, power: number, lush: number) {
     const { sp, rnd } = this,
       { level, state } = this.ctx.sim,
       { x, z } = e.at,
@@ -96,9 +97,9 @@ export class NewAttacks {
       const a = rnd() * 6.28;
       sp.put(x + Math.sin(a) * 0.4, y + 0.3, z + Math.cos(a) * 0.4, Math.sin(a) * 2, 0.6, Math.cos(a) * 2);
     }
-    steps(level, x, z, r, h => this.spots.put(WAVE, x, h, z, r, r, DEEP_HOT, ROLL));
-    clods(this.ctx, sp, rnd, x, z, r, Math.ceil(20 * this.rich), when, 1);
-    this.later.add(this.clock.game, x, y + 0.9, z, LIGHT_OF.depth, 0.9 * power, 0.35, 0);
+    steps(level, x, z, r, h => this.spots.put(WAVE, x, h, z, r, r, DEEP_HOT, ROLL, 0, false, lush > 0.7 ? 0 : lush > 0.4 ? 1 : 2));
+    clods(this.ctx, sp, rnd, x, z, r, Math.ceil(20 * this.rich * lush), when, 1);
+    this.later.add(this.clock.game, x, y + 0.9, z, LIGHT_OF.depth, 0.9 * power * lush, 0.35, 0);
     // под землёй: глухая вспышка сквозь трещины там, где достало
     let left = 5;
     for (const id of e.hits) {
@@ -131,7 +132,7 @@ export class NewAttacks {
       a.set(m.x + ((b.x - m.x) / l) * LENS, m.y, m.z + ((b.z - m.z) / l) * LENS);
       this.lines.hold(a, b, RAY, 11 + 2 * h, FOCUS, h, this.clock.game);
       // место ожога: звезда растёт с накалом
-      const size = 9 + Math.round(12 * h) + (Math.floor(this.clock.game * 14) % 2) * 2;
+      const size = 7 + Math.round(8 * h) + (Math.floor(this.clock.game * 14) % 2) * 2;
       sp.floor = -9;
       sp.brush(STAR, h > 0.6 ? RAY_HOT : RAY, 1, size, size);
       sp.hold(b.x, b.y, b.z, 0);

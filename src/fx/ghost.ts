@@ -67,6 +67,7 @@ export class Ghost {
     this.stop.copy(b);
   }
   update(dt: number, time: number) {
+    this.wire.aiming = !!this.perch || this.n > 0;
     if (this.perch) {
       skyfall(this.wire, this.sp, this.stand, 0.25, time);
       this.sp.brush(PRISM, MANA_HOT, 1, 25, 0, 0, 0, true);

@@ -13,26 +13,27 @@ export const BEAM = 0, // flow (меньше нуля — выпит: рваны
   SKY = 7, // мана неба падает на призму темени; p0 — сила, p1 — сдвиг
   COMET = 8; // хвост метеора, конец линии — сам камень; p0 — время
 const VERT = `
-attribute vec4 a0,a1,a2,a3;
+uniform float over,hid;attribute vec4 a0,a1,a2,a3;
 flat varying vec3 vCol;flat varying vec4 vP,vL;flat varying vec4 vT; // vP: вид и три числа; vL: начало и конец в пикселях; vT: толщина, доля жизни, возраст
 ${GLSL}
 void main(){
   float kind=mod(a3.x,16.),life=a1.w,age=(a3.x>=16.?clock.y:clock.x)-a0.w,t=life<0.?0.:age/life;
   gl_Position=vec4(2.,2.,2.,1.);
-  if(life==0.||(life>0.&&(age<0.||t>=1.)))return;
+  // под врагами — тело лучей маны, столб неба и нити; поверх — удары и тонкая жила луча
+  if(life==0.||(life>0.&&(age<0.||t>=1.))||(hid<.5&&over<.5&&kind!=0.&&kind!=1.&&kind!=7.)||(over>.5&&(kind==1.||kind==7.)))return;
   vec4 A=projectionMatrix*viewMatrix*vec4(a0.xyz,1.),B=projectionMatrix*viewMatrix*vec4(a1.xyz,1.);
   vec2 a=floor((A.xy*.5+.5)*res),b=floor((B.xy*.5+.5)*res),d=b-a;
   float L=length(d);
   if(L<1.)return;
   // молнию фигуры врагов не заслоняют: она на клетку ближе к зрителю, холмы и стены — заслоняют
   d/=L;
-  float w=a2.w*.5+2.+(kind==3.?a3.y*1.5+6.:kind==0.?2.+floor(a3.w)*.25:0.);
+  float w=a2.w*.5+2.+(kind==3.?a3.y*1.5+6.:kind==0.?4.+floor(mod(a3.w,16.))*.25:0.);
   vec2 p=mix(a,b,position.x)+.5+d*(position.x*2.-1.)*2.+vec2(-d.y,d.x)*position.y*w;
   gl_Position=vec4(p/res*2.-1.,mix(A.z,B.z,position.x)-(kind==3.||kind==6.?.016:.002),1.);
   vCol=a2.rgb;vP=vec4(kind,a3.yzw);vL=vec4(a,b);vT=vec4(a2.w,t,age,L);
 }`;
 const FRAG = `
-uniform float hid;flat varying vec3 vCol;flat varying vec4 vP,vL;flat varying vec4 vT;
+uniform float hid,over;flat varying vec3 vCol;flat varying vec4 vP,vL;flat varying vec4 vT;
 ${GLSL}
 float jag(float x,float s){float i=floor(x);return mix(hash(vec2(i,s)),hash(vec2(i+1.,s)),x-i)*2.-1.;}
 float bend(float m,float M,float s){return vP.y*min(1.,min(m,M-m)/9.)*(jag(m/6.,s)*.75+jag(m/2.5,s+7.)*.35);}
@@ -43,7 +44,7 @@ void main(){
   float M=abs(D.x),m=e.x*sign(D.x),k=e.y-floor(m*D.y/M+.5),c=M/vT.w,s=m/c,L=vT.w,w=vT.x,kind=vP.x;
   if(m<0.||m>M)discard;
   float r=abs(k)*c;
-  vec3 col=vCol;
+  vec3 col=vCol;float al=1.;
   if(kind==0.){
     // бегущие искры: яркая голова впереди, хвост тает к замку
     bool drained=vP.y<0.;
@@ -51,17 +52,25 @@ void main(){
     if(drained&&fract((s-vP.z)/11.)<.4)discard;
     // чётная толщина ложится на полпикселя в сторону: ступени 1, 2, 3, 4, 5 различимы
     // в прилив по лучу бегут вздутия
-    float sw=floor(vP.w)/8.,swell=.5+.5*sin((s-vP.z)*.16);
+    float code=floor(vP.w),sw=drained?0.:mod(code,16.)/8.,many=mod(floor(code/16.),4.),cut=floor(code/64.),swell=.5+.5*sin((s-vP.z)*.16);
     swell*=swell*sw;
-    float W=floor(w+.5+swell*4.),hw=W*.5+(u>.8&&W<5.?.5:0.);
+    // концы: у кристалла и у цели луч ярок и толще, между ними — спокойная просвечивающая лента
+    float tail=mod(cut,2.)<.5?s:999.,nose=cut<2.?L-s:999.,end=max(1.-smoothstep(3.,20.,tail),1.-smoothstep(4.,34.,nose));
+    float W=floor(w+.5+swell*2.6+(end>.55?1.:0.)+(nose<7.?1.:0.)),hw=W*.5;
     r=abs(k-(mod(W,2.)<.5?.5:0.))*c;
     bool twist=fract(vP.w)>.02&&abs(k-floor(sin(s*.42-vP.z*.42)*2.4+.5))<.5;
     if(r>=hw&&!twist)discard;
+    bool core=r<.6;
+    // поверх врагов остаётся только жила: видно, куда идёт луч, и видно, кто под ним
+    if(over>.5&&!core&&!(h>.3&&r<1.6))discard;
     vec3 hot=vCol*.5+vec3(.62,.95,.92);
-    col=mix(vCol*(.36+.44*flow),hot,(r<.6&&W>2.?.3+.35*flow:0.)+h*.72+swell*.45);
-    if(twist)col=mix(col,vec3(1.45,1.7,1.65),.75);
+    float spark=h*(r<1.6?1.:.35)*(1.-many*.14);
+    col=mix(vCol*(core?.52+.2*flow:.34+.16*flow),hot,clamp(spark*.8+end*(core?.75:.25)+swell*.32,0.,1.));
+    al=core||over>.5?1.:max(max(end,spark),swell)*.5+.5-many*.1;
+    if(twist){col=mix(col,vec3(1.45,1.7,1.65),.18+.6*end);al=1.;}
   }else if(kind==1.){
-    if(r>=.6||mod(s-vP.z,vP.w)>=2.)discard;
+    // p0 > 0 — только хвостики у концов длиной p0: кому луч приписан, видно, поле боя чистое
+    if(r>=.6||mod(s-vP.z,vP.w)>=2.||(vP.y>0.&&s>vP.y&&L-s>vP.y))discard;
   }else if(kind==2.){
     float u=mod(s-vP.z,9.);
     if(r>=max(.6,w*.5)||u<4.)discard;
@@ -115,7 +124,7 @@ void main(){
     if(q>.7&&mod(p.x+p.y,2.)<1.)discard;
   }
   if(hid>.5){if(mod(p.x+p.y,2.)<1.)discard;col*=.62;}
-  gl_FragColor=vec4(min(col,vec3(cap)),1.);
+  gl_FragColor=vec4(min(col,vec3(cap))*al,al);
 }`;
 export class Ribbons {
   pool: Pool;
@@ -126,8 +135,9 @@ export class Ribbons {
     private clock: Clocks,
   ) {
     this.pool = new Pool(fixed, ring, 16, [0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0]);
-    this.pool.layer(scene, material(VERT, FRAG, { hid: { value: 1 } }, { depthFunc: THREE.GreaterDepth }), 5);
-    this.pool.layer(scene, material(VERT, FRAG, { hid: { value: 0 } }), 6);
+    this.pool.layer(scene, material(VERT, FRAG, { hid: { value: 1 }, over: { value: 0 } }, { depthFunc: THREE.GreaterDepth }), 2.4);
+    this.pool.layer(scene, material(VERT, FRAG, { hid: { value: 0 }, over: { value: 0 } }), 2.5);
+    this.pool.layer(scene, material(VERT, FRAG, { hid: { value: 0 }, over: { value: 1 } }), 6);
   }
   /** Линия на этот кадр. */
   hold(a: THREE.Vector3, b: THREE.Vector3, c: RGB, width: number, kind: number, p0 = 0, p1 = 0, p2 = 0) {

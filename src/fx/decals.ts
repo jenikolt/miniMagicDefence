@@ -17,7 +17,7 @@ const SCENE = 64,
   HOLD = 460,
   RINGS = 60;
 const VERT = `
-attribute vec4 a0,a1,a2;
+uniform float over;attribute vec4 a0,a1,a2;
 varying vec2 vXZ;flat varying vec4 vC;flat varying vec4 vD; // vC: цвет, вид; vD: радиус, доля жизни, зерно, возраст
 flat varying vec4 vO; // vO: середина, за преградой ли
 ${GLSL}
@@ -25,7 +25,8 @@ ${FOE_VERT}
 void main(){
   float kind=mod(a2.w,64.),age=(mod(a2.w,128.)>=64.?clock.y:clock.x)-a0.w,life=a1.w,t=life<0.?a1.y:age/life;
   gl_Position=vec4(2.,2.,2.,1.);
-  if(life==0.||(life>0.&&(age<0.||t>=1.)))return;
+  // лежачее — под лучами и врагами; стоячее и «за преградой» — поверх
+  if(life==0.||(life>0.&&(age<0.||t>=1.))||(kind>=16.||a2.w>=128.)!=(over>.5))return;
   vC=vec4(a2.rgb,kind);vO=vec4(a0.xyz,a2.w>=128.?1.:0.);
   if(kind>=16.){
     if(kind<24.)stand(kind,t);else strip(kind,t);
@@ -47,8 +48,7 @@ ${MAGIC_SPOTS}
 ${FOE_SPOTS}
 void main(){
   float chk=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.);
-  // за холмом, утёсом или башней — через клетку: видно и след, и то, за чем он
-  if(vO.w>.5&&chk<1.)discard;
+  // vO.w — рисуем поверх преграды или толпы: каждый рисунок оставляет от себя только контур или кольцо, без заливки
   if(vC.w>=16.){
     vec3 k=vC.rgb;float o=0.;
     if(vC.w<24.)foeStand(vC.w,vXZ,vD,vO.xyz,k,o);else foeStrip(vC.w,vXZ,vD,k,o);
@@ -56,26 +56,31 @@ void main(){
   }
   if(any(lessThan(vXZ,vec2(0.)))||any(greaterThanEqual(vXZ,vec2(side))))discard;
   if(abs(texelFetch(high,ivec2(vXZ),0).r*255.*${RISE.toFixed(2)}-vO.y)>.3)discard;
+  // лёд, вал, трещины, гарь у обрыва и берега осыпаются рвано, а не по клетке
+  if(vC.w!=0.&&vC.w!=3.&&vC.w<8.){
+    vec2 q=clamp(vXZ+(vec2(noise(vXZ*4.3),noise(vXZ*4.3+19.))-.5)*.9,vec2(0.),vec2(side-1.));
+    if(abs(texelFetch(high,ivec2(q),0).r*255.*${RISE.toFixed(2)}-vO.y)>.3)discard;
+  }
   vec2 p=vXZ-vO.xz;float r=length(p),R=vD.x,t=vD.y;
   vec3 c=vC.rgb;float a=0.;
   if(vC.w==0.){
     float w=.05+.14*(1.-t);
+    if(vO.w>.5&&abs(r-R)>fwidth(r)*.8)discard;
     if(abs(r-R)<w){a=1.;c*=1.1-t*.5;if(t>.5&&chk<1.)discard;}
     else if(r<R&&r>R-.35*(1.-t)&&chk<1.)a=.45*(1.-t);
     else discard;
   }else if(vC.w==1.){
-    float a0=vD.z*1.05,h=0.;
-    for(int i=0;i<3;i++){float q=a0+float(i)*1.0472;h=max(h,abs(dot(p,vec2(cos(q),sin(q)))));}
-    float front=1.-smoothstep(.3,.42,t);
-    if(h>R)discard;
-    // грани: треугольная решётка, половина граней светлее
-    vec2 g=p*2.2;float x=g.x+vD.z*9.,y1=g.x*.5+g.y*.866,y2=g.x*-.5+g.y*.866;
-    vec3 f=vec3(fract(x),fract(y1),fract(y2));vec3 id=floor(vec3(x,y1,y2));
-    float cell=hash(id.xy+id.z*17.),edge=min(min(f.x,1.-f.x),min(min(f.y,1.-f.y),min(f.z,1.-f.z)));
-    if(R-h<.1*front+.03&&t<.55){a=1.;c=c*.6+vec3(.55,.7,.75)*front;}
-    else if(cell<(t-.35)*1.7)discard;
-    else if(edge<.07){a=.7*(1.-t);c*=.95;}
-    else {a=(cell>.6?.42:.2)*(1.-t);c*=.8;}
+    // наледь: край — неровные зубцы, внутри трещины и редкие светлые льдины; повтор на том же месте — только края
+    float sd=fract(vD.z),dim=floor(vD.z),an=(atan(p.y,p.x)/6.28318+.5)*13.,k0=floor(an),f0=abs(fract(an+sd*3.)-.5)*2.;
+    k0=floor(an+sd*3.);
+    float n=noise(vXZ*2.1+sd*31.),edge=R*min(1.,mix(.96,.72,f0)*(.82+.2*hash(vec2(mod(k0,13.),sd*77.)))+.12*n);
+    if(r>edge)discard;
+    float front=1.-smoothstep(.28,.45,t),e=crackle(vXZ*1.55+sd*9.),px=fwidth(r),k=1.-t,rim=edge-r;
+    if(n<(t-.45)*1.7||(t>.5&&chk<1.&&rim<R*.3))discard;
+    if(dim>2.5&&(rim>px*1.3||front<.05))discard; // поверх толпы — один зубчатый край, на миг
+    if(rim<px*(front>.3?2.2:1.2)){a=dim>1.?.5*k:min(1.,k*1.6);c=c*(.5+.3*k)+vec3(.45,.6,.65)*front;}
+    else if(e<.055&&dim<2.){a=.75*k/(1.+dim);c=c*.85+vec3(.2,.26,.28)*front;}
+    else{a=(e>.42?.5:.3)*k/(1.+dim*1.5);c*=.6;}
   }else if(vC.w>=3.&&vC.w<8.)magicSpot(vC.w,p,r,R,t,vD.z,vD.w,vXZ,chk,c,a);
   else if(vC.w>=8.)foeSpot(vC.w,p,r,R,t,vD.z,vXZ,chk,c,a);
   else{
@@ -102,7 +107,8 @@ export class Decals {
     private rnd: () => number,
   ) {
     this.pool = new Pool(fixed + HOLD, ring + RINGS, 12, [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0]);
-    this.pool.layer(scene, material(VERT, FRAG, { high: this.tex, side: this.side }, { side: THREE.DoubleSide }), 4);
+    this.pool.layer(scene, material(VERT, FRAG, { high: this.tex, side: this.side, over: { value: 0 } }, { side: THREE.DoubleSide }), 2.2);
+    this.pool.layer(scene, material(VERT, FRAG, { high: this.tex, side: this.side, over: { value: 1 } }, { side: THREE.DoubleSide }), 4);
   }
   level(l: Level) {
     if (this.side.value !== l.size) {
@@ -114,11 +120,12 @@ export class Decals {
     (this.high.image.data as Uint8Array).set(l.layers.height);
     this.high.needsUpdate = true;
   }
-  put(kind: number, x: number, y: number, z: number, r0: number, r1: number, c: RGB, life: number, delay = 0, scene = false) {
+  /** dim 0..3 — насколько бледнее: повтор на том же месте (лёд, вал). hid — поверх толпы, тонким контуром. */
+  put(kind: number, x: number, y: number, z: number, r0: number, r1: number, c: RGB, life: number, delay = 0, scene = false, dim = 0, hid = false) {
     const born = (scene ? this.clock.scene : this.clock.game) + delay;
-    this.write(this.pool.next(born + life, scene), kind + (scene ? SCENE : 0), x, y, z, born, r0, r1, this.rnd(), life, c);
+    this.write(this.pool.next(born + life, scene), kind + (scene ? SCENE : 0) + (hid ? HID : 0), x, y, z, born, r0, r1, this.rnd() * 0.99 + dim, life, c);
   }
-  /** Пятно на этот кадр: k 0..1 приходит в рисунок долей t; hid — рисовать поверх преграды, через клетку. */
+  /** Пятно на этот кадр: k 0..1 приходит в рисунок долей t; hid — рисовать поверх преграды, тонким контуром. */
   hold(kind: number, x: number, y: number, z: number, r: number, k: number, c: RGB, seed = 0, hid = false) {
     const o = this.pool.slot();
     if (o >= 0) this.write(o, kind + (hid ? HID : 0), x, y, z, 0, r, k, seed, -1, c);

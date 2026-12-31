@@ -94,6 +94,8 @@ export class Beams {
     // прилив читается из состояния: последнюю секунду спадает
     this.wire.swell = s.phase === 'over' ? 0 : clamp(s.tide, 0, 1);
     const run = (game > 0 ? game : dt * 0.3) * (1 + 0.8 * this.wire.swell);
+    this.wire.begin();
+    this.wire.plan = s.phase === 'calm' || this.wire.aiming || this.ctx.run.paused;
     this.bites(s);
     for (const c of s.crystals) this.ray(c, dt, time, run, s);
     for (const t of s.towers) this.crown(t);
@@ -116,6 +118,8 @@ export class Beams {
   /** Ближайшее к врагу место ломаной, в отрезках; −1 — луча нет. */
   private where(e: Enemy, out: THREE.Vector3) {
     const r = e.beam === null ? undefined : this.rays[e.beam];
+    // пьёт тот, кого видно: вольный строй сдвигает фигуру от места по правилам
+    const f = this.ctx.entities.enemy(e.id) ?? e;
     let best = -1,
       low = 1e9;
     if (r)
@@ -124,8 +128,8 @@ export class Beams {
           b = r.pos[i + 1],
           dx = b.x - a.x,
           dz = b.z - a.z,
-          t = clamp(((e.x - a.x) * dx + (e.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1),
-          d = Math.hypot(a.x + dx * t - e.x, a.z + dz * t - e.z);
+          t = clamp(((f.x - a.x) * dx + (f.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1),
+          d = Math.hypot(a.x + dx * t - f.x, a.z + dz * t - f.z);
         if (d >= low) continue;
         low = d;
         best = i + t;
@@ -221,7 +225,10 @@ export class Beams {
     if (r.flow < IDLE) {
       // полная башня — тихая нить; пустая без потока — редкие тусклые обрывки
       const full = !t || t.mana > t.maxMana * 0.9;
-      for (let i = 0; i < m - 1; i++) this.wire.line(r.pos[i], r.pos[i + 1], full ? MANA_DIM : DRY, 1, DOTS, 0, time * (full ? 2 : 5), full ? 6 : 13);
+      for (let i = 0; i < m - 1; i++) {
+        if (full) this.wire.thread(r.pos[i], r.pos[i + 1], MANA_DIM, time * 2, 6);
+        else this.wire.line(r.pos[i], r.pos[i + 1], DRY, 1, DOTS, 0, time * 5, 13);
+      }
       return;
     }
     const boost = t ? clamp(t.boost, 0, 1) : 0,
@@ -257,8 +264,8 @@ export class Beams {
         else if (bite <= i) this.wire.beam(a, b, MANA, thin, -f * rest - 0.01, r.phase - at, 0, this.k, this.of);
         else {
           this.bit.lerpVectors(r.pos[i], r.pos[i + 1], bite - i);
-          this.wire.beam(a, this.bit, MANA, w, f, r.phase - at, boost, this.k, this.of);
-          this.wire.beam(this.bit, b, MANA, thin, -f * rest - 0.01, r.phase - at - len * (bite - i), 0, this.k, this.of);
+          this.wire.beam(a, this.bit, MANA, w, f, r.phase - at, boost, this.k, this.of, 2);
+          this.wire.beam(this.bit, b, MANA, thin, -f * rest - 0.01, r.phase - at - len * (bite - i), 0, this.k, this.of, 1);
         }
       }
       at += len;

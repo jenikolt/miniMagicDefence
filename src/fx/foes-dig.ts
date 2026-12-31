@@ -26,7 +26,7 @@ export const SOIL: readonly RGB[] = [
   [0.14, 0.15, 0.13],
 ];
 const WARN: RGB = [1.55, 0.6, 0.13],
-  /** Бугор за преградой рисуется через клетку, поэтому ярче. */
+  /** От бугра за преградой остаётся контур, поэтому ярче. */
   BEHIND: RGB = [0.62, 0.32, 0.12],
   BLAST: RGB = [0.95, 0.36, 0.09];
 interface Track {
@@ -50,6 +50,8 @@ interface Exit {
   /** Ближайший: сколько клеток идти; меньшее время до выхода, 9 — никто ещё не дошёл. */
   far: number;
   rise: number;
+  /** Показан знаком поверх преграды и ещё не роет вверх. */
+  sign: boolean;
 }
 interface Hump {
   x: number;
@@ -61,7 +63,7 @@ interface Hump {
 type Ev<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;
 export class Digs {
   private tracks: Track[] = Array.from({ length: TRACKS }, () => ({ id: -1, x: new Float32Array(LINKS), z: new Float32Array(LINKS), a: new Float32Array(LINKS), head: 0, n: 0, left: 0, live: false, shown: true }));
-  private exits: Exit[] = Array.from({ length: EXITS }, () => ({ key: -1, x: 0, z: 0, n: 0, far: 0, rise: 9 }));
+  private exits: Exit[] = Array.from({ length: EXITS }, () => ({ key: -1, x: 0, z: 0, n: 0, far: 0, rise: 9, sign: false }));
   private humps: Hump[] = Array.from({ length: TRACKS + EXITS }, () => ({ x: 0, y: 0, z: 0, k: 0, big: 0 }));
   private e = 0;
   private h = 0;
@@ -133,6 +135,7 @@ export class Digs {
       q.n = 0;
       q.far = 99;
       q.rise = 9;
+      q.sign = false;
     }
     q.n++;
     q.far = Math.min(q.far, Math.hypot(q.x - x, q.z - z));
@@ -213,7 +216,12 @@ export class Digs {
         k = q.rise < 9 ? clamp(1 - q.rise / RISE_T, 0.02, 1) : 0,
         r = 0.58 + 0.06 * clamp(1 - q.far / 9, 0, 1) + 0.26 * k + 0.035 * Math.min(6, q.n - 1),
         hid = this.cover.hides(q.x, y + 0.1, q.z);
-      spots.hold(EXIT, q.x, y, q.z, r, k, WARN, (q.key * 0.618) % 1, hid);
+      // закрытый знак меньше клетки, и спящие соседи делят один: ряд меток вдоль стены не сливается в пояс
+      q.sign = hid && !k;
+      let same = false;
+      for (let j = 0; j < i && q.sign && !same; j++) same = this.exits[j].sign && Math.hypot(this.exits[j].x - q.x, this.exits[j].z - q.z) < 2.3;
+      if (same) q.sign = false;
+      else spots.hold(EXIT, q.x, y, q.z, hid ? 0.36 + 0.08 * k : r, k, WARN, (q.key * 0.618) % 1, hid);
       if (!k) continue;
       this.hump(q.x, q.z, k, 1.1 + 0.35 * k + 0.05 * Math.min(6, q.n - 1));
       if (rnd() < game * (5 + 16 * k) * this.rich) {

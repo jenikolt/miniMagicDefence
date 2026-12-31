@@ -1,55 +1,77 @@
-// Купол: гранёная полусфера из шестиугольных ячеек с юбкой до земли. Один вызов и одна программа на все купола; читается из State.
+// Купол: неровный кристалл из крупных граней с юбкой до земли, родня кристаллам замка. Один вызов и одна программа на все купола; читается из State.
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import { STEP, type Dome as Spell, type State } from '../sim/schema';
 import { BACK, groundY } from '../core/layout';
 import { DOME } from '../sim/numbers';
 import { MANA, MANA_HOT } from './colors';
-import { material } from './pool';
+import { GLSL, material } from './pool';
 /** Столько куполов сразу; граней у юбки. */
 const MANY = 4,
   RIM = 40;
 const VERT = `
 attribute vec3 bary;attribute vec4 info; // info: номер купола, высота над землёй, юбка, доля круга
 varying vec3 vB,vP,vG;flat varying vec3 vN;flat varying int vI;
-void main(){vB=bary;vP=position;vN=normal;vI=int(info.x);vG=info.yzw;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
+void main(){vB=bary;vP=position;vN=normal;vI=int(info.x);vG=info.yzw;
+  // дуга-часы ложится поверх ног толпы: сколько осталось, видно и в гуще
+  vec4 v=viewMatrix*vec4(position,1.);v.z+=info.z*1.6;gl_Position=projectionMatrix*v;}`;
 const FRAG = `
-uniform float cap,calm;
 uniform vec4 at[${MANY}],life[${MANY}],hit[${MANY}]; // at: середина, радиус; life: осталось, возраст, доля времени; hit: направление удара, возраст удара
 uniform vec3 cool,hot;
 varying vec3 vB,vP,vG;flat varying vec3 vN;flat varying int vI;
+${GLSL}
 void main(){
   vec4 A=at[vI],L=life[vI],H=hit[vI];
-  float chk=mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.),skirt=vG.y,up=(vP.y-A.y)/A.w;
-  bool back=dot(vN,vec3(${BACK.map(v => v.toFixed(4)).join(',')}))<0.;
-  // вырастает от земли
-  float grow=L.y/.4*1.15,edge=grow-up;
+  vec2 g=floor(gl_FragCoord.xy);
+  float chk=mod(g.x+g.y,2.),skirt=vG.y,up=(vP.y-A.y)/A.w,id=hash(floor(vN.xz*37.)+floor(vN.y*53.)),face=dot(vN,vec3(${BACK.map(v => v.toFixed(4)).join(',')}));
+  bool back=face<0.;
+  // вырастает от земли гранями, а не ровным срезом
+  float grow=L.y/.4*1.35,edge=grow-up-id*.2;
   if(edge<0.)discard;
-  bool lead=edge<.09&&grow<1.15;
-  // последняя секунда: ячейки мигают
-  float warn=L.x<1.?step(.5,fract(L.x*(calm>.5?2.:5.))):1.;
-  // удар: волна по граням от места, куда пришлось
-  float s=distance((vP-A.xyz)/A.w,H.xyz),w=H.w,wave=w<.6?max(0.,1.-abs(s-w*3.6)/.28)*(1.-w/.6):0.,all=w<.1&&calm<.5?1.:0.;
-  float a=max(vB.x,max(vB.y,vB.z)),c=min(vB.x,min(vB.y,vB.z)),e=a-(1.-a-c),px=fwidth(e),rib=fwidth(vG.z*20.);
-  bool line=skirt<.5?e<px*.8:fract(vG.z*20.)<rib*.9;
-  vec3 col=cool;
-  // край у земли — часы купола: яркая дуга убывает
-  if(vG.x<.09)col=vG.z<L.z?hot:cool*.4;
-  else if(lead)col=hot;
-  else if(wave>.35&&(calm<.5||chk<1.))col=mix(cool,calm>.5?hot:vec3(1.8),wave);
-  else if(line){
-    if((back||warn<.5)&&chk<1.)discard;
-    col=(back?cool*.38:mix(cool*.8,hot,.35))*(warn<.5?.6:1.);
-    if(all>.5)col=hot;
-  }else{
-    // грани: блик на обращённых к небу и редкая сетка, чтобы бой под куполом был виден
-    vec2 q=mod(floor(gl_FragCoord.xy),4.);
-    bool fill=!back&&dot(vN,normalize(vec3(-.55,.75,.35)))>.93&&chk<1.,thin=!back&&q.x==0.&&q.y==(mod(floor(gl_FragCoord.x),8.)<4.?0.:2.);
-    if(warn<.5||!(fill||thin||(all>.5&&chk<1.)))discard;
-    col=fill?cool*.75:cool*.5;
+  bool lead=edge<.1&&grow<1.35;
+  // край у земли — часы купола: яркая дуга убывает, пройденное — редкие осколки
+  if(vG.x<.1){
+    bool on=vG.z<L.z;
+    if(!on&&fract(vG.z*40.)>.35)discard;
+    gl_FragColor=vec4(min(on?hot:cool*.4,vec3(cap)),1.);return;
   }
-  gl_FragColor=vec4(min(col,vec3(cap)),1.);
+  // последняя секунда: грани мигают и осыпаются
+  float warn=L.x<1.?step(.5,fract(L.x*(calm>.5?2.:5.))):1.;
+  if(L.x<1.&&id>L.x*1.4)discard;
+  // удар: волна по граням от места, куда пришлось
+  float s=distance((vP-A.xyz)/A.w,H.xyz),w=H.w,wave=w<.6?max(0.,1.-abs(s-w*3.6)/.3)*(1.-w/.6):0.,all=w<.1&&calm<.5?1.:0.;
+  float c=min(vB.x,min(vB.y,vB.z)),px=fwidth(c);
+  // светлота грани: наклон к свету и своя примесь; четыре ступени густоты точек вместо гладкой заливки
+  float lit=dot(vN,normalize(vec3(-.55,.75,.35)))*.6+id*.62+wave*1.1+all*.5,shard=dot(vB,vec3(.2,.55,.95))+hash(floor(g/3.))*.12;
+  bool rim=skirt<.5&&c<px*.75;
+  vec3 col=cool;float a=0.;
+  if(back){
+    // дальняя стенка — только редкие рёбра
+    if(!rim||chk<1.||id<.45)discard;
+    col=cool*.4;a=1.;
+  }else if(lead){col=hot;a=1.;
+  }else if(rim){
+    // рёбра гранёные, с просветами: у светлой грани ярче
+    if(hash(floor(vec2(max(vB.x,max(vB.y,vB.z))*9.,id*50.)))<.3-wave)discard;
+    col=mix(cool*.55,hot*.8,clamp(lit-.35,0.,1.));a=1.;
+  }else{
+    // блик — ступень вдоль грани; остальное сквозное: бой под куполом виден
+    float q=lit+(shard>.72?.28:0.);
+    if(q>1.12){a=.32;col=mix(cool,hot,.45);}
+    else if(q>.86){a=.17;col=cool;}
+    else if(q>.55){a=.08;col=cool*.9;}
+    else if(face<.42){a=.15;col=cool*.7;}
+    else discard;
+  }
+  if(warn<.5)a*=.45;
+  if(wave>.35)col=mix(col,calm>.5?hot:vec3(1.7),wave*.8);
+  gl_FragColor=vec4(min(col,vec3(cap))*a,a);
 }`;
+/** Сдвиг вершины: по её месту, поэтому у соседних граней он общий. */
+const jit = (p: THREE.Vector3, k: number) => {
+  const q = Math.sin(Math.round(p.x * 50) * 12.9 + Math.round(p.y * 50) * 78.2 + Math.round(p.z * 50) * 37.7 + k * 9.1) * 43758.5;
+  return (q - Math.floor(q) - 0.5) * 0.3;
+};
 export class Domes {
   private geo = new THREE.BufferGeometry();
   private mesh: THREE.Mesh;
@@ -110,7 +132,7 @@ export class Domes {
       nor: number[] = [],
       bar: number[] = [],
       inf: number[] = [],
-      ball = new THREE.IcosahedronGeometry(1, 2).getAttribute('position'),
+      ball = new THREE.IcosahedronGeometry(1, 1).getAttribute('position'),
       v = [0, 1, 2].map(() => new THREE.Vector3()),
       nn = new THREE.Vector3(),
       TAU = Math.PI * 2;
@@ -123,8 +145,14 @@ export class Domes {
         v.forEach((p, j) => p.fromBufferAttribute(ball, k + j));
         if (v.every(p => p.y < 0.02)) continue;
         for (const p of v)
-          if (p.y < 0) {
+          if (p.y < 0.02) {
             p.y = 0;
+            p.normalize();
+          } else {
+            // грани разной величины, но оболочка почти круглая: радиус защиты честный
+            nn.set(jit(p, 1), jit(p, 2) * 0.6, jit(p, 3));
+            p.add(nn);
+            p.y = Math.max(0.12, p.y);
             p.normalize();
           }
         nn.copy(v[0]).add(v[1]).add(v[2]).normalize();

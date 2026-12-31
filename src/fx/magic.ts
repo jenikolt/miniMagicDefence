@@ -74,10 +74,18 @@ export class Magic {
     steps(level, x, z, r, h => {
       this.spots.put(CRATER, x, h, z, r * 0.95, r * 0.95, EMBER, 5);
       this.spots.put(RING, x, h, z, 0.5, r, EMBER, 0.4);
+      this.spots.put(RING, x, h, z, 0.5, r, EMBER, 0.4, 0, false, 0, true);
     });
     sp.floor = y;
     sp.brush(STAR, [1.8, 1.25, 0.5], 0.14, 71, 31);
     sp.put(x, y + 0.5, z, 0, 0, 0);
+    // взрыв накрывает толпу на миг, дальше горит под ногами: видно и удар, и кто уцелел
+    sp.brush(FIRE, WHITE, 0.3, 21, 13, -3, 3, false, false);
+    for (let i = Math.ceil(9 * rich); i > 0; i--) {
+      const a = i * 2.4,
+        v = r * 2.4 * Math.sqrt(i / 9);
+      sp.put(x, y + 0.6, z, Math.sin(a) * v, 2.5 + rnd() * 2, Math.cos(a) * v, 0, 0.3, 0.7 + rnd() * 0.5);
+    }
     sp.brush(FIRE, WHITE, 0.65, 19, 27, -2.4, 3.5);
     for (let i = Math.ceil(20 * rich); i > 0; i--) {
       const a = rnd() * 6.28,
@@ -87,7 +95,7 @@ export class Magic {
     for (let i = Math.ceil(26 * rich); i > 0; i--) {
       const a = rnd() * 6.28,
         v = 1.5 + rnd() * 3;
-      sp.brush(CLOD, i % 2 ? CLAY : CLAY_DARK, 1.1, i % 3 ? 5 : 7, 4, 11);
+      sp.brush(CLOD, i % 2 ? CLAY : CLAY_DARK, 1.1, i % 3 ? 5 : 7, 4, 11, 0, false, i % 2 > 0);
       sp.put(x, y + 0.3, z, Math.sin(a) * v, 3.5 + rnd() * 4.5, Math.cos(a) * v, 0, 0, 0.7 + rnd() * 0.5);
     }
     sp.brush(SPARKLE, EMBER, 1.2, 3, 1, 5, 0.8);
@@ -96,6 +104,9 @@ export class Magic {
         v = 2 + rnd() * 4;
       sp.put(x, y + 0.3, z, Math.sin(a) * v, 2 + rnd() * 5, Math.cos(a) * v, 0, 0, 0.6 + rnd() * 0.7);
     }
+    // столб дыма над местом: узкий, поверх голов
+    sp.brush(PUFF, SMOKE, 1.5, 8, 17, -2.4, 1, false, false);
+    for (let i = 0; i < 4; i++) sp.put(x, y + 1.2 + i * 0.35, z, 0.2, 1.6, -0.2, 0.12 + i * 0.09);
     sp.brush(PUFF, SMOKE, 1.9, 11, 25, -1.1, 1.4);
     for (let i = Math.ceil(9 * rich); i > 0; i--) sp.put(x + rnd() - 0.5, y + 0.5, z + rnd() - 0.5, (rnd() - 0.5) * 2, 1 + rnd() * 2, (rnd() - 0.5) * 2, 0.15 + rnd() * 0.25);
     this.later.add(this.clock.game, x, y + 1.2, z, LIGHT_OF.flame, 3.4, 0.8, 0);
@@ -109,7 +120,10 @@ export class Magic {
       when = (q: number) => ((1 - Math.sqrt(1 - Math.min(1, q))) / 3.2) * QUAKE_LIFE;
     this.ctx.marks.add('crack', x, z, r * 0.9, 0.55);
     if (!this.ctx.stage.sees(x, z, r + 1)) return;
-    steps(level, x, z, r, h => this.spots.put(QUAKE, x, h, z, r, r, DEEP_HOT, QUAKE_LIFE));
+    steps(level, x, z, r, h => {
+      this.spots.put(QUAKE, x, h, z, r, r, DEEP_HOT, QUAKE_LIFE);
+      this.spots.put(QUAKE, x, h, z, r, r, DEEP_HOT, QUAKE_LIFE, 0, false, 1, true);
+    });
     clods(this.ctx, sp, rnd, x, z, r, Math.ceil(56 * this.rich), when, 1.8);
     for (let i = Math.ceil(18 * this.rich); i > 0; i--) {
       const a = rnd() * 6.28,

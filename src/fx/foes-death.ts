@@ -33,12 +33,13 @@ export class Deaths {
       n = this.take(Math.ceil(9 * big * this.rich));
     if (!n) return;
     sp.floor = g;
-    this.how(e, n, y, big);
-    this.who(e, y, g, under);
+    // рассыпается там, где его видели, а не там, где его числили правила
+    const at = f && !under ? f : e;
+    this.how(e, at.x, at.z, n, y, big);
+    this.who(e, at.x, at.z, y, g, under);
   }
-  private how(e: Death, n: number, y: number, big: number) {
-    const { sp, burst } = this,
-      { x, z } = e;
+  private how(e: Death, x: number, z: number, n: number, y: number, big: number) {
+    const { sp, burst } = this;
     switch (e.by) {
       case 'spark':
         sp.brush(SPARKLE, SPARK, 0.55, 3, 1, 8, 2);
@@ -82,9 +83,8 @@ export class Deaths {
         burst(n >> 1, x, y, z, 1.4, 1);
     }
   }
-  private who(e: Death, y: number, g: number, under: boolean) {
+  private who(e: Death, x: number, z: number, y: number, g: number, under: boolean) {
     const { sp, burst, rich } = this,
-      { x, z } = e,
       many = (n: number) => Math.ceil(n * rich);
     switch (e.kind) {
       case 'armor':

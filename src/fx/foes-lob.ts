@@ -26,6 +26,9 @@ export class Lobs {
   private z = new Float32Array(MANY);
   private blocked = new Uint8Array(MANY);
   private seen = new Uint8Array(MANY);
+  /** Осадный стоит не там, где его числят правила: камень вылетает из его ложки. */
+  private dx = new Float32Array(MANY);
+  private dz = new Float32Array(MANY);
   private n = 0;
   constructor(
     private ctx: Ctx,
@@ -53,10 +56,10 @@ export class Lobs {
         y1 = g + (castle ? 1.7 : 0.8),
         far = OUT / (Math.hypot(l.x - l.x0, l.z - l.z0) || 1),
         q = far + (1 - far) * k,
-        x = l.x0 + (l.x - l.x0) * q,
-        z = l.z0 + (l.z - l.z0) * q,
         y = y0 + (y1 - y0) * k + ARC * 4 * k * (1 - k);
-      let i = 0;
+      let i = 0,
+        x = l.x0 + (l.x - l.x0) * q,
+        z = l.z0 + (l.z - l.z0) * q;
       while (i < this.n && this.ids[i] !== l.id) i++;
       if (i === this.n && this.n < MANY) {
         this.n++;
@@ -65,8 +68,16 @@ export class Lobs {
         this.y[i] = y1;
         this.z[i] = l.z;
         this.blocked[i] = 0;
+        const f = ctx.entities.enemy(l.enemy),
+          near = f && Math.hypot(f.x - l.x0, f.z - l.z0) < 2;
+        this.dx[i] = near ? f.x - l.x0 : 0;
+        this.dz[i] = near ? f.z - l.z0 : 0;
       }
-      if (i < this.n) this.seen[i] = 1;
+      if (i < this.n) {
+        this.seen[i] = 1;
+        x += this.dx[i] * (1 - k);
+        z += this.dz[i] * (1 - k);
+      }
       if (!ctx.stage.sees(x, z, 4) && !ctx.stage.sees(l.x, l.z, 1)) continue;
       // одна метка на цель: у ближнего снаряда
       let first = true;
@@ -91,6 +102,8 @@ export class Lobs {
       this.z[i] = this.z[j];
       this.blocked[i] = this.blocked[j];
       this.seen[i] = this.seen[j];
+      this.dx[i] = this.dx[j];
+      this.dz[i] = this.dz[j];
     }
   }
   /** Камень раскололся: о постройку или о купол, тогда выше и без следа на земле. */
