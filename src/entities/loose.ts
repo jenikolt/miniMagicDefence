@@ -5,6 +5,8 @@ import type { Layer } from '../sim/schema';
 export interface Loose {
   id: number;
   kind: string;
+  /** Вожак: рядовые расступаются перед ним, сам идёт точно по правилам. */
+  big: boolean;
   layer: Layer;
   /** Место по правилам. */
   rx: number;
@@ -38,7 +40,7 @@ const REACH = 1.5,
   WIDE = 27,
   DEEP = 19,
   /** Крупные просят больше. */
-  BULK: Record<string, number> = { armor: 1.2, siege: 1.35, pack: 0.85, infantry: 0.95 },
+  BULK: Record<string, number> = { armor: 1.2, siege: 1.35, pack: 0.85, infantry: 0.95, warlord: 2.1, brood: 2.4, wyrm: 2.2, mole: 2.4 },
   PUSH = 0.11, // клеток за шаг при полном наложении
   HOME = 0.03, // доля сдвига, которая возвращается за шаг
   /** Быстрее этого никто не отходит вбок, клеток за шаг: идущий и стоящий. */
@@ -78,7 +80,7 @@ export class Crowd {
       }
       const x = f.rx + f.ox,
         z = f.rz + f.oz,
-        bulk = (BULK[f.kind] ?? 1) * f.room,
+        bulk = (BULK[f.kind] ?? 1) * (f.big ? 1 : f.room),
         air = f.layer === 'air',
         x0 = cell(x - 1),
         x1 = cell(x + 1),
@@ -92,12 +94,13 @@ export class Crowd {
           for (let j = head[cz * S + cx]; j >= 0; j = link[j]) {
             if (j === i) continue;
             const q = list[j];
-            if ((q.layer === 'air') !== air) continue;
-            const w = (bulk + (BULK[q.kind] ?? 1) * q.room) / 2,
+            if ((q.layer === 'air') !== air || (f.big && !q.big)) continue;
+            const w = (bulk + (BULK[q.kind] ?? 1) * (q.big ? 1 : q.room)) / 2,
               dx = x - q.rx - q.ox,
               dz = z - q.rz - q.oz;
             let u = ((dx - dz) * 20) / (WIDE * w),
-              v = ((dx + dz) * 10) / (DEEP * w);
+              // перед вожаком (ближе к зрителю) расступаются шире: видно его до пояса и ниже
+              v = ((dx + dz) * 10) / (DEEP * w * (q.big && !f.big && dx + dz > 0 ? 1.5 : 1));
             const d = Math.sqrt(u * u + v * v);
             if (d >= 1.25) continue;
             near++;
@@ -118,8 +121,8 @@ export class Crowd {
         // идущий то нагоняет соседей, то отстаёт; стоящий никуда не гуляет
         a = f.way * 0.8 + f.id * 2.4,
         b = (f.id >> 2) * 2.4,
-        hx = Math.sin(a) * ROAM + Math.sin(b) * BAND,
-        hz = Math.cos(a * 0.73) * ROAM + Math.cos(b * 1.7) * BAND;
+        hx = f.big ? 0 : Math.sin(a) * ROAM + Math.sin(b) * BAND,
+        hz = f.big ? 0 : Math.cos(a * 0.73) * ROAM + Math.cos(b * 1.7) * BAND;
       // экран → мир: вбок (1, −1), вглубь (1, 1)
       let vx = (hx - f.ox) * HOME + (pu + pv) * s,
         vz = (hz - f.oz) * HOME + (pv - pu) * s;

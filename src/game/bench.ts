@@ -3,7 +3,7 @@
 import type { Ctx, Level, Sim } from '../core/types';
 import type { State } from '../sim/schema';
 import type { Shell } from '../ui';
-import { createSim } from '../sim';
+import { createSim, liftState } from '../sim';
 import { btn, el, esc, fmt, plural } from '../ui/dom';
 import { canShare, logText, saveLog, shareLog, type Row, type Run } from './benchlog';
 /** Снимки готовит qa/late.mjs --bench: партии умелого бота в самой гуще. */
@@ -17,7 +17,8 @@ const FIGHTS = [
 export function openFight(j: { level: Level; state: State }): Sim {
   const l = { ...j.level, layers: { ...j.level.layers } };
   for (const k in l.layers) (l.layers as any)[k] = Uint8Array.from((l.layers as any)[k]);
-  return createSim(l, j.state);
+  // снимок мог остаться от прошлой версии правил
+  return createSim(l, liftState(j.state)!);
 }
 export interface Score {
   /** Кадров в секунду, миллисекунды обычного (середина) и плохого (5 % худших) кадра, самый долгий. */

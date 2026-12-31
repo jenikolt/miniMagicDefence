@@ -17,7 +17,7 @@ export function lateText(seed, wave) {
   return readFileSync(f, 'utf8');
 }
 /** Код для страницы: открыть снимок. */
-export const OPEN_LATE = `(j=>{const P=__mmd,l=j.level;for(const k in l.layers)l.layers[k]=Uint8Array.from(l.layers[k]);const s=P.createSim(l,j.state);P.ctx.use(s);return s})`;
+export const OPEN_LATE = `(j=>{const P=__mmd,l=j.level;for(const k in l.layers)l.layers[k]=Uint8Array.from(l.layers[k]);const s=P.createSim(l,P.liftState(j.state));P.ctx.use(s);return s})`;
 
 export async function job(M, { seed, wave, bot }) {
   const level = M.makeLevel(seed), sim = M.createSim(level), s = sim.state, think = makeBot(M, sim, BOTS[bot], seed), c = level.castle, tail = [];

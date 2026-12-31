@@ -16,7 +16,7 @@ import { createFx } from '../fx';
 import { createAudio } from '../audio';
 import { createUI } from '../ui';
 import { createGame } from '../game';
-import { createSim, makeLevel, crowd } from '../sim';
+import { createSim, liftState, makeLevel, crowd } from '../sim';
 
 export async function boot(canvas: HTMLCanvasElement) {
   const params = new URLSearchParams(location.search),
@@ -176,6 +176,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     THREE,
     makeLevel,
     createSim,
+    liftState,
     crowd: (s: Sim, n: number, kinds?: EnemyKind[]) => crowd(s.state, s.level, n, 6, 17, kinds),
     tick: step,
     draw,

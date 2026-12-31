@@ -7,7 +7,7 @@ export function createEntities(ctx: Ctx): Entities {
   const roofs = new Roofs(ctx),
     foes = new Foes(ctx, roofs),
     builds = new Builds(ctx, roofs),
-    bars = new Bars(ctx);
+    bars = new Bars(ctx, id => builds.headroom(id));
   return {
     level() {
       // сначала постройки: летуны держатся над крышами
