@@ -9,7 +9,6 @@ const span = (a: number, b: number) => a + Math.random() * (b - a);
 export const HEAT = { up: 7 / 12, low: 0.55, grow: 0.75, needle: 14 / 12 } as const;
 /** Подпись сочетания: каждая не чаще, с. Под ней идёт сам выстрел, поэтому бой ей не уступает. */
 const SIGN = { gap: 0.5, gain: 1.15, first: 1.7 } as const;
-/** Запись выстрела: у башни с путём своя. */
 export const shotName = (kind: string, path: Path | null | undefined) => (path ? `${kind}_${path}` : kind) as RecordName;
 /** Веер — ля и фа по сторонам от ре обычного Луча: трезвучие вместо одной ноты. Ведёт себя как одна петля. */
 export class Fan {

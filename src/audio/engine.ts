@@ -58,7 +58,6 @@ function valley(ac: BaseAudioContext, sec: number) {
 }
 export class Engine {
   readonly bus: Record<Bus, GainNode>;
-  /** Сюда играет музыка. */
   readonly music: GainNode;
   /** Музыка для прослушивания: мимо уступок. */
   readonly soloMusic: GainNode;
@@ -145,7 +144,6 @@ export class Engine {
     this.bus.solo.disconnect();
     for (const n of this.ways[b === 'mob' || b === 'hurt' ? 'mob' : b === 'main' ? 'main' : 'ui']) this.bus.solo.connect(n);
   }
-  /** Оборвать всё на шине. */
   quiet(b: Bus) {
     for (const v of this.voices) if (v.bus === b) this.hush(v);
   }
@@ -278,7 +276,6 @@ export class Engine {
     v.g.gain.setTargetAtTime(0, now, tau);
     v.src.stop(now + tau * 7.5);
   }
-  /** Начатый звук name больше не нужен: гаснет за tau. */
   stop(name: string, tau: number) {
     for (const v of this.voices) if (v.name === name && v.bus !== 'solo') this.hush(v, tau);
   }
