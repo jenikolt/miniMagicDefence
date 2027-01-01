@@ -3,7 +3,7 @@ import type { Ctx, Level, Part, Sim } from '../core/types';
 import type { Stage } from '../core/stage';
 import type { Shell } from '../ui';
 import { bindInput } from '../core/input';
-import { createSim, makeLevel, roaming } from '../sim';
+import { createSim, makeLevel, makeWild } from '../sim';
 import { createHud } from '../ui/hud';
 import { btn, el } from '../ui/dom';
 import { endingView } from '../ui/ending';
@@ -107,7 +107,9 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   const roll = () => Math.floor(Math.random() * 1e6) + 1,
     fresh = (l: Level) => run(createSim(l), false),
     /** Сразу партия на карте с этим зерном: снимки и проверки. */
-    begin = (seed = roll(), lesson = false, roam = false) => fresh(roam ? roaming(makeLevel(seed, lesson)) : makeLevel(seed, lesson));
+    begin = (seed = roll(), lesson = false, roam = false) => fresh(roam ? makeWild(seed) : makeLevel(seed, lesson)),
+    /** У каждого режима своя долина на то же зерно. */
+    land = (roam: boolean, seed = roll()) => (roam ? makeWild(seed) : makeLevel(seed));
   /** Начатую на этой карте партию молча не стираем. */
   function start(l: Level, cancel: () => void) {
     const old = vault.games.find(g => g.id === mapId(l) && g.state);
@@ -116,8 +118,8 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     confirm(ui, 'Начать заново?', `На этой карте уже есть партия${old.state!.wave ? `, волна ${old.state!.wave}` : ''}. Новая займёт её место.`, 'Начать заново', () => fresh(l));
   }
   const records = { best: (l: Level) => vault.top(mapId(l)), all: (roam: boolean) => vault.best(roam) },
-    pick = (cancel: () => void) => chooser(ui, { level: makeLevel(roll()), ...records, next: () => makeLevel(roll()), play: l => start(l, cancel), cancel }),
-    replay = (l: Level, cancel: () => void) => chooser(ui, { level: l, ...records, next: null, play: q => start(q, cancel), cancel }),
+    pick = (cancel: () => void) => chooser(ui, { level: makeLevel(roll()), ...records, land, other: true, play: l => start(l, cancel), cancel }),
+    replay = (l: Level, cancel: () => void) => chooser(ui, { level: l, ...records, land, other: false, play: q => start(q, cancel), cancel }),
     resume = (g: Game) => run(createSim(g.level, g.state!), true),
     /** Первая партия — на учебной карте. */
     newGame = (cancel: () => void) => (taught.get() || vault.games.length || vault.maps.length ? pick(cancel) : begin(undefined, true)),

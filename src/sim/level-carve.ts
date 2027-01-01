@@ -1,6 +1,6 @@
 // Из замысла в матрицы: земля → утёсы → ближние холмы → дальние у настоящих дорог → тропы → украшения.
 import { Field } from './field';
-import { SIZE, type Mound, type Plan } from './level-plan';
+import { type Mound, type Plan } from './level-plan';
 import { crestOf } from './migrate';
 import { CASTLE, CRAG, LEVEL_V, type Cell, type Hill, type LayerName, type Level } from './schema';
 export const LAYERS: LayerName[] = ['height', 'ground', 'moveCost', 'rock', 'build', 'decor'];
@@ -14,9 +14,10 @@ const CORE = 1.25,
   SLOPE = 1.05,
   STEEP = 0.5,
   RING = (CASTLE >> 1) + 1,
-  M = SIZE / 2,
-  id = (x: number, z: number) => z * SIZE + x,
-  cheb = (x: number, z: number) => Math.max(Math.abs(x - M), Math.abs(z - M));
+  frame = (S: number) => {
+    const M = S / 2;
+    return { M, id: (x: number, z: number) => z * S + x, cheb: (x: number, z: number) => Math.max(Math.abs(x - M), Math.abs(z - M)) };
+  };
 
 const core = (p: Mound) => CORE + p.slots * 0.3,
   /** Полуширина вершины в направлении a: холм — овал, вытянутый в long раз по turn. */
@@ -28,7 +29,8 @@ const core = (p: Mound) => CORE + p.slots * 0.3,
 export const hides = (h: number, y: number) => (h - y) * 1.225;
 
 export function carve(seed: number, plan: Plan, R: () => number): Level {
-  const S = SIZE,
+  const S = plan.size,
+    { M, id, cheb } = frame(S),
     layers = Object.fromEntries(LAYERS.map(n => [n, new Uint8Array(S * S)])) as Level['layers'],
     { height, ground, moveCost, rock, build } = layers,
     hills: Hill[] = [],
@@ -202,12 +204,39 @@ export function carve(seed: number, plan: Plan, R: () => number): Level {
         break;
       }
   };
+  // каждый следующий встаёт туда, где дальше всего от остальных: пустых углов не остаётся
+  const evenly = (count: number, crag: boolean) => {
+    for (let k = 0; k < count; k++) {
+      let best: Mound | null = null,
+        top = 0;
+      for (let t = 0, ok = 0; t < 90 && ok < 14; t++) {
+        const p: Mound = {
+            x: 5 + R() * (S - 10),
+            z: 5 + R() * (S - 10),
+            height: crag ? CRAG : R() < plan.tall ? 2 + Math.floor(R() * 1.5) : 1,
+            slots: crag ? 0 : 1 + Math.floor(R() * 2.6),
+            long: 1 + R() * (crag ? 0.9 : 0.4),
+            turn: R() * Math.PI,
+            crag,
+          },
+          home = Math.hypot(p.x - M, p.z - M);
+        // стартовому месту нужны и холмы рядом, и чистое небо
+        if (crag && home < 10) continue;
+        if (!fits(p, crag ? 3 : 2)) continue;
+        ok++;
+        const gap = Math.min(99, ...mounds.filter(q => q.crag === crag).map(q => Math.hypot(p.x - q.x, p.z - q.z)));
+        if (gap > top) [top, best] = [gap, p];
+      }
+      if (best) raise(best);
+    }
+  };
   // скальный венец стоит снаружи ближних холмов, одинокий утёс — где угодно
-  if (plan.face === 'crags') (inner(), cliffs());
+  if (plan.even) (evenly(plan.crags, true), inner(), evenly(plan.even - mounds.filter(q => !q.crag).length, false));
+  else if (plan.face === 'crags') (inner(), cliffs());
   else (cliffs(), inner());
   // дальние стерегут настоящие дороги: по одному на вход, остальные — где придётся
   const ways = roads();
-  for (let k = 0; k < Math.max(plan.far, ways.length); k++)
+  for (let k = 0; !plan.even && k < Math.max(plan.far, ways.length); k++)
     for (let t = 0; t < 22; t++) {
       const p: Mound = {
           x: 0,
@@ -250,7 +279,7 @@ export function carve(seed: number, plan: Plan, R: () => number): Level {
       if (height[k] >= 3) rock[k] = 1;
     }
   for (const h of hills) for (const c of h.slots) build[id(c.x, c.z)] = 2;
-  dress(level, R);
+  dress(level, R, !!plan.even);
   return level;
 }
 
@@ -262,17 +291,19 @@ function pockets(f: Field, moveCost: Uint8Array) {
 }
 
 /** Украшения: рощи у края, кусты и валуны в поле, руины, камыш на болоте и у воды, скалы на утёсах. */
-function dress(l: Level, R: () => number) {
-  const S = SIZE,
+function dress(l: Level, R: () => number, even: boolean) {
+  const S = l.size,
+    { M, id, cheb } = frame(S),
+    far = (a: number, b: number) => (even ? 7 + R() * (S / 2 - 3) : a + R() * b),
     { height, ground, moveCost, build, decor } = l.layers,
-    groves = Array.from({ length: 9 }, () => {
+    groves = Array.from({ length: even ? 20 : 9 }, () => {
       const a = R() * Math.PI * 2,
-        r = 19 + R() * 6;
+        r = far(19, 6);
       return { x: M + Math.cos(a) * r, z: M + Math.sin(a) * r, r: 2 + R() * 3 };
     }),
-    ruins = Array.from({ length: 2 }, () => {
+    ruins = Array.from({ length: even ? 5 : 2 }, () => {
       const a = R() * Math.PI * 2,
-        r = 10 + R() * 8;
+        r = far(10, 8);
       return { x: M + Math.cos(a) * r, z: M + Math.sin(a) * r };
     }),
     shades = (x: number, z: number) =>

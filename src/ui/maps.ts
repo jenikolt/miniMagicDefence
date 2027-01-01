@@ -1,6 +1,5 @@
 // Карточка карты перед партией и список сохранённого. Что делать с выбором, решает игра.
 import type { Level } from '../sim/schema';
-import { roaming } from '../sim';
 import { mapName, mapNotes } from '../game/content';
 import type { Best, Game, SavedMap } from '../game/vault';
 import type { Shell } from './index';
@@ -24,8 +23,8 @@ export function confirm(ui: Shell, title: string, body: string, yes: string, on:
     el('div', 'acts', esc(btn('Оставить', () => m.close())), btn(yes, () => (m.close(), on()), 'danger')),
   );
 }
-/** Карта перед партией. next — предложить другую (нет — карта уже выбрана); best — рекорд карты, all — общий рекорд режима. */
-export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best | null; all: (roam: boolean) => Best; next: (() => Level) | null; play: (l: Level) => void; cancel?: () => void }) {
+/** Карта перед партией. land — долина для режима на это зерно (без зерна — любая), other — можно ли просить другую; best — рекорд карты, all — общий рекорд режима. */
+export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best | null; all: (roam: boolean) => Best; land: (roam: boolean, seed?: number) => Level; other: boolean; play: (l: Level) => void; cancel?: () => void }) {
   let level = o.level;
   const pic = el('div', 'pic'),
     name = el('h2'),
@@ -34,7 +33,8 @@ export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best |
     about = el('p', 'mode-about'),
     modes = ([false, true] as const).map(roam => {
       const b = btn(roam ? 'Кочующий замок' : 'Оборона', () => {
-        level = roaming(level, roam);
+        if (roam === !!level.mission.roam) return;
+        level = roam === !!o.level.mission.roam && level.seed === o.level.seed ? o.level : o.land(roam, level.seed);
         show();
       }, 'mode');
       b.setAttribute('role', 'radio');
@@ -43,7 +43,7 @@ export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best |
     pick = el('div', 'modes', ...modes),
     go = btn('Оборонять', () => (m.close(), o.play(level))),
     other = btn('Другая карта', () => {
-      level = roaming(o.next!(), !!level.mission.roam);
+      level = o.land(!!level.mission.roam);
       show();
     }, ''),
     back = esc(btn('Назад', () => (m.close(), o.cancel?.()), 'quiet'));
@@ -59,7 +59,7 @@ export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best |
       b.setAttribute('aria-checked', String(!!i === roam));
       b.classList.toggle('on', !!i === roam);
     });
-    about.textContent = roam ? 'Проба нового режима. Посреди партии замок можно поднять в воздух и водить над картой. Враги к этому приспособятся, сесть обратно нельзя.' : 'Замок стоит на месте, враги идут к его стенам.';
+    about.textContent = roam ? 'Проба нового режима. Большая долина, места для башен разбросаны по всей земле. Посреди партии замок можно поднять в воздух и водить над ней. Враги к этому приспособятся, сесть обратно нельзя.' : 'Замок стоит на месте, враги идут к его стенам.';
     rec.hidden = !best && !all.wave;
     rec.textContent = best ? record(best) : `Ваш лучший результат в этом режиме: волна ${all.wave}`;
   };
@@ -67,7 +67,7 @@ export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best |
   pick.setAttribute('aria-label', 'Режим игры');
   pick.hidden = about.hidden = !!level.mission.lesson;
   show();
-  const m = ui.modal('map', pic, el('div', 'side', name, notes, pick, about, rec, el('div', 'acts', go, o.next && other, back)));
+  const m = ui.modal('map', pic, el('div', 'side', name, notes, pick, about, rec, el('div', 'acts', go, o.other && other, back)));
 }
 interface Shelf {
   games: Game[];

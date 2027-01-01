@@ -24,7 +24,7 @@ async function game(size, touch) {
       snap = async n => { await p.evaluate(() => __mmd.step()); await p.screenshot({ path: `qa/shots/fly-${width}-${n}.png` }); },
       goal = () => p.evaluate(() => document.querySelector('#goal').innerText),
       /** Открытое место экрана в стороне от замка, куда он может долететь. */
-      far = k => p.evaluate(k => { const P = __mmd, s = P.ctx.sim, r = s.state.roam; for (let d = 9; d > 4; d -= 0.5) for (let i = 0; i < 16; i++) { const g = k + i * 0.39, x = r.x + Math.sin(g) * d, z = r.z + Math.cos(g) * d, b = s.berth({ x, z }); if (!b || Math.hypot(b.x - x, b.z - z) > 0.1) continue; const y = s.level.layers.height[(z | 0) * 48 + (x | 0)] * 0.7, v = P.stage.project(x, y, z); if (v.x > 30 && v.x < innerWidth - 30 && v.y > 150 && v.y < innerHeight * 0.7 && document.elementFromPoint(v.x, v.y)?.id === 'scene' && !s.state.towers.some(t => { const m = P.ctx.entities.muzzle(t.id), q = P.stage.project(m.x, m.y - 0.9, m.z); return Math.hypot(q.x - v.x, q.y - v.y) < 70; })) return { ...v, wx: x, wz: z }; } return null; }, k);
+      far = k => p.evaluate(k => { const P = __mmd, s = P.ctx.sim, r = s.state.roam; for (let d = 9; d > 4; d -= 0.5) for (let i = 0; i < 16; i++) { const g = k + i * 0.39, x = r.x + Math.sin(g) * d, z = r.z + Math.cos(g) * d, b = s.berth({ x, z }); if (!b || Math.hypot(b.x - x, b.z - z) > 0.1) continue; const y = s.level.layers.height[(z | 0) * s.level.size + (x | 0)] * 0.7, v = P.stage.project(x, y, z); if (v.x > 30 && v.x < innerWidth - 30 && v.y > 150 && v.y < innerHeight * 0.7 && document.elementFromPoint(v.x, v.y)?.id === 'scene' && !P.game.play.onCastle(v.x, v.y) && !s.state.towers.some(t => { const m = P.ctx.entities.muzzle(t.id), q = P.stage.project(m.x, m.y - 0.9, m.z); return Math.hypot(q.x - v.x, q.y - v.y) < 70; })) return { ...v, wx: x, wz: z }; } return null; }, k);
     await boot();
     await p.evaluate(() => { localStorage.setItem('mmd:taught', '1'); localStorage.setItem('mmd:known', '["ray","gale","depth","spells"]'); });
     await press('#starts .main');
@@ -85,7 +85,7 @@ async function game(size, touch) {
     await press('#starts button');
     const now = await get('({x:t.roam?.x,z:t.roam?.z,to:t.roam?.to,tick:t.tick,shield:t.roam?.shield})');
     // пауза ставится в первом же кадре: один шаг правил успевает пройти
-    check('партия продолжилась с того же мига, в полёте', now.tick - was.tick <= 1 && Math.hypot(now.x - was.x, now.z - was.z) < 0.03 && JSON.stringify(now.to) === JSON.stringify(was.to), { was, now });
+    check('партия продолжилась с того же мига, в полёте', now.tick - was.tick <= 1 && Math.hypot(now.x - was.x, now.z - was.z) < 0.045 && JSON.stringify(now.to) === JSON.stringify(was.to), { was, now });
     await snap('8-resumed');
     check('замок нарисован там, где летит', await get('Math.hypot(c.entities.castle().x-t.roam.x,c.entities.castle().z-t.roam.z)<0.3&&c.entities.castle().y>1.5'), await get('c.entities.castle()'));
     await p.keyboard.press('Space');

@@ -47,6 +47,13 @@ export function makePilot(M, sim, manner, { at = null } = {}) {
     clock = 0;
     if (manner === 'стоит') return;
     if (manner === 'озеро') { if (water[0] && !r.to && gap(r, water[0].x, water[0].z) > 1) go(water[0]); return; }
+    if (manner === 'круг') {
+      // не останавливается: от одной кучки башен к другой, пока лучи слабые
+      if (s.phase !== 'wave' || r.to) return;
+      const near = G.filter(p => gap(r, p.x, p.z) > 6 && gap(r, p.x, p.z) < 16).sort((a, b) => score(b) - score(a))[0];
+      if (near) go(near);
+      return;
+    }
     if (manner === 'беглец') {
       if (s.phase !== 'wave' || !s.enemies.length) return;
       let best = null, top = -1e9;
@@ -71,16 +78,18 @@ export function makePilot(M, sim, manner, { at = null } = {}) {
     if (best) go(best);
   };
 }
-export function roamLevel(M, seed) {
+export function roamLevel(M, seed, old = false) {
+  if (!old) return M.makeWild(seed);
   const l = M.makeLevel(seed);
   return { ...l, mission: { ...l.mission, roam: true } };
 }
-export function job(M, { seed, manner, bot = 'разумный', at = null, cap = 60, race = 0, kinds, rep = 0, tight = false }) {
+export function job(M, { seed, manner, bot = 'разумный', at = null, cap = 60, race = 0, kinds, rep = 0, tight = false, old = false, set = null }) {
   if (race) M.ROAM.race = race;
-  const sim = M.createSim(roamLevel(M, seed)), s = sim.state;
+  if (set) Object.assign(M.ROAM, set);
+  const sim = M.createSim(roamLevel(M, seed, old)), s = sim.state;
   s.rng = (s.rng + rep * 7919) >>> 0;
   const opt = { ...BOTS[bot], ...(kinds ? { kinds } : {}) }, think = makeBot(M, sim, opt, seed + rep * 1009), pilot = makePilot(M, sim, manner, { at });
-  const out = { seed, manner, at, kinds, bot, rise: null, log: [] }, near = [];
+  const out = { seed, manner, at, kinds, bot, set, old, rise: null, log: [] }, near = [];
   while (s.phase !== 'over' && s.wave <= cap && s.time < 9000) {
     // копит на взлёт: с нужной волны не тратит, пока не купит
     const save = s.roam.since === null && manner !== 'земля' && at !== null && s.wave >= at - 1 && s.phase === 'calm' && s.points < M.ROAM.price * 1.6 && s.wave >= at;

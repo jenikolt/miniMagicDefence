@@ -28,12 +28,17 @@ export function createArt(ctx: Ctx): Art {
   sun.shadow.normalBias = 0.05;
   sun.shadow.radius = 0.7;
   const c = sun.shadow.camera;
-  c.left = c.bottom = -34;
-  c.right = c.top = 34;
   c.near = 1;
+  const shine = (size: number) => {
+    const m = size / 2;
+    c.left = c.bottom = (-34 * size) / 48;
+    c.right = c.top = (34 * size) / 48;
+    c.updateProjectionMatrix();
+    sun.target.position.set(m, 0, m);
+    sun.position.set(m - 30, 42, m + 12); // слева-сверху на экране, как в спрайтах
+  };
   c.far = 120;
-  sun.target.position.set(24, 0, 24);
-  sun.position.set(24 - 30, 42, 24 + 12); // слева-сверху на экране, как в спрайтах
+  shine(48);
   scene.add(sun, sun.target, hemi);
   shared.tMarks.value = marks.rt.texture;
   const ground = new ArtMaterial({ name: 'ground' }, 'ground'),
@@ -96,6 +101,7 @@ export function createArt(ctx: Ctx): Art {
       cells.needsUpdate = true;
       shared.tCells.value = cells;
       shared.uSize.value = l.size;
+      shine(l.size);
       marks.reset(l.size);
       bake.reset();
       flashes.clear();

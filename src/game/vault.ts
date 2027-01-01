@@ -48,7 +48,7 @@ const pack = (a: Uint8Array) => {
   unpackLevel = (l: PackedLevel) => liftLevel({ ...l, layers: map(l.layers, unpack) });
 export { packLevel as boxLevel, unpackLevel as openLevel, liftState as liftGame };
 /** Одна карта — один ключ: версия генератора, зерно, учебная ли, кочующий ли замок. */
-export const mapId = (l: Level) => `${l.version}-${l.seed}${l.mission.lesson ? '-u' : ''}${l.mission.roam ? '-k' : ''}`;
+export const mapId = (l: Level) => `${l.version}-${l.seed}${l.mission.lesson ? '-u' : ''}${l.mission.roam ? (l.size === 48 ? '-k' : `-${l.size}-k`) : ''}`;
 
 let db: Promise<IDBDatabase | null> | null = null;
 const open = () =>

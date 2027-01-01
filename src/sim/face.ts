@@ -43,7 +43,7 @@ export function traits(l: Level): Traits {
         }
       }
     }
-    const face: Face = crags > 2 ? 'crags' : edge > 3 ? 'river' : water > 60 ? 'lakes' : swamp > 100 ? 'swamp' : 'open';
+    const face: Face = crags > (S > 48 ? 4 : 2) ? 'crags' : edge > 3 ? 'river' : water > 60 ? 'lakes' : swamp > 100 ? 'swamp' : 'open';
     known.set(l, (t = { face, crags, water, swamp, fords }));
   }
   return t;

@@ -93,8 +93,24 @@ export function makeBot(M, sim, opt, seed) {
     sight = new M.Sight(level),
     lift = h => M.lift(level, h),
     field = [], masts = [...crests];
+  // замок улетел: дороги, прямые и места в поле считаем от нового места
+  let seat = { x: c.x, z: c.z };
+  function settle() {
+    if (s.roam?.since == null || Math.hypot(c.x - seat.x, c.z - seat.z) < 3) return;
+    seat = { x: c.x, z: c.z };
+    const now = new M.Field(level);
+    now.build([]);
+    level.gates.forEach(({ cell: g }, i) => {
+      const n = Math.max(1, Math.round(Math.hypot(g.x - c.x, g.z - c.z)) - 2), out = [];
+      lines[i] = Array.from({ length: n }, (_, k) => ({ x: g.x + 0.5 + ((c.x - g.x) * k) / n, z: g.z + 0.5 + ((c.z - g.z) * k) / n }));
+      for (let k = g.z * S + g.x; k >= 0 && isFinite(now.dist[k]); k = now.next[k]) out.push({ x: (k % S) + 0.5, z: ((k / S) | 0) + 0.5 });
+      routes[i] = out.length > 3 ? out : lines[i];
+    });
+    field.length = 0;
+    roadside();
+  }
   // в поле — у дорог, но не на них, в 5–9 клетках от замка
-  for (const r of routes)
+  const roadside = () => { for (const r of routes)
     for (const p of r) {
       const d = Math.hypot(p.x - c.x - 0.5, p.z - c.z - 0.5);
       if (d < 5 || d > 10) continue;
@@ -102,7 +118,8 @@ export function makeBot(M, sim, opt, seed) {
         const q = { x: Math.floor(p.x + a), z: Math.floor(p.z + b) };
         if (level.layers.build[q.z * S + q.x] === 1 && level.layers.moveCost[q.z * S + q.x] !== 2 && !field.some(f => f.x === q.x && f.z === q.z)) field.push(q);
       }
-    }
+    } };
+  roadside();
   // места призм внизу: на свету, не на дороге, 4–14 клеток от замка
   if (o.prisms) for (let z = 3; z < S - 3; z++) for (let x = 3; x < S - 3; x++) {
     const d = Math.hypot(x - c.x, z - c.z);
@@ -259,6 +276,7 @@ export function makeBot(M, sim, opt, seed) {
   }
   function think() {
     clock += M.STEP;
+    settle();
     if (s.phase === 'calm') {
       if (shopped !== s.wave) {
         shopped = s.wave;

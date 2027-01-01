@@ -22,16 +22,11 @@ import {
   type State,
   type Tower,
 } from './schema';
-export { makeLevel } from './level';
+export { makeLevel, makeWild } from './level';
 export { liftLevel, liftState } from './migrate';
 export { bossesOf, host, isBoss } from './bosses';
 export { Sight } from './sight';
 export { roads, walk } from './roads';
-/** Та же карта для кочующего режима или для обычного. */
-export const roaming = (l: Level, on = true): Level => {
-  const { roam: _, ...mission } = l.mission;
-  return { ...l, mission: on ? { ...mission, roam: true } : mission };
-};
 
 const no = (why: string): Result => ({ ok: false, why });
 const YES: Result = { ok: true };

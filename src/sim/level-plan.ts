@@ -5,6 +5,8 @@ import type { Face } from './face';
 import type { Gate, Ground, Mission, ModifierId, Side } from './schema';
 export const SIZE = 48;
 const M = SIZE / 2;
+/** Side of a wandering-castle valley. */
+export const WILD = 64;
 export interface Mound {
   x: number;
   z: number;
@@ -15,6 +17,9 @@ export interface Mound {
   crag: boolean;
 }
 export interface Plan {
+  size: number;
+  /** Wandering castle: hills and crags spread evenly over the valley instead of rings around the castle. */
+  even: number;
   face: Face;
   gates: Gate[];
   mission: Mission;
@@ -78,10 +83,11 @@ export function missionOf(R: () => number, face: Face, lesson: boolean): Mission
 }
 
 const SIDES: Side[] = ['n', 'e', 's', 'w'];
-function gatesOf(R: () => number, lesson: boolean): Gate[] {
-  const all = SIDES.map(side => {
-      const p = lesson ? M : Math.round(M + (R() * 2 - 1) * 15),
-        e = SIZE - 1;
+export function gatesOf(R: () => number, lesson: boolean, S = SIZE): Gate[] {
+  const M = S / 2,
+    all = SIDES.map(side => {
+      const p = lesson ? M : Math.round(M + (R() * 2 - 1) * ((S * 15) / SIZE)),
+        e = S - 1;
       return { side, cell: side === 'n' ? { x: p, z: 0 } : side === 'e' ? { x: e, z: p } : side === 's' ? { x: p, z: e } : { x: 0, z: p } };
     }),
     skip = Math.floor(R() * 4);
@@ -92,6 +98,8 @@ const TAU = Math.PI * 2,
 
 export function planOf(R: () => number, face: Face, lesson: boolean, mission: Mission): Plan {
   const p: Plan = {
+    size: SIZE,
+    even: 0,
     face,
     gates: gatesOf(R, lesson),
     mission,
@@ -170,15 +178,18 @@ export function planOf(R: () => number, face: Face, lesson: boolean, mission: Mi
     p.tall = 0.15;
     p.crags = R() < 0.35 ? 1 : 0;
   }
-  // вход стоит на сухом: сдвигаем вдоль стороны
+  dryGates(p, R);
+  return p;
+}
+/** Вход стоит на сухом: сдвигаем вдоль стороны. */
+export function dryGates(p: Plan, R: () => number) {
   for (const g of p.gates)
     for (let t = 0, at = g.cell; t < 12; t++) {
       const flat = g.side === 'n' || g.side === 's',
         dry = [-3, 0, 3].every(k => !p.soil(at.x + (flat ? k : 0), at.z + (flat ? 0 : k)));
       g.cell = at;
       if (dry) break;
-      const v = Math.round(M + (R() * 2 - 1) * 15);
+      const v = Math.round(p.size / 2 + (R() * 2 - 1) * ((p.size * 15) / SIZE));
       at = flat ? { x: v, z: at.z } : { x: at.x, z: v };
     }
-  return p;
 }

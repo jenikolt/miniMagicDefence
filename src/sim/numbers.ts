@@ -248,7 +248,7 @@ export const SHAMAN = { every: 5, r: 2.4, part: 0.35, many: 6 };
  * learn — за сколько волн войско перестраивается; race — волна, к которой оно учится само (вариант «гонка»), 0 — отвечает на взлёт;
  * lord — откуда достаёт вожак; siege — с какой волны осадные приходят к летящему замку; bite — урон в секунду тем, кто стоит под замком и не достаёт. */
 export const ROAM = {
-  price: 900, rise: 4, speed: 0.62, beam: 0.6, shield: 40, step: 12, mend: 4, mana: 0.6, wait: 3, down: 7, learn: 3, race: 0, lord: 3.8, siege: 8, bite: 4.5,
+  price: 900, rise: 4, speed: 1.2, beam: 0.6, shield: 40, step: 12, mend: 4, mana: 0.6, wait: 3, down: 7, learn: 3, race: 0, lord: 3.8, siege: 8, bite: 4.5,
 };
 /** Копьё: r — дальность от середины замка (ближе, чем бьют башни), stand — насколько глубже заходят, у каждого своё. */
 export const SPEAR = { r: 4, hit: 2, every: 2.6, fly: 0.6, stand: 1.9 };

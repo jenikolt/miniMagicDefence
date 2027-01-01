@@ -9,9 +9,9 @@ const file = await rules(`gd-roam-${process.pid}`), M = await import(pathToFileU
 rmSync(file, { force: true });
 const run = (sim, sec, f) => { const ev = []; for (let i = 0; i < sec * 30; i++) { ev.push(...sim.step()); f?.(); } return ev; },
   risen = (seed, more = {}) => { const sim = M.createSim(roamLevel(M, seed)); sim.state.points = 9000; Object.assign(sim.state, more); assert.ok(sim.act({ do: 'rise' }).ok); run(sim, M.ROAM.rise + 0.2); return sim; },
-  foe = (sim, kind, x, z, o = {}) => { const s = sim.state, n = s.enemies.length; M.crowd(s, sim.level, 1, 9, 9.1, [kind]); const e = s.enemies[n] ?? (M.crowd(s, { ...sim.level, layers: { ...sim.level.layers, height: new Uint8Array(2304) } }, 1, 9, 9.1, [kind]), s.enemies.at(-1)); return Object.assign(e, { x, z }, o); },
+  foe = (sim, kind, x, z, o = {}) => { const s = sim.state, n = s.enemies.length; M.crowd(s, sim.level, 1, 9, 9.1, [kind]); const e = s.enemies[n] ?? (M.crowd(s, { ...sim.level, layers: { ...sim.level.layers, height: new Uint8Array(sim.level.size ** 2) } }, 1, 9, 9.1, [kind]), s.enemies.at(-1)); return Object.assign(e, { x, z }, o); },
   /** Самая большая вода карты: клетка, вокруг которой её больше всего. */
-  lake = l => { let best = null; for (let z = 7; z < 41; z++) for (let x = 7; x < 41; x++) { let n = 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) n += +(l.layers.ground[(z + b) * 48 + x + a] === 2); if (!best || n > best.n) best = { x: x + 0.5, z: z + 0.5, n }; } return best; },
+  lake = l => { let best = null; const S = l.size; for (let z = 7; z < S - 7; z++) for (let x = 7; x < S - 7; x++) { let n = 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) n += +(l.layers.ground[(z + b) * S + x + a] === 2); if (!best || n > best.n) best = { x: x + 0.5, z: z + 0.5, n }; } return best; },
   lakes = Array.from({ length: 300 }, (_, i) => i + 1).filter(s => M.traits(M.makeLevel(s)).face === 'lakes').slice(0, 3),
   crags = Array.from({ length: 300 }, (_, i) => i + 1).filter(s => M.traits(M.makeLevel(s)).face === 'crags').slice(0, 4);
 
@@ -32,19 +32,20 @@ test('взлёт покупается, до него лететь нельзя, 
   assert.equal(sim.act({ do: 'rise' }).ok, false);
   assert.match(sim.can({ do: 'fly', to: null }).why, /поднимается/);
 });
-test('замок летит медленнее пехоты, огибает утёсы, прилетает точно; исходная карта цела', () => {
+test('замок летит быстрее пехоты, но не быстрее крылатых, огибает утёсы, прилетает точно; исходная карта цела', () => {
   for (const seed of crags) {
     const sim = risen(seed), r = sim.state.roam, before = JSON.stringify([sim.map.castle, [...sim.map.layers.moveCost]]), h = sim.level.layers.height;
-    for (const at of [{ x: 8, z: 8 }, { x: 40, z: 9 }, { x: 39.5, z: 40.2 }, { x: 7, z: 41 }, { x: 24, z: 24 }]) {
+    for (const at of [{ x: 8, z: 8 }, { x: 55, z: 9 }, { x: 54.5, z: 55.2 }, { x: 7, z: 56 }, { x: 32, z: 32 }]) {
       const to = sim.berth(at);
       assert.ok(sim.act({ do: 'fly', to: at }).ok);
       assert.deepEqual(r.to, to);
-      let was = { x: r.x, z: r.z };
+      let was = { x: r.x, z: r.z }, fast = 0;
       const ev = run(sim, 120, () => {
-        assert.ok(Math.hypot(r.x - was.x, r.z - was.z) * 30 < M.FOE.infantry.speed * 0.94);
+        fast = Math.max(fast, Math.hypot(r.x - was.x, r.z - was.z) * 30);
         was = { x: r.x, z: r.z };
-        for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) < 1.9) assert.ok(h[(Math.floor(r.z) + b) * 48 + Math.floor(r.x) + a] < 4, `карта ${seed}: замок в утёсе`);
+        for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) < 1.9) assert.ok(h[(Math.floor(r.z) + b) * sim.level.size + Math.floor(r.x) + a] < 4, `карта ${seed}: замок в утёсе`);
       });
+      assert.ok(fast > M.FOE.infantry.speed * 1.15 && fast < M.FOE.flyer.speed, `скорость ${fast}`);
       assert.equal(ev.filter(e => e.e === 'arrive').length, 1);
       assert.deepEqual([r.x, r.z, r.to], [to.x, to.z, null]);
       assert.deepEqual([sim.level.castle.x, sim.level.castle.z], [Math.floor(to.x), Math.floor(to.z)]);
@@ -57,7 +58,7 @@ test('перелёт меняет, до каких башен доходит л�
   for (const seed of crags) {
     const sim = risen(seed), slots = sim.level.hills.flatMap(h => h.slots), see = () => slots.map(q => +!!sim.route(q)).join('');
     const first = see();
-    sim.act({ do: 'fly', to: { x: 9, z: 24 } });
+    sim.act({ do: 'fly', to: { x: 9, z: 32 } });
     run(sim, 60);
     changed += +(see() !== first);
   }
@@ -119,21 +120,21 @@ test('копейщики и осадные встают кольцом, не б�
 test('лёд растёт до берегов, по нему доходят, улетел — трескается и топит, очков меньше', () => {
   assert.ok(lakes.length);
   for (const seed of lakes) {
-    const sim = risen(seed), s = sim.state, r = s.roam, l = lake(sim.level), to = sim.berth(l);
+    const sim = risen(seed), S = sim.level.size, s = sim.state, r = s.roam, l = lake(sim.level), to = sim.berth(l);
     sim.act({ do: 'fly', to });
     run(sim, 80);
     assert.equal(r.to, null);
     assert.ok(r.ice.filter(q => q.solid).length > 12, `карта ${seed}: льда ${r.ice.length}`);
-    assert.equal(sim.can({ do: 'build', kind: 'spark', cell: { x: r.ice[0].i % 48, z: (r.ice[0].i / 48) | 0 } }).ok, false);
+    assert.equal(sim.can({ do: 'build', kind: 'spark', cell: { x: r.ice[0].i % S, z: (r.ice[0].i / S) | 0 } }).ok, false);
     // пехота без копий доходит по льду под замок
     s.phase = 'wave';
     const gate = sim.level.gates[0].cell, e = foe(sim, 'infantry', gate.x + 0.5, gate.z + 0.5, { hp: 1e9, maxHp: 1e9 });
     run(sim, 75);
     assert.ok(Math.hypot(e.x - r.x, e.z - r.z) < 4, `карта ${seed}: до замка ${Math.hypot(e.x - r.x, e.z - r.z).toFixed(1)}`);
     // замок улетает: кто застрял на льду — тонет
-    const cell = r.ice.find(q => q.solid && Math.hypot((q.i % 48) + 0.5 - r.x, ((q.i / 48) | 0) + 0.5 - r.z) < 2).i, points = s.points;
-    const stuck = foe(sim, 'infantry', (cell % 48) + 0.5, ((cell / 48) | 0) + 0.5, { hp: 1e9, maxHp: 1e9 });
-    sim.act({ do: 'fly', to: { x: to.x > 24 ? 6 : 42, z: 24 } });
+    const cell = r.ice.find(q => q.solid && Math.hypot((q.i % S) + 0.5 - r.x, ((q.i / S) | 0) + 0.5 - r.z) < 2).i, points = s.points;
+    const stuck = foe(sim, 'infantry', (cell % S) + 0.5, ((cell / S) | 0) + 0.5, { hp: 1e9, maxHp: 1e9 });
+    sim.act({ do: 'fly', to: { x: to.x > 32 ? 6 : 58, z: 32 } });
     const ev = run(sim, 60, () => { stuck.down = 1; });
     assert.ok(ev.some(q => q.e === 'drown' && q.enemy === stuck.id));
     assert.equal(ev.find(q => q.e === 'death' && q.enemy === stuck.id).points, Math.round(M.FOE.infantry.points * M.ICE.points));
@@ -143,7 +144,7 @@ test('лёд растёт до берегов, по нему доходят, у�
 test('партия продолжается с того же мига: в полёте и над льдом', () => {
   const plain = s => JSON.parse(JSON.stringify(s));
   for (const seed of [lakes[0], crags[0], 5]) {
-    const sim = risen(seed), s = sim.state, bot = makeBot(M, sim, BOTS.разумный, seed), l = lake(sim.level), spots = [l, { x: l.x > 24 ? 8 : 40, z: 24 }];
+    const sim = risen(seed), s = sim.state, bot = makeBot(M, sim, BOTS.разумный, seed), l = lake(sim.level), spots = [l, { x: l.x > 32 ? 8 : 56, z: 32 }];
     let flying = 0, iced = 0, turn = 0;
     for (let i = 1; i < 30 * 60 * 6 && s.phase !== 'over'; i++) {
       bot();
