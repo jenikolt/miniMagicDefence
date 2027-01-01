@@ -565,7 +565,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         }
         else if (e.e === 'rise') {
           play.sel = null;
-          say('Замок отрывается от земли. Коснитесь его, потом места на карте: он полетит туда');
+          say('Замок взлетает. Коснитесь его, потом места, куда лететь');
         } else if (e.e === 'guard' && e.broken) say('Защитное поле пробито: удары идут по стенам', true);
         else if (e.e === 'combo' && e.first) say(`Сочетание «${COMBOS[e.kind].name}»: ${COMBOS[e.kind].about.toLowerCase()}`);
         else if (e.e === 'death' && isBoss(e.kind)) say(`${ENEMIES[e.kind].name}: вожак пал${e.points ? `, +${fmt(e.points)} очков` : ''}`);
