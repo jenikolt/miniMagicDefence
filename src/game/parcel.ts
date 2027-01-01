@@ -23,7 +23,7 @@ interface Sheet {
   state?: State;
   best?: Best | null;
 }
-const build = () => document.querySelector<HTMLScriptElement>('script[src*="app.js"]')?.src.split('h=')[1] ?? 'dev';
+export const build = () => document.querySelector<HTMLScriptElement>('script[src*="app.js"]')?.src.split('h=')[1] ?? 'dev';
 /** Ничего об игроке и устройстве: только карта, партия и сборка игры. */
 export const wrap = (level: Level, state: State | null, best: Best | null = null) => {
   const s: Sheet = { game: GAME, v: V, kind: state ? 'game' : 'map', build: build(), level: boxLevel(level), ...(state ? { state } : { best }) };

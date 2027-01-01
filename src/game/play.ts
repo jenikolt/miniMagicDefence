@@ -31,6 +31,7 @@ export class Play implements Hands {
   /** Башня под протянутым лучом. */
   over: number | null = null;
   say: (text: string, bad?: boolean) => void = () => {};
+  log: (kind: string, ...data: unknown[]) => void = () => {};
   /** Selects the castle and brings the camera to it; the HUD sets it. */
   lead: () => void = () => {};
   /** Что-то сделано: гасим отложенную подсказку. */
@@ -85,13 +86,17 @@ export class Play implements Hands {
     const r = this.ctx.sim.act(c);
     if (!r.ok) {
       this.refuse(c, r.why);
-    } else this.acted++;
+    } else {
+      this.log('do', c);
+      this.acted++;
+    }
     if (this.ctx.run.paused) this.ctx.flush();
     return r;
   }
   /** Отказ: слова и звук; у закрытого луча звук свой. */
   private refuse(c: Command, why: string) {
     const to = c.do === 'relay' ? c.cell : c.do === 'aim' && c.tower !== null ? (this.tower(c.tower) ?? this.relay(c.tower))?.cell : null;
+    this.log('no', c, why);
     this.say(why, true);
     this.ctx.events.emit('ui', to && !this.taken(to) === (c.do === 'relay') && !this.ctx.sim.route(to) ? 'blocked' : 'deny');
   }
@@ -103,11 +108,13 @@ export class Play implements Hands {
     this.cell = null;
     this.sel = this.spell = null;
     this.book = false;
+    this.log('tool', this.tool);
     this.ctx.events.emit('ui', this.tool ? 'pick' : 'close');
   }
   openBook(on = !this.book) {
     this.tool = this.cell = this.sel = this.spell = null;
     this.book = on;
+    this.log('book', on);
     this.ctx.events.emit('ui', on ? 'open' : 'close');
   }
   pickSpell(k: SpellKind | null) {
@@ -115,6 +122,7 @@ export class Play implements Hands {
       const m = this.ctx.sim.level.castle,
         r = this.ctx.sim.can({ do: 'cast', spell: k, at: { x: m.x + 0.5, z: m.z + 0.5 } });
       if (!r.ok) {
+        this.log('no', { do: 'cast', spell: k }, r.why);
         this.say(r.why, true);
         this.ctx.events.emit('ui', 'deny');
         return;
@@ -123,6 +131,7 @@ export class Play implements Hands {
     this.spell = this.spell === k ? null : k;
     this.tool = this.cell = this.sel = this.spot = null;
     this.book = false;
+    this.log('spell', this.spell);
     this.ctx.events.emit('ui', this.spell ? 'pick' : 'close');
   }
   /** Приливу место не нужно. */
@@ -133,6 +142,7 @@ export class Play implements Hands {
   select(s: Sel) {
     if (JSON.stringify(s) === JSON.stringify(this.sel)) s = null;
     if (s || this.sel) this.ctx.events.emit('ui', s ? 'open' : 'close');
+    if (s || this.sel) this.log('sel', s);
     this.sel = s;
     this.spot = null;
     if (s) {
@@ -209,6 +219,7 @@ export class Play implements Hands {
     if (this.s.phase === 'over') return;
     const near = this.s.phase === 'wave',
       left = Math.ceil(this.rallyLeft());
+    this.log('rally', left);
     if (left > 0) {
       this.say(`Лучи к врагам: снова через ${left} с`, true);
       this.ctx.events.emit('ui', 'deny');
@@ -350,6 +361,7 @@ export class Play implements Hands {
       if (!b.length) return false;
       this.pulling = b[b.length - 1].id;
     }
+    this.log('grab', this.pulling);
     this.sel = null;
     this.over = null;
     this.ctx.events.emit('ui', 'pick');
@@ -373,12 +385,14 @@ export class Play implements Hands {
       t = this.over;
     this.pulling = this.over = null;
     this.ctx.fx.ghostBeam(null);
+    if (c !== null) this.log('drop', c, cancelled ? 'cancel' : t);
     if (c === null || cancelled) return;
     if (t !== null) this.aim(c, t);
     else this.say('Луч нужно довести до башни', true);
   }
   tap(x: number, y: number, touch: boolean) {
     if (!this.enabled) return;
+    this.log('tap', Math.round(x), Math.round(y), +touch);
     if (this.spell) {
       this.cast(this.aimSpell(x, y));
       return;

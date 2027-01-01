@@ -165,6 +165,8 @@ export interface Settings {
   music: number;
   /** Seconds of battle between presses of «Лучи к врагам», 5–20. */
   rally: number;
+  /** Temporary: keep game logs for balance tuning (game/record.ts). */
+  log: boolean;
 }
 export interface Ctx {
   stage: Stage;

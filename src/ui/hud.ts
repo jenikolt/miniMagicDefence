@@ -458,6 +458,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     }
     // башня уже в руке: куда её ставить, говорит нижняя панель
     if (play.tool || play.spell) b = '';
+    if (a !== goal.children[0].textContent) play.log('goal', a);
     text(goal.children[0], a);
     text(goal.children[1], b);
     goal.hidden = !a;

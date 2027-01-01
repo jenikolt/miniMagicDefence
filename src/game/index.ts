@@ -9,6 +9,7 @@ import { btn, el } from '../ui/dom';
 import { endingView } from '../ui/ending';
 import { openBox, saveBox } from '../ui/files';
 import { Play } from './play';
+import { Recorder } from './record';
 import { Vault, mapId, mute, taught, type Best, type Game } from './vault';
 import { chooser, confirm, library, notesOf } from '../ui/maps';
 import { mapName } from './content';
@@ -28,7 +29,8 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     warned = false,
     /** Бой страницы ?test: ничего не сохраняет, не стирает и не идёт в рекорд. */
     trial = false;
-  const vault = new Vault();
+  const vault = new Vault(),
+    rec = new Recorder(ctx, ui, play);
   const hud = createHud(ctx, ui, play, {
     wave: () => {
       if (play.do({ do: 'wave' }).ok) held = false;
@@ -44,7 +46,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
       star.disabled = vault.has(mapId(l));
       // пробный бой страницы ?test не сохраняется: ни карту, ни партию не обещаем
-      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), ...(trial ? [] : [keep(star), keep(btn('Партия файлом', () => saveBox(ui, l, ctx.sim.snapshot()), ''))]), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), btn(trial ? 'Прервать проверку' : 'Выйти, партия сохранится', () => leave(), 'quiet')]);
+      ui.settings([keep(el('details', 'about', el('summary', '', mapName(l)), el('ul', 'notes', ...notesOf(l)))), ...(trial ? [] : [keep(star), keep(btn('Партия файлом', () => saveBox(ui, l, ctx.sim.snapshot()), ''))]), keep(btn('Как играть', () => ui.help(), '')), keep(btn('Справочник', () => ui.guide(), '')), ...(trial ? [] : rec.menu().map(keep)), btn(trial ? 'Прервать проверку' : 'Выйти, партия сохранится', () => leave(), 'quiet')]);
     },
     zoom: d => input.zoom(d),
     taught: () => taught.set(),
@@ -96,6 +98,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     // в бой возвращаемся на паузе: сначала осмотреться
     if (resumed && !test && sim.state.phase === 'wave') held = true;
     if (test) return;
+    rec.begin(sim, resumed);
     void navigator.storage?.persist?.().catch(() => false);
     keepSafe();
   }
@@ -139,6 +142,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
       }));
   function leave() {
     keepSafe(true);
+    rec.end('left');
     started = trial = mute.on = false;
     bench.stop();
     play.enabled = false;
@@ -206,6 +210,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
           btn('Та же карта', () => (m.close(), fresh(level)), ''),
           star,
           btn('Партия файлом', () => saveBox(ui, level, s), ''),
+          ctx.settings.log ? rec.button(true).b : null,
           btn('В начало', () => (m.close(), home()), 'quiet'),
         ),
       );
@@ -230,6 +235,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     on(events) {
       if (!started) return;
       hud.on(events);
+      rec.on(events);
       for (const e of events)
         if (e.e === 'calm') keepSafe();
         else if (e.e === 'fall') {
@@ -263,6 +269,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         ending();
       }
       if (started || !document.body.classList.contains('bare')) ctx.run.paused = started ? (held || ui.open) && fallen < 0 : ui.open;
+      rec.update(dt);
     },
   };
 }
