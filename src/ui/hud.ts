@@ -76,7 +76,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   helm.title = helm.ariaLabel = 'Вести замок (G)';
   helm.hidden = true;
   q('footer').append(helm);
-  const muster = html('button', 'gem', icon('rally')) as HTMLButtonElement;
+  const muster = html('button', 'gem', icon('rally') + '<b></b>') as HTMLButtonElement;
   muster.type = 'button';
   muster.id = 'rally';
   muster.title = muster.ariaLabel = 'Лучи к врагам (V)';
@@ -191,6 +191,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const r = play.s.roam;
     helm.hidden = r?.since == null;
     muster.hidden = play.s.phase === 'over' || play.s.crystals.length < 3 || play.s.towers.length < 3;
+    const wait = Math.ceil(play.rallyLeft());
+    flag(muster, 'cool', wait > 0);
+    text(muster.lastElementChild!, wait > 0 ? String(wait) : '');
     if (!muster.hidden && !lesson && play.s.phase === 'wave' && play.s.wave > 2 && toastLeft < 0 && !known.has('rally')) {
       known.add('rally');
       say('Новая кнопка справа: все лучи сразу к башням, рядом с которыми враги');

@@ -122,6 +122,16 @@ async function game(size, touch) {
     const beams = await get('t.crystals.filter(k=>k.tower===window.hotId).length');
     check('«Лучи к врагам» ведёт лучи к башне, у которой идёт бой', before === 0 && beams > 0, { before, beams });
     await snap('12-rally');
+    const again = async () => { await p.evaluate(() => { const s = __mmd.ctx.sim, t = s.state.towers.find(q => q.id !== window.hotId && s.route(q.cell)); for (const c of s.state.crystals) s.act({ do: 'aim', crystal: c.id, tower: t.id }); }); if (touch) await press('#rally'); else await p.keyboard.press('KeyV'); return get('t.crystals.filter(k=>k.tower===window.hotId).length'); };
+    const early = await again(), shown = await p.evaluate(() => document.querySelector('#rally b').textContent);
+    check('кнопка лучей перезаряжается и показывает секунды', early === 0 && +shown >= 5 && +shown <= 8, { early, shown });
+    await p.evaluate(() => { __mmd.ctx.sim.state.tick += 8 * 30; });
+    await tick(0.2);
+    check('через 8 секунд кнопка лучей снова работает', await again() > 0);
+    await press('button[aria-label="Меню"]');
+    const slider = await p.evaluate(() => { const i = document.querySelector('#set-rally'), m = i.closest('.box').getBoundingClientRect(), r = i.getBoundingClientRect(), was = i.value; i.value = 20; i.dispatchEvent(new Event('input')); return { was, now: __mmd.ctx.settings.rally, text: i.closest('label').textContent, saved: JSON.parse(localStorage.getItem('mmd:settings')).rally, fits: r.right <= m.right && r.left >= m.left && r.width > 60 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight }; });
+    check('ползунок перезарядки лучей: от 8 до 20, запоминается', slider.was === '8' && slider.now === 20 && slider.saved === 20 && slider.text.includes('20 с') && slider.fits, slider);
+    await snap('13-settings');
     await p.evaluate(() => __mmd.game.play.select(null));
     // обычная партия на той же карте — отдельная запись
     await p.keyboard.press('Escape');

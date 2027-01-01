@@ -2,7 +2,7 @@ import type { Settings } from './types';
 const KEY = 'mmd:settings';
 /** Настройки в localStorage; каждое изменение пишется сразу. */
 export function loadSettings(): Settings {
-  let s: Settings = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sound: 0.8, music: 0.6 };
+  let s: Settings = { calm: matchMedia('(prefers-reduced-motion: reduce)').matches, sound: 0.8, music: 0.6, rally: 8 };
   try {
     s = { ...s, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
   } catch {

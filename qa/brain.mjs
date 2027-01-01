@@ -14,6 +14,8 @@ export const BOTS = {
   без_рук: { aim: 'none' },
   // лучи только кнопкой «Лучи к врагам», раз в столько секунд
   кнопка: { aim: 'calm', rally: 5 },
+  кнопка_8: { aim: 'calm', rally: 8 },
+  кнопка_20: { aim: 'calm', rally: 20 },
   кнопка_редко: { aim: 'calm', rally: 15 },
   один_луч: { two: false },
   всегда_два: { pair: true },

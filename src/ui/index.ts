@@ -157,11 +157,23 @@ export function createUI(ctx: Ctx): Shell {
           i.oninput = () => (s[k] = +i.value);
           return el('label', '', name, i);
         },
+        rally = () => {
+          const i = document.createElement('input'),
+            out = el('b', '', `${s.rally} с`);
+          i.type = 'range';
+          i.id = 'set-rally';
+          i.min = '5';
+          i.max = '20';
+          i.step = '1';
+          i.value = String(s.rally);
+          i.oninput = () => (out.textContent = `${(s.rally = +i.value)} с`);
+          return el('label', '', el('span', '', 'Кнопка «Лучи к врагам»: раз в ', out, el('small', '', 'дольше — труднее')), i);
+        },
         c = document.createElement('input');
       c.type = 'checkbox';
       c.checked = s.calm;
       c.onchange = () => (s.calm = c.checked);
-      const m = ui.modal('menu', el('h2', '', 'Передышка'), esc(btn('Вернуться в долину', () => m.close())), range('Звуки', 'sound'), range('Музыка', 'music'), el('label', '', 'Меньше вспышек и тряски', c), ...extra);
+      const m = ui.modal('menu', el('h2', '', 'Передышка'), esc(btn('Вернуться в долину', () => m.close())), range('Звуки', 'sound'), range('Музыка', 'music'), rally(), el('label', '', 'Меньше вспышек и тряски', c), ...extra);
       extra.forEach(b => b.addEventListener('click', () => b.dataset.keep === undefined && m.close()));
     },
   };

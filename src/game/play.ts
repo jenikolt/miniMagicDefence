@@ -1,5 +1,6 @@
 // Рука игрока: выбор башни и клетки, лучи, команды. Интерфейс читает поля и зовёт методы, правила — ctx.sim.
 import { rally } from '../sim/rally';
+import { STEP } from '../sim/schema';
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import type { Cell, Command, Crystal, Path, Relay, Result, SpellKind, State, Tower, TowerKind } from '../sim/schema';
@@ -74,6 +75,7 @@ export class Play implements Hands {
   reset() {
     this.tool = this.cell = this.sel = this.pulling = this.over = this.spell = this.spot = this.advised = null;
     this.book = false;
+    this.rallied = -1e9;
   }
   /** Улучшить. На развилке без пути правила откажут словами: выбор за игроком. */
   upgrade(id: number, path?: Path) {
@@ -197,13 +199,24 @@ export class Play implements Hands {
     // дело сделано — карточки башен снова на виду
     if (c && this.aim(c.id, tower).ok) this.sel = null;
   }
+  private rallied = -1e9;
+  /** Seconds of battle until the button works again; calm is free, a press that turns nothing costs nothing. */
+  rallyLeft() {
+    return this.s.phase === 'wave' ? Math.max(0, this.ctx.settings.rally - (this.s.tick - this.rallied) * STEP) : 0;
+  }
   /** Every beam to the towers that fight now; before a wave, to those on its way. */
   rally() {
     if (this.s.phase === 'over') return;
-    const turns = rally(this.ctx.sim);
+    const near = this.s.phase === 'wave',
+      left = Math.ceil(this.rallyLeft());
+    if (left > 0) {
+      this.say(`Лучи к врагам: снова через ${left} с`, true);
+      this.ctx.events.emit('ui', 'deny');
+      return;
+    }
     let n = 0;
-    for (const q of turns) n += +this.aim(q.crystal, q.tower).ok;
-    const near = this.s.phase === 'wave';
+    for (const q of rally(this.ctx.sim)) n += +this.aim(q.crystal, q.tower).ok;
+    if (n && near) this.rallied = this.s.tick;
     if (n) this.say(`${near ? 'Лучи к врагам' : 'Лучи к следующей волне'}: повёрнуто ${n}`);
     else this.say(near && !this.s.towers.some(t => this.close(t)) ? 'Рядом с башнями врагов пока нет' : 'Лучи уже там, где нужны');
   }

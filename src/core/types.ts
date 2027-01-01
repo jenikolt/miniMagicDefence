@@ -163,6 +163,8 @@ export interface Settings {
   calm: boolean;
   sound: number;
   music: number;
+  /** Seconds of battle between presses of «Лучи к врагам», 5–20. */
+  rally: number;
 }
 export interface Ctx {
   stage: Stage;
