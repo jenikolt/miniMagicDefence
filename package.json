@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Магическая оборона: изометрическая стратегия, где замок делит ману между башнями. three.js, PWA",
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "node tools/wasm.mjs --check && tsc --noEmit",
+    "wasm": "node tools/wasm.mjs",
     "build": "node tools/build.mjs",
     "serve": "node tools/serve.mjs",
     "shot": "node tools/shot.mjs",

@@ -14,7 +14,7 @@ export function roads(l: Level): Road[] {
   if (!r) {
     const f = new Field(l),
       S = l.size;
-    f.build([]);
+    f.build([], false);
     r = l.gates.map(g => {
       const way: Road['way'] = [];
       let time = 0,

@@ -13,7 +13,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 /** Правила вместе с летописью и советником. */
 async function words(outfile) {
   const contents = ['sim/index', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint', 'sim/face', 'sim/masts', 'sim/aid', 'sim/bosses', 'sim/sight', 'sim/field', 'game/chronicle', 'game/advice'].map(f => `export * from './src/${f}.ts';`).join('') + `export { partial, CULPRIT } from './src/game/content-end.ts';`;
-  await esbuild.build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, outfile, bundle: true, format: 'esm', platform: 'node', logLevel: 'error' });
+  await esbuild.build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, outfile, bundle: true, format: 'esm', platform: 'node', target: 'node20', loader: { '.wasm': 'binary' }, logLevel: 'error' });
 }
 const near = (a, b, eps = 1e-3) => Math.abs(a - b) <= eps + 1e-6 * Math.abs(b);
 

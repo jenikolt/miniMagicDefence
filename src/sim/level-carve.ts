@@ -131,7 +131,7 @@ export function carve(seed: number, plan: Plan, R: () => number): Level {
         moveCost[i] = height[i] || g === 2 || cheb(i % S, (i / S) | 0) < RING ? 255 : g === 3 ? SWAMP : g === 4 ? FORD : GRASS;
       }
       const f = new Field(level);
-      f.build([]);
+      f.build([], false);
       field = f;
       return plan.gates.map(g => {
         const out: number[] = [];

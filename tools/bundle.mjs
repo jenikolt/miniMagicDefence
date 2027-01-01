@@ -49,7 +49,7 @@ export async function bundle({ minify = false, only = null } = {}) {
     logLevel: 'error',
     legalComments: 'none',
     define: { __FILES__: JSON.stringify(files()) },
-    loader: { '.woff2': 'dataurl', '.glsl': 'text' },
+    loader: { '.woff2': 'dataurl', '.glsl': 'text', '.wasm': 'binary' },
     plugins: [
       {
         name: 'stubs',

@@ -84,7 +84,7 @@ export function faults(l: Level, want?: Face): string[] {
   for (let z = c.z - 3; z <= c.z + 3; z++) for (let x = c.x - 3; x <= c.x + 3; x++) if (h(x, z)) bad.push('холм у стены');
 
   const f = new Field(l);
-  f.build([]);
+  f.build([], false);
   let ford = 0,
     mud = 0;
   for (const g of l.gates) {
