@@ -53,7 +53,7 @@ function bestCrest(sim: Sim, least: number) {
 }
 /** Призма стоит, а в тени ещё ни одной башни: площадка у дороги, которую она осветила. */
 export function litSlot(sim: Sim): Cell | null {
-  if (!sim.state.relays.length) return null;
+  if (!sim.state.relays.length || sim.state.roam?.since != null) return null;
   const { dark, sees } = shade(sim.level),
     used = (q: Cell) => sim.state.towers.some(t => t.cell.x === q.x && t.cell.z === q.z);
   return dark.some(used) ? null : (dark.find((q, i) => sees[i] && sim.route(q)) ?? null);
@@ -61,7 +61,8 @@ export function litSlot(sim: Sim): Cell | null {
 /** Лучшее место призмы сейчас: темя, если накормит хотя бы две башни, иначе — откуда видно больше закрытых площадок. need — осветить непременно эту. */
 export function bestMast(sim: Sim, need?: Cell): { cell: Cell; lights: number; feeds?: number } | null {
   const peak = need ? null : bestCrest(sim, 2);
-  if (peak) return peak;
+  // тени посчитаны от первого места замка: улетевшему подсказываем только темя, оно светит само
+  if (peak || sim.state.roam?.since != null) return peak;
   const { dark, sees, masts } = shade(sim.level),
     { towers, relays } = sim.state,
     same = (a: Cell, b: Cell) => a.x === b.x && a.z === b.z,

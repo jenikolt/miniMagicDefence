@@ -141,24 +141,27 @@ test('лёд растёт до берегов, по нему доходят, у�
   }
 });
 test('партия продолжается с того же мига: в полёте и над льдом', () => {
+  const plain = s => JSON.parse(JSON.stringify(s));
   for (const seed of [lakes[0], crags[0], 5]) {
-    const sim = risen(seed), s = sim.state, bot = makeBot(M, sim, BOTS.разумный, seed), pilot = makePilot(M, sim, 'топит', { at: 6 });
-    s.points = 4000;
-    let copies = 0, last = -900;
-    for (let i = 0; i < 30 * 60 * 14 && s.phase !== 'over' && copies < 5; i++) {
-      bot(); pilot(); sim.step();
-      if (!s.roam.to || i - last < 600) continue;
-      last = i;
-      copies++;
-      const two = M.createSim(sim.map, M.liftState(JSON.parse(JSON.stringify(sim.snapshot())))), one = M.createSim(sim.map, sim.snapshot());
-      for (let k = 0; k < 600; k++) { one.step(); two.step(); }
-      assert.deepEqual(JSON.parse(JSON.stringify(one.state)), JSON.parse(JSON.stringify(two.state)));
-      // и сама партия, не прерываясь, пришла бы туда же
-      const live = M.createSim(sim.map, sim.snapshot()); live.step();
-      const next = JSON.stringify(live.state); sim.step();
-      assert.equal(JSON.stringify(s), next, `карта ${seed}, шаг ${s.tick}`);
+    const sim = risen(seed), s = sim.state, bot = makeBot(M, sim, BOTS.разумный, seed), l = lake(sim.level), spots = [l, { x: l.x > 24 ? 8 : 40, z: 24 }];
+    let flying = 0, iced = 0, turn = 0;
+    for (let i = 1; i < 30 * 60 * 6 && s.phase !== 'over'; i++) {
+      bot();
+      if (!s.roam.to && i % 600 === 0) sim.act({ do: 'fly', to: spots[turn++ % 2] });
+      sim.step();
+      if (i % 450 || s.phase === 'over') continue;
+      flying += +!!s.roam.to;
+      iced += +s.roam.ice.some(q => q.solid);
+      const two = M.createSim(sim.map, M.liftState(plain(sim.snapshot()))), one = M.createSim(sim.map, sim.snapshot());
+      for (let k = 0; k < 300; k++) { one.step(); two.step(); }
+      assert.deepEqual(plain(one.state), plain(two.state), `карта ${seed}, шаг ${s.tick}`);
+      // и живая партия, не прерываясь, приходит туда же
+      const copy = M.createSim(sim.map, sim.snapshot());
+      copy.step(); sim.step();
+      assert.deepEqual(plain(s), plain(copy.state), `карта ${seed}, живая, шаг ${s.tick}`);
     }
-    assert.ok(copies > 1, `карта ${seed}: в полёте поймана ${copies}`);
+    assert.ok(flying > 3, `карта ${seed}: в полёте поймана ${flying}`);
+    if (seed === lakes[0]) assert.ok(iced > 3, `надо льдом ${iced}`);
   }
 });
 test('партия прошлой версии открывается и остаётся обычной', () => {

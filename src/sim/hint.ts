@@ -1,7 +1,7 @@
 // Что сейчас полезнее всего: чистая логика для подсказок. Интерфейс решает, как показать; бот «по_подсказкам» играет только по ней.
 import { bestCast, bestPath, fitOf, lackKind, STRAIGHT, useOf } from './aid';
 import { bestMast } from './masts';
-import { lines, roads } from './roads';
+import { lines, roads, straight } from './roads';
 import { BEAM, FOE, lift, REACHES, reach, TURN } from './numbers';
 import { type BossKind, type Cell, type Command, type Crystal, type Level, type Sim, type Tower, type TowerKind } from './schema';
 export interface Hint {
@@ -22,10 +22,11 @@ export interface Hint {
 }
 /** Кристалл в силах светить: не погашен Змеем. */
 const lit = (c: Crystal) => c.turning <= TURN;
+const up = (sim: Sim) => sim.state.roam?.since != null;
 const top = (l: Level, c: Cell) => l.layers.height[c.z * l.size + c.x],
   range = (l: Level, t: Tower) => reach(t.kind, t.level, lift(l, top(l, t.cell)), t.path),
   /** Сколько клеток пути накрывает башня: для Вихря и Глубины путь — прямая, для остальных — дорога. */
-  cover = (l: Level, gate: number, c: Cell, r: number, kind: TowerKind) =>
+  onRoad = (l: Level, gate: number, c: Cell, r: number, kind: TowerKind) =>
     (STRAIGHT[kind] ? lines(l)[gate] : roads(l)[gate].way).reduce((n, p) => n + +(Math.hypot(p.x - c.x - 0.5, p.z - c.z - 0.5) <= r), 0);
 
 /** Места в поле у дорог, но не на них, в 5–10 клетках от замка: когда холмы кончились или не помогают (туман). */
@@ -61,6 +62,9 @@ const due = (sim: Sim) =>
 /** Лучшее свободное место, куда доходит луч: видит дорогу, которую пока прикрывают хуже всего, и ту, откуда придут сейчас. */
 export function bestSlot(sim: Sim, kind: TowerKind = 'spark'): Cell | null {
   const { level: l, state: s } = sim,
+    // замок улетел: прежние дороги пусты, врагов ждём на прямых к его новому месту
+    now = up(sim) ? straight(l) : null,
+    cover = now ? (_: Level, gate: number, c: Cell, r: number) => now[gate].reduce((n, p) => n + +(Math.hypot(p.x - c.x - 0.5, p.z - c.z - 0.5) <= r), 0) : onRoad,
     held = l.gates.map((_, g) => 4 + s.towers.reduce((n, t) => n + cover(l, g, t.cell, range(l, t), t.kind) * (0.5 + t.level / 2), 0)),
     soon = due(sim),
     fog = l.mission.modifiers.includes('fog');
@@ -144,7 +148,8 @@ export function hint(sim: Sim): Hint | null {
   const { level: l, state: s } = sim;
   if (s.phase === 'over' || (!s.towers.length && s.phase === 'calm')) return s.phase === 'calm' ? build('free') : null;
   // башня в тени без луча: призму ещё не ставили или её сломали
-  const blind = s.towers.find(t => !sim.route(t.cell)),
+  // летящему замку башни за утёсом — обычное дело
+  const blind = up(sim) ? undefined : s.towers.find(t => !sim.route(t.cell)),
     dark = (): Hint | null => {
       const m = blind && bestMast(sim, blind.cell),
         c: Command | null = m ? { do: 'relay', cell: m.cell } : null;
@@ -224,7 +229,7 @@ export function hint(sim: Sim): Hint | null {
         // башня из старой партии: путь даром
         if (t.level > 2 && !t.path) add(0, { why: 'upgrade', command: { do: 'upgrade', tower: t.id, path: bestPath(sim, t) } });
         const fit = use(t),
-          road = l.gates.reduce((a, _, g) => a + (cover(l, g, t.cell, range(l, t), t.kind) * soon[g]) / calm, 0) / 10;
+          road = l.gates.reduce((a, _, g) => a + (onRoad(l, g, t.cell, range(l, t), t.kind) * soon[g]) / calm, 0) / 10;
         add((t.level > 2 ? 1.36 : 0.8) / Math.max(0.3, fit) / (0.6 + Math.min(1, road)), {
           why: 'upgrade',
           command: { do: 'upgrade', tower: t.id, ...(t.level === 2 ? { path: bestPath(sim, t) } : {}) },

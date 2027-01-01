@@ -1,6 +1,7 @@
 // Кочующий замок: взлёт, полёт, защитное поле, лёд под замком и куда идут враги, когда стен больше нет. Всё состояние — State.roam.
 import * as N from './numbers';
 import { spread } from './paths';
+import { origin } from './roads';
 import { CASTLE, CRAG, STEP, type Cell, type Enemy, type EnemyKind, type Level, type Roam, type SimEvent, type State } from './schema';
 import { isBoss } from './bosses';
 import type { Battle } from './battle';
@@ -16,6 +17,7 @@ export const freshRoam = (l: Level): Roam => ({
 /** Своя копия карты для партии: клетка замка и двор под ним меняются, исходная карта остаётся какой была. */
 export function ownLevel(l: Level, s: State): Level {
   const own: Level = { ...l, castle: { ...l.castle }, layers: { ...l.layers, moveCost: l.layers.moveCost.slice() } };
+  origin.set(own, l);
   if (s.roam && s.roam.since !== null) leave(own, s.roam);
   return own;
 }

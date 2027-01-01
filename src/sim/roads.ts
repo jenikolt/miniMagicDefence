@@ -9,7 +9,10 @@ export interface Road {
   time: number;
 }
 const known = new WeakMap<Level, Road[]>();
-export function roads(l: Level): Road[] {
+/** Копия карты кочующего замка → исходная. Дороги всегда считаются к первому месту замка: по ним расписаны волны, и загруженная партия обязана получить те же. */
+export const origin = new WeakMap<Level, Level>();
+export function roads(own: Level): Road[] {
+  const l = origin.get(own) ?? own;
   let r = known.get(l);
   if (!r) {
     const f = new Field(l),
@@ -34,17 +37,21 @@ export const wade = (ground: number) => (ground === 3 ? WADE.swamp : ground === 
 export const walk = (l: Level) => roads(l).map(r => r.time / FOE.infantry.speed);
 const air = new WeakMap<Level, { x: number; z: number }[][]>();
 /** Прямые от входов до стены: так летят летуны и роют землекопы. */
-export function lines(l: Level) {
+export function lines(own: Level) {
+  const l = origin.get(own) ?? own;
   let r = air.get(l);
   if (!r) {
-    r = l.gates.map(({ cell: g }) => {
+    r = straight(l);
+    air.set(l, r);
+  }
+  return r;
+}
+/** Те же прямые к замку там, где он сейчас. */
+export const straight = (l: Level) =>
+  l.gates.map(({ cell: g }) => {
       const n = Math.max(1, Math.round(Math.hypot(g.x - l.castle.x, g.z - l.castle.z)) - 2);
       return Array.from({ length: n }, (_, i) => ({
         x: g.x + 0.5 + ((l.castle.x - g.x) * i) / n,
         z: g.z + 0.5 + ((l.castle.z - g.z) * i) / n,
       }));
     });
-    air.set(l, r);
-  }
-  return r;
-}
