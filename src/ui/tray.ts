@@ -1,4 +1,5 @@
 // Нижняя панель: полка башен, заклинания и карточка того, что выбрано. Что выбрано — решает Play.
+import { MAX_CRYSTALS } from '../core/layout';
 import type { Ctx } from '../core/types';
 import { forks, type Play, type Tool } from '../game/play';
 import { PATH_IDS, SPELL_KINDS, TOWER_KINDS, type EnemyKind, type Path, type SpellKind, type TowerKind } from '../sim/schema';
@@ -264,7 +265,7 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
         can = ctx.sim.can({ do: 'crystal' });
       text(line, `Источник даёт ${fmt(s.source.rate, 1)} маны в секунду. ${n} ${plural(n, 'кристалл несёт', 'кристалла несут', 'кристаллов несут')} до ${fmt(n * ctx.sim.beam)}. Лишнее копится в хранилище.`);
       text(src.children[2], `до ${fmt(ctx.sim.sourceRate(s.source.level + 1), 1)}/с · ${cost(ps)}`);
-      text(cr.children[2], can.ok || pc <= 1e6 ? `ещё один луч · ${cost(pc)}` : 'больше некуда');
+      text(cr.children[2], n < MAX_CRYSTALS ? `ещё один луч · ${cost(pc)}` : 'больше некуда');
       afford(src, ps);
       afford(cr, pc);
       cr.disabled = !can.ok && s.points >= pc;

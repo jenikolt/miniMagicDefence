@@ -70,10 +70,12 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .gem { padding: 0 8px; min-width: 44px; background: var(--bg); display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 16px; }
 /* много кристаллов на узком экране: один ряд, у занятых остаётся только знак башни */
 @media (orientation: portrait) and (max-width: 640px) {
-  #gems:has(:nth-child(6)) { flex-wrap: nowrap; gap: 2px; }
-  #gems:has(:nth-child(6)) .gem { padding: 0; min-width: 0; width: 44px; }
+  #gems:has(:nth-child(6)) { flex-wrap: nowrap; gap: 2px; width: 100%; }
+  #gems:has(:nth-child(6)) .gem { padding: 0; min-width: 0; flex: 0 1 44px; }
   #gems:has(:nth-child(6)) .gem:not([data-k='']) > .ico { display: none; }
 }
+#helm { position: absolute; right: 0; bottom: calc(100% + 6px); width: 52px; height: 46px; padding: 0; }
+#helm .ico { width: 30px; height: 30px; }
 .gem.free { animation: call 1.6s steps(2) infinite; }
 .gem.free .ico { opacity: 0.55; }
 .gem.on { background: #1c6f6b; }
@@ -106,6 +108,9 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
 .mark.gate > span.lead { background: #5c1f2b; box-shadow: inset 0 0 0 2px var(--bad, #ff7a66); font-size: 17px; }
 .mark.alarm > span, .mark.hungry > span { padding: 2px; font-size: 18px; line-height: 1; background: #7d2430; animation: blink 0.5s steps(2) infinite; }
 .mark.hungry > span { background: #14494c; }
+.mark.home:not(.off) > span { display: none; }
+.mark.home > span { padding: 6px; background: #27356b; }
+.mark.home .arrow::after { border-left-color: #9db4ff; }
 .mark.alarm.off > span { padding: 5px; }
 .mark .arrow { display: none; position: absolute; width: 0; height: 0; }
 .mark.off .arrow { display: block; }
@@ -181,7 +186,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
   #h-mana { grid-row: 2; justify-self: start; padding: 4px 12px; min-height: 44px; }
   #goal { top: calc(108px + var(--st)); }
   #goal b { font-size: 22px; }
-  footer { left: 6px; right: 6px; }
+  footer { left: 6px; right: 6px; grid-template-columns: minmax(0, 1fr); }
   #dock { width: 100%; flex-direction: column-reverse; align-items: stretch; }
   #tray { width: 100%; }
   #tray.shelf .card { flex: 1; min-width: 0; padding: 6px 4px; grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 2px; font-size: 20px; }
@@ -291,6 +296,12 @@ details.about .notes { margin: 8px 0 0; }
 }
 @media (max-height: 480px) {
   .box.map { gap: 14px; }
+  .box.map .acts { position: sticky; bottom: -22px; padding: 6px 0 10px; background: #1a1e2e; flex-wrap: nowrap; }
+  .box.map .acts button { padding: 6px 12px; font-size: 19px; white-space: nowrap; }
+  #tray.detail:has(#c-rise) .info { min-width: 0; max-width: 236px; }
+  #tray.detail:has(#c-rise) .info p { font-size: 13px; }
+  #tray.detail:has(#c-rise) .card { min-width: 0; padding: 6px 7px; column-gap: 6px; font-size: 18px; }
+  #tray.detail:has(#c-rise) .card .ico { width: 24px; height: 24px; }
   .map h2, .box h2 { font-size: 28px; }
   .notes li { font-size: 15px; }
 }

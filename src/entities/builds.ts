@@ -11,6 +11,10 @@ import type { Roofs } from './roofs';
 const DROP = 0.7,
   /** Просвет между днищем летящей глыбы и самым высоким под ней, вместе с самой глыбой. */
   AIR = 2.1,
+  /** Cells the castle moves before its shadow is redrawn: about one game pixel. */
+  SHADE_STEP = 0.03,
+  /** Spring rate of the height change, 1/s. */
+  CLIMB = 3.2,
   /** Провал под башней: наклон на экране, радианы, и насколько просела. */
   LEAN = 0.2,
   SAG = 0.26,
@@ -84,6 +88,10 @@ export class Builds {
   private crystals = new Map<number, Shown>();
   /** Летящий замок: свои склеенные сетки внутри castle, чтобы двигать его целиком. */
   private hull: THREE.Group | null = null;
+  private climb = 0;
+  private shaded = new THREE.Vector3(1e9, 0, 0);
+  /** False until the first flight frame: a loaded castle starts at its height. */
+  private aired = false;
   /** Неподвижные части замка и башен, склеенные по материалам. */
   private solid = new THREE.Group();
   /** Корпуса подвижных частей: прожекторы, рамы парусов, молоты. Одна сетка на материал, вершины едут за узлами здесь, а не в шейдере:
@@ -134,6 +142,8 @@ export class Builds {
     const { map: level } = this.ctx.sim,
       c = level.castle;
     this.hull = null;
+    this.climb = 0;
+    this.aired = false;
     this.castle = this.ctx.assets.model('castle');
     this.castle.position.set(c.x + 0.5, groundY(level, c.x + 0.5, c.z + 0.5), c.z + 0.5);
     this.source = this.castle.getObjectByName('source') ?? null;
@@ -154,7 +164,16 @@ export class Builds {
     const k = 1 - Math.exp(-14 * game),
       x = p.x + (r.x - p.x) * k,
       z = p.z + (r.z - p.z) * k,
-      y = damp(p.y, (this.roofs.top(x, z, r.x, r.z) + AIR) * ease.io(r.lift), 2.2, game);
+      goal = (this.roofs.top(x, z, r.x, r.z) + AIR) * ease.io(r.lift),
+      dt = Math.min(game, 0.05);
+    if (!this.aired) {
+      this.aired = true;
+      p.y = goal - 1e-3;
+    }
+    this.climb += (CLIMB * CLIMB * (goal - p.y) - 2 * CLIMB * this.climb) * dt;
+    const still = Math.abs(goal - p.y) < 2e-3 && Math.abs(this.climb) < 0.02;
+    if (still) this.climb = 0;
+    const y = still ? goal : p.y + this.climb * dt;
     if (Math.abs(x - p.x) + Math.abs(y - p.y) + Math.abs(z - p.z) < 1e-4) return;
     p.set(x, y, z);
     for (const [id, s] of this.crystals) {
@@ -162,6 +181,8 @@ export class Builds {
       s.g.position.set(x + q.x, y + q.y, z + q.z);
       s.top.set(x + q.x, y + q.y + 0.45, z + q.z);
     }
+    if (this.shaded.distanceTo(p) < SHADE_STEP && !(still && x === r.x && z === r.z)) return;
+    this.shaded.copy(p);
     this.ctx.shadowsDirty();
   }
   /** Склеить замок отдельно от земли: по сетке на материал и глыба снизу. */

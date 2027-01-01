@@ -58,8 +58,8 @@ export class Roofs {
   top(x: number, z: number, x1: number, z1: number) {
     const S = this.ctx.sim.level.size;
     let y = 0;
-    for (let b = -2; b <= 2; b++)
-      for (let a = -2; a <= 2; a++)
+    for (let b = -3; b <= 3; b++)
+      for (let a = -3; a <= 3; a++)
         for (const [px, pz] of [[x + a, z + b], [x1 + a, z1 + b]])
           if (px >= 0 && pz >= 0 && px < S && pz < S) y = Math.max(y, Math.min(2.1, this.ground(px, pz)) + (this.posts[(pz | 0) * S + (px | 0)] ? TOWER + 0.5 : 0));
     return y;

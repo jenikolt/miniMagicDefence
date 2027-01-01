@@ -29,6 +29,8 @@ export class Play implements Hands {
   /** Башня под протянутым лучом. */
   over: number | null = null;
   say: (text: string, bad?: boolean) => void = () => {};
+  /** Selects the castle and brings the camera to it; the HUD sets it. */
+  lead: () => void = () => {};
   /** Что-то сделано: гасим отложенную подсказку. */
   acted = 0;
   /** Что сейчас советует подсказка: под её меткой выбираем именно это. */
@@ -414,7 +416,7 @@ export class Play implements Hands {
     else if (code === 'Enter' && this.tool && this.cell) this.confirm();
     else if (code === 'KeyU' && this.picked) this.upgrade(this.picked.id);
     else if ((code === 'KeyZ' || code === 'KeyC') && this.picked && forks(this.picked)) this.upgrade(this.picked.id, code === 'KeyZ' ? 'a' : 'b');
-    else if (code === 'KeyG' && this.s.roam) this.select('castle');
+    else if (code === 'KeyG' && this.s.roam) this.lead();
     else if (code === 'KeyF' && (this.picked ?? this.mast)) this.give((this.picked ?? this.mast)!.id);
     else return this.onKey(code);
     return true;

@@ -44,9 +44,11 @@ async function game(size, touch) {
     check('касание замка открывает карточку', await get("pl.sel==='castle'"));
     await snap('4-panel');
     const pay = await get('t.points');
+    await tick(9);
     await press('#c-rise');
     check('«Взлёт» куплен', (await get('t.roam.since!==null')) && (await get('t.points')) === pay - 900, await get('t.points'));
     await tick(1.5);
+    check('сразу после взлёта сказано, что войско приспособится', /приспосаблива/.test(await goal()), await goal());
     await snap('5-rise');
     await tick(3.5);
     // приказ касанием замка и места
@@ -92,6 +94,26 @@ async function game(size, touch) {
     await tick(3.5);
     check('в затишье сказано, что войско перестраивается', /приспосаблива/.test(await goal()), await goal());
     await snap('9-notice');
+    // поздняя партия: восемь кристаллов, замок за краем экрана
+    await p.evaluate(() => { const P = __mmd, s = P.ctx.sim; s.state.points = 1e6; while (s.can({ do: 'crystal' }).ok) s.act({ do: 'crystal' }); P.game.play.select(null); const r = s.state.roam; P.stage.look(r.x > 24 ? 6 : 42, r.z > 24 ? 6 : 42, 0); });
+    await tick(0.6);
+    for (const w of touch && height > width ? [width, 360] : [width]) {
+      await p.setViewportSize({ width: w, height });
+      await tick(0.4);
+      const fit = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), h = box('#helm'), i = box('#helm .ico'); return { gems: document.querySelectorAll('#gems .gem').length, right: Math.max(...[...document.querySelectorAll('footer *')].map(e => e.getBoundingClientRect().right)), left: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().left)), gem: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().width)), helm: h.width, ico: i.width, hit: !!document.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2)?.closest('#helm') }; });
+      check(`восемь кристаллов: панель и кнопка полёта помещаются при ширине ${w}`, fit.gems === 8 && fit.right <= w + 1 && fit.left >= 0 && fit.gem >= (w < 380 ? 41 : 44) && fit.helm >= 44 && fit.ico >= 20 && fit.hit, fit);
+      await snap('10-late-' + w);
+    }
+    await p.setViewportSize({ width, height });
+    check('за краем экрана на замок показывает метка', await p.evaluate(() => !!document.querySelector('.mark.home.off')));
+    await press('#helm');
+    await tick(1.5);
+    const home = await get('c.stage.project(c.entities.castle().x,c.entities.castle().y+1,c.entities.castle().z)');
+    check('кнопка полёта подводит камеру к замку', home.x > 30 && home.x < width - 30 && home.y > 60 && home.y < height * 0.75, home);
+    const cut = await p.evaluate(() => { const t = document.querySelector('#tray').getBoundingClientRect(); return [...document.querySelectorAll('#tray *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > t.right + 1 || e.scrollWidth > e.clientWidth + 2 && e.clientWidth); }).map(e => e.id || e.className || e.innerText); });
+    check('карточка замка в полёте не обрезана', !cut.length, cut);
+    await snap('11-home');
+    await p.evaluate(() => __mmd.game.play.select(null));
     // обычная партия на той же карте — отдельная запись
     await p.keyboard.press('Escape');
     const ids = await p.evaluate(async () => { const P = __mmd; P.game.begin(1); await new Promise(r => setTimeout(r, 50)); const s = P.ctx.sim; s.state.stats.built = 1; window.dispatchEvent(new Event('pagehide')); await new Promise(r => setTimeout(r, 300)); return new Promise(ok => { const q = indexedDB.open('mmd', 2); q.onsuccess = () => { const d = q.result, n = [...d.objectStoreNames]; if (!n.length) return ok(n); const r = d.transaction('games').objectStore('games').getAllKeys(); r.onsuccess = () => ok(r.result); }; }); });
@@ -100,5 +122,5 @@ async function game(size, touch) {
   } catch (e) { bad++; out.push('  ✗ ' + e.stack.slice(0, 500), ...err); } finally { await b?.close(); free(); }
   console.log(size, touch ? 'касания' : 'мышь', '\n' + out.join('\n'));
 }
-await Promise.all(a.size ? [game(a.size, !!a.touch)] : [game('1280x720', false), game('390x844', true)]);
+await Promise.all(a.size ? [game(a.size, !!a.touch)] : [game('1280x720', false), game('390x844', true), game('844x390', true)]);
 process.exitCode = bad ? 1 : 0;

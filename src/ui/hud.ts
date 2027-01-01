@@ -15,6 +15,7 @@ import { advise, type Advice } from '../game/advice';
 import { bestKind } from '../sim/hint';
 import { bestMast } from '../sim/masts';
 import { prismKnown } from '../game/vault';
+import { ROAM } from '../sim/numbers';
 export const NEXT_WAVE = 'Начать волну';
 const next = (e: HTMLElement, on: boolean) => {
     if ((e.dataset.next !== undefined) !== on) {
@@ -73,7 +74,15 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   helm.type = 'button';
   helm.id = 'helm';
   helm.title = helm.ariaLabel = 'Вести замок (G)';
-  helm.onclick = () => play.select('castle');
+  helm.hidden = true;
+  q('footer').append(helm);
+  // a tick later: opening the card changes the panel height
+  let seek = 0;
+  play.lead = () => {
+    play.select('castle');
+    seek = play.sel === 'castle' ? 2 : 0;
+  };
+  helm.onclick = () => play.lead();
   function mark(id: string, cls: string, body: () => (Node | string)[], x: number, y: number, z: number, left = 1e9, edge = true) {
     let m = list.get(id);
     if (!m) {
@@ -129,9 +138,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
-        y0 = Math.min(bottom - tall, Math.max(top + tall, p.y)),
+        low = !helm.hidden && x + w > innerWidth - 64 ? bottom - 48 : bottom,
+        y0 = Math.min(low - tall, Math.max(top + tall, p.y)),
         // стрелка к месту за краем экрана не ложится на подпись входа: встаёт под ней, а внизу экрана — над ней
-        g = k.startsWith('point') && (p.x !== x || p.y !== y0) ? [...list].find(([n, o]) => n.startsWith('gate') && !o.e.hidden && Math.abs(o.at.x - x) < o.at.w + 24 && Math.abs(o.at.y - y0) < o.at.h + 26)?.[1].at : null,
+        g = (k === 'home' || k.startsWith('point')) && (p.x !== x || p.y !== y0) ? [...list].find(([n, o]) => n.startsWith('gate') && !o.e.hidden && Math.abs(o.at.x - x) < o.at.w + 24 && Math.abs(o.at.y - y0) < o.at.h + 26)?.[1].at : null,
         y = !g ? y0 : g.y + g.h + 28 < bottom - tall ? g.y + g.h + 28 : g.y - g.h - 28,
         // рамка дальше этого от цели уже показывает на соседа: тогда стрелка
         off = Math.hypot(x - p.x, y - p.y) > (k.startsWith('point') ? 16 : 24);
@@ -147,7 +157,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   // ——— кристаллы
   function chips() {
     const cs = play.s.crystals;
-    helm.remove();
     while (gems.children.length > cs.length) gems.lastElementChild!.remove();
     cs.forEach((c, i) => {
       let b = gems.children[i] as HTMLButtonElement | undefined;
@@ -169,9 +178,20 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       }
       flag(b, 'on', play.gem?.id === c.id || play.pulling === c.id);
     });
-    if (play.s.roam?.since != null) {
-      gems.append(helm);
-      flag(helm, 'on', play.sel === 'castle');
+  }
+  let iced = false;
+  function aloft() {
+    const r = play.s.roam;
+    helm.hidden = r?.since == null;
+    if (!r || helm.hidden) return;
+    flag(helm, 'on', play.sel === 'castle');
+    const c = ctx.entities.castle(),
+      near = seen({ x: Math.floor(c.x), z: Math.floor(c.z) });
+    if (!near) mark('home', 'home', () => [html('span', '', icon('heart'))], c.x, c.y + 1.6, c.z, 0.3);
+    if (seek > 0 && --seek === 0 && !near) show(c.x, c.y + 1, c.z);
+    if (!iced && r.ice.some(q => q.solid)) {
+      iced = true;
+      say('Вода под замком замёрзла: по льду придут враги. Улетите — он растает, и они утонут');
     }
   }
   let plan = -1;
@@ -294,7 +314,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (!r || s.phase !== 'calm' || roamLeft <= 0) return null;
     if (r.since === null) {
       const p = ctx.sim.price({ do: 'rise' });
-      if (!s.wave) return ['Этот замок умеет летать', `Взлёт стоит ${fmt(p)} очков. Когда его купить, решаете вы`];
+      if (!s.wave) return ['Этот замок умеет летать', `Взлёт стоит ${fmt(p)} очков, он в карточке замка: коснитесь его. Когда купить, решаете вы`];
       return s.points >= p ? ['Очков хватает на взлёт', 'Коснитесь замка. Сесть обратно будет нельзя'] : null;
     }
     const k = ctx.sim.learnt(s.next.n);
@@ -528,6 +548,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       quiet = reportLeft = metWave = metLeft = 0;
       roamLeft = ROAM_READ;
       adv = lesson = null;
+      seek = 0;
+      iced = !!play.s.roam?.ice.length || !!play.s.roam?.drowned;
     },
     on(events: readonly SimEvent[]) {
       for (const e of events) {
@@ -558,6 +580,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         }
         else if (e.e === 'rise') {
           play.sel = null;
+          roamLeft = ROAM_READ;
           say('Замок взлетает. Коснитесь его, потом места, куда лететь');
         } else if (e.e === 'guard' && e.broken) say('Защитное поле пробито: удары идут по стенам', true);
         else if (e.e === 'combo' && e.first) say(`Сочетание «${COMBOS[e.kind].name}»: ${COMBOS[e.kind].about.toLowerCase()}`);
@@ -585,11 +608,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
           flag(q('#h-field'), 'low', roam.shield <= 0);
         }
         text(q('#h-pts b'), s.points >= 10000 ? `${fmt(Math.floor(s.points / 100) / 10, 1)}к` : fmt(Math.floor(s.points)));
-        const flow = s.crystals.reduce((n, c) => n + c.flow, 0);
+        const flow = s.crystals.reduce((n, c) => n + c.flow, 0),
+          rate = s.source.rate * (roam?.to ? ROAM.beam : 1);
         flowShown += (flow - flowShown) * 0.3;
-        text(q('.flow b'), `${fmt(flowShown, 1)} / ${fmt(s.source.rate, 1)}`);
-        text(q('.flow small'), flowShown > s.source.rate + 0.2 ? (s.store.mana > 0.5 ? 'тратим запас' : 'маны мало') : 'мана в секунду');
-        flag(q('#h-mana'), 'low', flowShown > s.source.rate + 0.2 || (s.store.mana < 0.5 && flowShown > s.source.rate * 0.97));
+        text(q('.flow b'), `${fmt(flowShown, 1)} / ${fmt(rate, 1)}`);
+        text(q('.flow small'), flowShown > rate + 0.2 ? (s.store.mana > 0.5 ? 'тратим запас' : 'маны мало') : roam?.to ? 'летим: слабее' : 'мана в секунду');
+        flag(q('#h-mana'), 'low', flowShown > rate + 0.2 || (s.store.mana < 0.5 && flowShown > rate * 0.97));
         bar(q('.store u'), s.store.mana / s.store.max);
         text(q('.store small'), `запас ${Math.floor(s.store.mana)}`);
         text(go.children[0], s.phase === 'wave' ? `Волна ${s.wave}` : s.wave ? 'Вызвать волну' : NEXT_WAVE);
@@ -604,6 +628,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         exits();
         chiefs();
         chips();
+        aloft();
         gates();
         coach(0.1);
         for (const t of s.towers) {

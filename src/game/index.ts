@@ -169,7 +169,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   function title() {
     const g = vault.games.find(g => g.state);
     ui.title({
-      resume: g ? { wave: g.state!.wave, name: mapName(g.level) } : null,
+      resume: g ? { wave: g.state!.wave, name: mapName(g.level) + (g.level.mission.roam ? ', кочующий замок' : '') } : null,
       best: vault.best(),
       shelf: vault.games.length + vault.maps.length > 0,
       on: w => {
