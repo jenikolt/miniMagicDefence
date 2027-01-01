@@ -175,13 +175,11 @@ export class Moves {
     this.shx = far ? damp(this.shx, x, 7, game) : x;
     this.shz = far ? damp(this.shz, z, 7, game) : z;
     this.ground = this.floor(this.shx, this.shz);
-    // удар
     if (this.hit >= 0 && (!h.cue || this.hit >= TOUCH) && (this.hit += h.cue ? (game * (1 - TOUCH)) / h.cue.back : game * 1.9) >= 1) this.hit = -1;
     const swing = this.hit < 0 ? 0 : this.hit < TOUCH ? ease.in(this.hit / TOUCH) : 1 - ease.io((this.hit - TOUCH) / (1 - TOUCH));
     this.push = far && fly ? swing * LUNGE : this.kind === 'siege' && this.hit >= TOUCH ? -0.16 * swing : this.kind === 'digger' ? swing * 0.12 : 0;
     if (this.cast >= 1 && (this.cast += game) > 1 + BLOW + EASE) this.cast = -1;
     else if (this.cast >= 0 && !this.wound && this.cast < 1 && this.lie > 0.9) this.cast = -1;
-    // высота
     if (fly) {
       const s = walks ? Math.sin(dir) : 0,
         c = walks ? Math.cos(dir) : 0,
@@ -200,7 +198,6 @@ export class Moves {
         }
       }
     } else this.y = damp(this.y, this.floor(x, z), 14, game);
-    // выход и уход под землю
     const deep = this.layer === 'under' && !dead;
     this.sink = clamp(this.sink + (deep ? game / 0.4 : -game / (dead || this.down > 0 ? 0.12 : 0.45)), 0, 1);
     // лежит, пока оглушён; встаёт за треть секунды до конца

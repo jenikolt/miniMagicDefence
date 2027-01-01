@@ -5,7 +5,6 @@ import { mapId, type Best, type Vault } from '../game/vault';
 import type { Level, State } from '../sim/schema';
 import type { Shell } from './index';
 import { btn, el, esc } from './dom';
-/** Сохранить в файл: на устройство или сразу отправить. */
 export function saveBox(ui: Shell, level: Level, state: State | null, best: Best | null = null) {
   const f = parcelFile(level, state, best),
     m = ui.modal(

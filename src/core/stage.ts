@@ -41,7 +41,6 @@ export class Stage implements IStage {
   movers = new THREE.Scene();
   /** Глубина готового кадра: по ней movers отбрасывают закрытое. */
   depth: { value: THREE.Texture | null } = { value: null };
-  /** Есть ли в кадре движущиеся. */
   moving = false;
   onResize: ((gw: number, gh: number) => void) | null = null;
   pixel = 2;
@@ -136,7 +135,6 @@ export class Stage implements IStage {
     this.u = clamp(this.u, -m * 0.8, m * 0.8);
     this.v = clamp(this.v, -m * 0.92, -m * 0.08);
   }
-  /** Поставить середину кадра на место карты. */
   look(x: number, z: number, y = 0, at = innerHeight / 2) {
     this.u = x * RIGHT[0] + z * RIGHT[2];
     this.v = x * UP[0] + y * UP[1] + z * UP[2];
@@ -176,7 +174,6 @@ export class Stage implements IStage {
       Math.round((this.gh * px - this.H) / 2 + (v * PPU - gv) * px),
     );
   }
-  /** Вывести готовую картинку на экран. */
   blit() {
     this.quad.material.uniforms.movers.value = this.moving ? 1 : 0;
     this.renderer.setRenderTarget(null);
