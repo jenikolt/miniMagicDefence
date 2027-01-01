@@ -10,7 +10,6 @@ export interface Mound {
   z: number;
   height: number;
   slots: number;
-  /** Вытянутость и поворот. */
   long: number;
   turn: number;
   crag: boolean;

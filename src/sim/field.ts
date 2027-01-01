@@ -69,12 +69,11 @@ export class Field {
       for (let x = cx - RING; x <= cx + RING; x++) if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) === RING && open[z * S + x]) seeds.push(z * S + x);
     spread(this, seeds, TOWER_COST, look);
   }
-  /** Клетка точки; −1 — за картой. */
+  /** −1 — за картой. */
   cell(x: number, z: number) {
     const S = this.level.size;
     return x < 0 || z < 0 || x >= S || z >= S ? -1 : (z | 0) * S + (x | 0);
   }
-  /** Можно ли стоять в точке. */
   stand(x: number, z: number) {
     const i = this.cell(x, z);
     return i >= 0 && this.open[i] === 1 && !this.tower[i];

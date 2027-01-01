@@ -34,7 +34,6 @@ export class Battle {
   field: Field;
   /** Только в кочующем режиме. */
   readonly fly: Flight | null;
-  /** Середина замка. */
   readonly mid: { x: number; z: number };
   readonly sight: Sight;
   readonly burrow: Burrow;
@@ -42,7 +41,6 @@ export class Battle {
   private link = new Int16Array(1024);
   private mob = new Map<number, number>();
   private byId = new Map<number, Tower>();
-  /** Всё, что можно сломать: башни и ретрансляторы. */
   readonly posts = new Map<number, Tower | Relay>();
   private feed: number[] = [];
   private effs: number[] = [];
@@ -88,7 +86,6 @@ export class Battle {
       );
     }
   }
-  /** Замок в воздухе. */
   get up() {
     return this.fly !== null && this.fly.up;
   }
@@ -108,20 +105,17 @@ export class Battle {
   range(t: Tower) {
     return N.reach(t.kind, t.level, N.lift(this.level, this.heightAt(t)), t.path);
   }
-  /** Башни не стало: её дела остаются в летописи. Помним сорок самых славных. */
   bury(t: Tower, end: Deed['end']) {
     const { id, kind, path, level, cell, since, kills, dealt, aided, bosses } = t,
       list = this.s.stats.fallen;
     list.push({ id, kind, path, level, cell, since, until: this.s.wave, kills, dealt, aided, bosses, end });
     if (list.length > 40) list.splice(list.reduce((m, q, i) => (q.dealt + q.aided * 20 < list[m].dealt + list[m].aided * 20 ? i : m), 0), 1);
   }
-  /** Сочетание стихий сработало. */
   combo(kind: ComboKind, at: { x: number; z: number }, r: number, hits: number[], ev: SimEvent[]) {
     const n = this.s.stats.combos;
     ev.push({ e: 'combo', kind, at, r, hits, first: !n[kind]++ });
   }
 
-  // ——— мана
   mana() {
     const { s, feed, effs, sip } = this,
       { towers, crystals, store } = s,
@@ -130,7 +124,6 @@ export class Battle {
       beam = N.BEAM * tide;
     sip.fill(0);
     for (const e of s.enemies) if (e.beam !== null && e.prey === 'beam') sip[e.beam] = Math.min(beam, sip[e.beam] + N.LEECH.drink);
-    // доля маны, дошедшая через ретрансляторы
     const keep = (hops: number) => Math.pow(1 - N.RELAY.loss, hops),
       // раздача ретрансляторов: сколько достанется каждой башне и сколько на это уйдёт у источника
       extra = new Float64Array(towers.length),
@@ -232,7 +225,6 @@ export class Battle {
     if (store.mana < 0) store.mana = 0;
   }
 
-  // ——— башни
   towers(ev: SimEvent[]) {
     const { s, field } = this,
       { enemies } = s,
@@ -320,7 +312,7 @@ export class Battle {
     ev.push({ e: 'death', enemy: e.id, kind: e.kind, x: e.x, z: e.z, dir: e.dir, power: e.power, by, points, layer: e.layer });
   }
 
-  // ——— пожары: урон каждому раз в пять шагов
+  // урон каждому раз в пять шагов
   fires(ev: SimEvent[]) {
     const { s } = this,
       { fires } = s;
@@ -345,12 +337,10 @@ export class Battle {
     }
   }
 
-  // ——— враги
   /** Какая доля урона проходит: в расколотые латы — почти вся. */
   soak(e: Enemy, k: number) {
     return e.crack > 0 ? Math.max(k, N.COMBO.crack.armor) : k;
   }
-  /** Болото и брод замедляют. */
   wade(e: Enemy) {
     return wade(this.level.layers.ground[this.field.cell(e.x, e.z)]);
   }
@@ -411,7 +401,6 @@ export class Battle {
       const e = enemies[i],
         c = field.cell(e.x, e.z);
       if (typeof e.prey === 'number') mob.set(e.prey, (mob.get(e.prey) ?? 0) + 1);
-      // толкаются только те, кто идёт по земле
       if (c < 0 || e.layer !== 'ground') {
         link[i] = -1;
         continue;
@@ -485,7 +474,6 @@ export class Battle {
           const q = this.fly!.spot(e);
           dx = q.x - e.x;
           dz = q.z - e.z;
-          // дошёл: топчется на своём месте
           if (Math.abs(dx) + Math.abs(dz) < 0.3) dx = dz = 0;
         }
         if (to >= 0) {
@@ -518,7 +506,6 @@ export class Battle {
     return broke;
   }
   private broke = false;
-  /** Стоит и бьёт того, кого выбрал (prey). */
   strike(e: Enemy, ev: SimEvent[]) {
     const { mid } = this,
       f = N.FOE[e.kind],

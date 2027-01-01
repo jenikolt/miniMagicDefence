@@ -53,13 +53,11 @@ export const FIT_PATH: Record<TowerKind, Record<Path, Record<EnemyKind, number>>
     b: { infantry: 1.55, pack: 1.95, armor: 1.6, flyer: 1, digger: 1.8, siege: 1.2, leech: 1.15, shaman: 1.6, warlord: 1, brood: 1, wyrm: 1, mole: 1.7 },
   },
 };
-/** Какой путь дать башне: против тех, кто идёт, и тех, кто на этой карте ходит чаще. */
 export function bestPath(sim: Sim, t: Pick<Tower, 'kind'>): Path {
   const w = threat(sim),
     sum = (p: Path) => ALL_KINDS.reduce((n, e) => n + w[e] * FIT[t.kind][e] * FIT_PATH[t.kind][p][e], 0);
   return sum('b') > sum('a') ? 'b' : 'a';
 }
-/** Насколько эта башня, со своим путём, хороша против врага. */
 export const fitOf = (t: Pick<Tower, 'kind' | 'path'>, e: EnemyKind) => FIT[t.kind][e] * (t.path ? FIT_PATH[t.kind][t.path][e] : 1);
 /** Забота о тех, кого в объявленной волне нет: all — доля, rare — редкого гостя считаем хотя бы таким. Один отряд без ответа роняет замок. */
 export const CARE = { all: 0.25, rare: 1.2, home: 0.4 };
@@ -70,12 +68,10 @@ export function threat(sim: Sim): Record<EnemyKind, number> {
     all = next.groups.reduce((n, g) => n + g.count * g.power * N.FOE[g.kind].cost, 0) || 1,
     w = Object.fromEntries(ALL_KINDS.map(k => [k, 0])) as Record<EnemyKind, number>;
   for (const k of ENEMY_KINDS) if (next.n + 2 >= N.SINCE[k]) w[k] = CARE.all * Math.max(CARE.rare, want[k]);
-  // к вожаку готовятся за две волны
   for (const n of [next.n + 1, next.n + 2]) for (const k of sim.bosses(n)) w[k] += 0.4;
   for (const g of next.groups) w[g.kind] += (2 * g.count * g.power * N.FOE[g.kind].cost) / all;
   return w;
 }
-/** Цена вида на этой карте: стихия земли, погода и болото. */
 function weigh(sim: Sim) {
   const air = climateOf(sim.level, sim.state),
     bog = traits(sim.level).face === 'swamp';
@@ -87,7 +83,7 @@ function gaps(sim: Sim): number[] {
     k = weigh(sim);
   return ALL_KINDS.map(e => w[e] / (0.7 + sim.state.towers.reduce((n, t) => n + ((1 + t.level) / 2) * fitOf(t, e) * k(t.kind), 0)));
 }
-/** Насколько полезно улучшить каждую башню: сильнее всего та, что закрывает прорехи. 0.5 — обычная польза. */
+/** Сильнее всего та, что закрывает прорехи. 0.5 — обычная польза. */
 export function useOf(sim: Sim): (t: Pick<Tower, 'kind' | 'path'>) => number {
   const need = gaps(sim),
     all = need.reduce((a, b) => a + b, 0) || 1,
@@ -135,7 +131,6 @@ function meteor(sim: View): Omit<Aid, 'spell' | 'command'> | null {
     { r } = N.SPELL.meteor,
     full = N.meteorDamage(s.source.level),
     foes = s.enemies.filter(e => e.hp > 0 && e.layer !== 'under'),
-    // где будет враг, когда метеор упадёт
     ahead = (e: Enemy) => {
       const d = e.act === 'walk' && e.down <= 0 ? N.FOE[e.kind].speed * (e.chill > 0 ? N.FROST.slow : 1) * N.METEOR.fly * 0.9 : 0;
       return { e, x: e.x + Math.sin(e.dir) * d, z: e.z + Math.cos(e.dir) * d };
@@ -193,7 +188,6 @@ function dome(sim: View): Omit<Aid, 'spell' | 'command'> | null {
   for (const [id, d] of by) {
     const p = s.towers.find(t => t.id === id) ?? s.relays.find(t => t.id === id);
     if (!p || p.hp > d * N.DOME.left * 1.2) continue;
-    // башню стоит спасать тем больше, чем больше в неё вложено
     const worth = p.spent / 160;
     if (!best || worth > best.worth) best = { at: { x: p.cell.x + 0.5, z: p.cell.z + 0.5 }, worth };
   }
@@ -233,7 +227,7 @@ function tide(sim: View): Omit<Aid, 'spell' | 'command'> | null {
   return { at: { x: l.castle.x + 0.5, z: l.castle.z + 0.5 }, worth: (busy / s.crystals.length) * 1.7 };
 }
 const LOOK = { meteor, quake, dome, tide };
-/** Самое полезное заклинание, на которое сейчас хватает маны; null — берегите хранилище. only — из каких выбирать. */
+/** null — берегите хранилище. only — из каких выбирать. */
 export function bestCast(sim: View, least = 1, only: readonly SpellKind[] = SPELL_KINDS): Aid | null {
   if (sim.state.phase !== 'wave' || sim.state.store.mana < N.CHEAP) return null;
   let best: Aid | null = null;

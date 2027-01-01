@@ -26,7 +26,7 @@ export function bossesOf(l: Level, n: number): BossKind[] {
 }
 const gap = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 
-/** Ход приёма. true — вожак стоит в замахе, вести его дальше не надо. */
+/** true — вожак стоит в замахе, вести его дальше не надо. */
 export function trick(b: Battle, e: Enemy, ev: SimEvent[]): boolean {
   const T = N.TRICK[e.kind as BossKind];
   if (e.omen > 0) {
@@ -56,7 +56,7 @@ export function balk(e: Enemy, ev: SimEvent[]) {
   e.mark = null;
   e.trick = N.TRICK[kind].every * 0.6;
 }
-/** Куда придётся приём; null — пока незачем. */
+/** null — пока незачем. */
 function aim(b: Battle, e: Enemy): { x: number; z: number; tower: number | null } | null {
   const { s } = b,
     T = N.TRICK[e.kind as BossKind],
@@ -89,7 +89,6 @@ function strikeTrick(b: Battle, e: Enemy, ev: SimEvent[]) {
     at = e.mark ?? { x: e.x, z: e.z, r: T.r },
     hits: number[] = [];
   let tower: number | null = null;
-  // купол над местом удара принимает приём на себя
   const dome = (k === 'wyrm' || k === 'mole') && s.domes.find(d => gap(d, at.x, at.z) <= d.r);
   if (dome) {
     ev.push({ e: 'blocked', dome: dome.id, x: at.x, z: at.z });
@@ -99,7 +98,6 @@ function strikeTrick(b: Battle, e: Enemy, ev: SimEvent[]) {
   if (tale) tale.tricks++;
   if (k === 'warlord') {
     for (const q of s.enemies)
-      // замёрзшего рог не разгорячит
       if (q !== e && q.hp > 0 && q.chill <= 0 && q.layer !== 'under' && gap(q, e.x, e.z) < T.r) {
         q.rage = T.left;
         hits.push(q.id);

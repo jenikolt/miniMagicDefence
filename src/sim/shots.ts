@@ -206,7 +206,6 @@ export function shoot(b: Battle, t: Tower, target: Enemy, ev: SimEvent[]) {
     }
   }
 }
-/** Луч остывает, когда жечь некого. */
 export function cool(t: Tower) {
   if (t.kind !== 'ray') return;
   t.target = null;

@@ -6,7 +6,6 @@ import { under } from './roam';
 const WALL = CASTLE / 2;
 type Post = Tower | Relay;
 const near = (e: Enemy, c: Cell) => Math.hypot(c.x + 0.5 - e.x, c.z + 0.5 - e.z);
-/** Ближайшая постройка не дальше r. */
 function closest(b: Battle, e: Enemy, r: number, ok: (p: Post) => boolean = () => true): Post | null {
   let best: Post | null = null;
   for (const p of b.posts.values()) {
@@ -95,7 +94,6 @@ export function surface(b: Battle, e: Enemy, forced: boolean, ev: SimEvent[]) {
   e.rise = 0;
   e.prey = null;
   e.act = 'walk';
-  // вышел у башни — её и бьёт
   if (!forced) e.prey = closest(b, e, 2.2)?.id ?? null;
   ev.push({ e: 'surface', enemy: e.id, x: e.x, z: e.z, forced });
 }
@@ -193,7 +191,7 @@ function beamNear(b: Battle, e: Enemy, r: number) {
   }
   return best;
 }
-/** Пожиратель: чует луч, подходит и пьёт, пока не насытится. true — занят лучом, дальше его вести не надо. */
+/** true — занят лучом, дальше его вести не надо. */
 export function leech(b: Battle, e: Enemy, ev: SimEvent[]) {
   if (e.fed >= N.LEECH.full) return false;
   const q = beamNear(b, e, e.prey === 'beam' ? 1.1 : N.LEECH.senses);
@@ -238,7 +236,6 @@ export function ward(b: Battle, e: Enemy, ev: SimEvent[]) {
   }
   if (hits.length) ev.push({ e: 'shield', enemy: e.id, hits });
 }
-/** Дошёл ли до стены. */
 export const atWall = (b: Battle, e: Enemy) => {
   const c = b.level.castle;
   return Math.max(Math.abs(e.x - c.x - 0.5), Math.abs(e.z - c.z - 0.5)) <= WALL + 0.5 + N.own(e.id) * 0.8;

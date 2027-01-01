@@ -34,7 +34,6 @@ export interface Cell {
   z: number;
 }
 
-// ——— уровень
 export type LayerName = 'height' | 'ground' | 'moveCost' | 'rock' | 'build' | 'decor';
 export interface Hill {
   cells: Cell[];
@@ -95,7 +94,6 @@ export interface Level {
   fallback: boolean;
 }
 export const LEVEL_V = 3;
-/** Версия состояния партии. */
 export const STATE_V = 5;
 /** Сторона квадрата замка в клетках (нечётная). */
 export const CASTLE = 5;
@@ -121,7 +119,6 @@ export interface Tower {
   level: number;
   hp: number;
   maxHp: number;
-  /** Малый запас маны. */
   mana: number;
   maxMana: number;
   /** Секунд до следующего выстрела. */
@@ -234,7 +231,6 @@ export interface Enemy {
   omen: number;
   mark: { x: number; z: number; r: number } | null;
 }
-/** Горящий участок земли. */
 export interface Fire {
   id: number;
   x: number;
@@ -302,7 +298,7 @@ export interface Roam {
 }
 export interface WavePlan {
   n: number;
-  /** Кто, сколько и откуда. Видно игроку в затишье. */
+  /** Видно игроку в затишье. */
   groups: { kind: EnemyKind; count: number; gate: number; power: number }[];
 }
 export interface WaveReport {
@@ -319,7 +315,6 @@ export interface WaveReport {
 export interface Stats {
   kills: Record<EnemyKind, number>;
   built: number;
-  /** Поставлено ретрансляторов. */
   relays: number;
   lost: number;
   /** Сколько раз игрок переставил луч сам. */
@@ -332,11 +327,8 @@ export interface Stats {
   last: { harm: Record<EnemyKind, number>; breach: Record<Side, number>; /** С какой стороны пришли те, кто бил стену: обойдя замок, бьют и с другой. */ came: Partial<Record<EnemyKind, Record<Side, number>>> };
   /** Кто сломал постройки. */
   broke: Record<EnemyKind, number>;
-  /** Сколько раз сотворено каждое заклинание. */
   casts: Record<SpellKind, number>;
-  /** Сколько раз сработало каждое сочетание. */
   combos: Record<ComboKind, number>;
-  /** Башни, которых больше нет, и вожаки — для летописи. */
   fallen: Deed[];
   bosses: BossTale[];
   reports: WaveReport[];
@@ -381,7 +373,6 @@ export interface State {
   roam: Roam | null;
 }
 
-// ——— команды
 export type Command =
   | { do: 'build'; kind: TowerKind; cell: Cell }
   | { do: 'relay'; cell: Cell }
@@ -410,31 +401,28 @@ export type SimEvent =
    * path меняет форму: Река — несколько пожаров полосой (State.fires), Жерло — взрыв в круге r, Веер — hits до трёх целей, Смерч — hits стянуты к at. */
   | { e: 'shot'; tower: number; kind: TowerKind; path: Path | null; level: number; boost: number; hits: number[]; at: { x: number; z: number }; r: number }
   | { e: 'hurt'; enemy: number; by: TowerKind | SpellKind | 'ice'; amount: number }
-  /** Щит шамана принял удар; broken — лопнул. */
+  /** broken — лопнул. */
   | { e: 'ward'; enemy: number; broken: boolean }
   | { e: 'death'; enemy: number; kind: EnemyKind; x: number; z: number; dir: number; power: number; by: TowerKind | SpellKind | 'ice'; points: number; layer: Layer }
   | { e: 'spawn'; enemy: number; gate: number }
   /** Удар дошёл; у осадного — снаряд упал. */
   | { e: 'strike'; enemy: number; prey: number | 'castle'; amount: number }
-  /** Удар принял купол. */
   | { e: 'blocked'; dome: number; x: number; z: number }
   /** Осадный бросил снаряд (State.lobs). */
   | { e: 'lob'; enemy: number; lob: number }
   /** Землекоп вышел на поверхность: сам или его выбросили. */
   | { e: 'surface'; enemy: number; x: number; z: number; forced: boolean }
-  /** Землекоп снова ушёл под землю. */
   | { e: 'burrow'; enemy: number; x: number; z: number }
   /** Летун сбит на землю или поднялся. */
   | { e: 'down'; enemy: number }
   | { e: 'takeoff'; enemy: number }
-  /** Шаман закрыл щитом соседей. */
   | { e: 'shield'; enemy: number; hits: number[] }
   /** Пожиратель присосался к лучу кристалла; насытился и пошёл дальше. */
   | { e: 'drink'; enemy: number; crystal: number }
   /** Приём вожака. omen — замахнулся (место и радиус уже известны), strike — сработал, broken — его сбили с ног и приём сорван.
    * hits: у Воеводы — кто рассвирепел, у Праматери — кого родила, у Змея и Крота — какие башни задеты. */
   | { e: 'trick'; enemy: number; kind: BossKind; stage: 'omen' | 'strike' | 'broken'; at: { x: number; z: number }; r: number; hits: number[]; tower: number | null }
-  /** Сочетание стихий: одно событие на выстрел. first — впервые за партию. */
+  /** Одно событие на выстрел. first — впервые за партию. */
   | { e: 'combo'; kind: ComboKind; at: { x: number; z: number }; r: number; hits: number[]; first: boolean }
   | { e: 'sated'; enemy: number }
   /** Заклинание сотворено; метеор ещё летит, его удар — impact. */
@@ -464,10 +452,8 @@ export type SimEvent =
 
 // ——— то, что интерфейс показывает до решения
 export interface TowerInfo {
-  /** Имя, действие одной фразой. */
   name: string;
   about: string;
-  /** Сильна / слаба. */
   good: string;
   bad: string;
   cost: number;
@@ -499,7 +485,7 @@ export interface Sim {
   drain(): SimEvent[];
   /** Можно ли выполнить, ничего не меняя. */
   can(c: Command): Result;
-  /** Цена команды сейчас; для продажи — сколько вернётся. */
+  /** Для продажи — сколько вернётся. */
   price(c: Command): number;
   /** Свойства башни вида kind уровня level на холме высотой height (0 — в поле), с третьего уровня — на пути path. */
   /** Во сколько раз эта земля усиливает или ослабляет башню; в партии прошлой версии не ослабляет. */
@@ -528,6 +514,6 @@ export interface Sim {
   berth(at: { x: number; z: number }): { x: number; z: number } | null;
   /** Насколько войско уже перестроилось против летящего замка к волне n, 0..1. */
   learnt(n: number): number;
-  /** Глубокая копия для сохранения. */
+  /** Глубокая копия. */
   snapshot(): State;
 }
