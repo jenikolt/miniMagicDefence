@@ -74,8 +74,9 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
   #gems:has(:nth-child(6)) .gem { padding: 0; min-width: 0; flex: 0 1 44px; }
   #gems:has(:nth-child(6)) .gem:not([data-k='']) > .ico { display: none; }
 }
-#helm { position: absolute; right: 0; bottom: calc(100% + 6px); width: 52px; height: 46px; padding: 0; }
-#helm .ico { width: 30px; height: 30px; }
+#helm, #rally { position: absolute; right: 0; bottom: calc(100% + 6px); width: 52px; height: 46px; padding: 0; }
+#helm .ico, #rally .ico { width: 30px; height: 30px; }
+#helm:not([hidden]) ~ #rally { right: 58px; }
 .gem.free { animation: call 1.6s steps(2) infinite; }
 .gem.free .ico { opacity: 0.55; }
 .gem.on { background: #1c6f6b; }
@@ -201,6 +202,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
   #intro { background: linear-gradient(0deg, #10131ff5 0%, #10131fcc 34%, #10131f00 66%); }
   #toast { bottom: calc(230px + var(--sb)); }
   .hud:has(#gems > *) #toast { bottom: calc(276px + var(--sb)); }
+  .hud:has(#rally:not([hidden])) #toast { bottom: calc(326px + var(--sb)); }
   .box { padding: 18px 16px; }
 }
 @media (max-height: 480px) {

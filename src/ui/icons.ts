@@ -16,6 +16,7 @@ const A: Record<string, string> = {
   up: '....w..../...www.../..wwwww../.wwwwwww./...www.../...www.../...www.../...www...',
   fix: '.ss...ss./sss...sss/.sssssss./...sss.../...ddd.../...ddd.../...ddd.../...ddd...',
   sell: '..ggg..../.gyyyg.../.gyyyg.r./..ggg..rr/......rrr/.rrrrrrr./.rrrrrr../......r..',
+  rally: 't....t....t/.t...t...t./..t..t..t../...t.t.t.../....ttt..../.....w...../..r.www.r../.rr..w..rr./..r.....r..',
   beam: '......ttt/......twt/.....tttt/....tt.../...tt..../..tt...../.tt....../tt......./t........',
   sword: '.......ww/......www/.....www./.g..www../.ggwww.../..ggw..../.dggg..../dd..gg.../d........',
   skull: '..wwwww../.wwwwwww./wwwwwwwww/w..www..w/w..www..w/wwww.wwww/.wwwwwww./..w.w.w../..w.w.w..',

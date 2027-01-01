@@ -12,6 +12,9 @@ export const BOTS = {
   наугад: { random: true },
   без_боя: { aim: 'calm' },
   без_рук: { aim: 'none' },
+  // лучи только кнопкой «Лучи к врагам», раз в столько секунд
+  кнопка: { aim: 'calm', rally: 5 },
+  кнопка_редко: { aim: 'calm', rally: 15 },
   один_луч: { two: false },
   всегда_два: { pair: true },
   новичок: { react: 5, blunder: 0.4, novice: true, magic: 1.5 },
@@ -263,6 +266,7 @@ export function makeBot(M, sim, opt, seed) {
       }
       return;
     }
+    if (o.rally && s.phase === 'wave' && s.tick % Math.round(o.rally * 30) === 0) for (const q of M.rally(sim)) sim.act({ do: 'aim', ...q });
     if (o.glance && s.phase === 'wave' && s.tick % (o.glance * 30) === 0) magic();
     if (clock < o.react) return;
     clock = 0;

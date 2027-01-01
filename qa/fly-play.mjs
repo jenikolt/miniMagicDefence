@@ -100,8 +100,8 @@ async function game(size, touch) {
     for (const w of !touch ? [width] : height > width ? [width, 360] : [width, 667]) {
       await p.setViewportSize({ width: w, height });
       await tick(0.4);
-      const fit = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), h = box('#helm'), i = box('#helm .ico'); return { gems: document.querySelectorAll('#gems .gem').length, right: Math.max(...[...document.querySelectorAll('footer *')].map(e => e.getBoundingClientRect().right)), left: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().left)), gem: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().width)), helm: h.width, ico: i.width, menu: Math.max(...[...document.querySelectorAll('header button')].map(e => e.getBoundingClientRect().right)), hit: !!document.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2)?.closest('#helm') }; });
-      check(`восемь кристаллов: панель и кнопка полёта помещаются при ширине ${w}`, fit.gems === 8 && fit.right <= w + 1 && fit.left >= 0 && fit.gem >= (w < 380 ? 41 : 44) && fit.menu <= w + 1 && fit.helm >= 44 && fit.ico >= 20 && fit.hit, fit);
+      const fit = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), h = box('#helm'), i = box('#helm .ico'), m = box('#rally'); return { gems: document.querySelectorAll('#gems .gem').length, right: Math.max(...[...document.querySelectorAll('footer *')].map(e => e.getBoundingClientRect().right)), left: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().left)), gem: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().width)), helm: h.width, rally: m.width, apart: h.left - m.right, ico: i.width, menu: Math.max(...[...document.querySelectorAll('header button')].map(e => e.getBoundingClientRect().right)), hit: !!document.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2)?.closest('#helm') }; });
+      check(`восемь кристаллов: панель и кнопка полёта помещаются при ширине ${w}`, fit.gems === 8 && fit.right <= w + 1 && fit.left >= 0 && fit.gem >= (w < 380 ? 41 : 44) && fit.menu <= w + 1 && fit.rally >= 44 && fit.apart >= 4 && fit.helm >= 44 && fit.ico >= 20 && fit.hit, fit);
       await snap('10-late-' + w);
     }
     await p.setViewportSize({ width, height });
@@ -113,6 +113,15 @@ async function game(size, touch) {
     const cut = await p.evaluate(() => { const t = document.querySelector('#tray').getBoundingClientRect(); return [...document.querySelectorAll('#tray *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > t.right + 1 || e.scrollWidth > e.clientWidth + 2 && e.clientWidth); }).map(e => e.id || e.className || e.innerText); });
     check('карточка замка в полёте не обрезана', !cut.length, cut);
     await snap('11-home');
+    // лучи к врагам одной кнопкой: враги у дальней башни, все лучи смотрят в другую сторону
+    await p.evaluate(() => { const P = __mmd, s = P.ctx.sim, t = s.state.towers; P.game.play.select(null); s.act({ do: 'wave' }); for (let i = 0; i < 300 && s.state.enemies.length < 4; i++) s.step(); const far = t.filter(q => s.route(q.cell)).sort((a, b) => a.cell.x + a.cell.z - b.cell.x - b.cell.z), hot = far.find(q => q.kind !== 'depth'), cold = far.at(-1); for (const c of s.state.crystals) s.act({ do: 'aim', crystal: c.id, tower: cold.id }); for (const e of s.state.enemies) if (e.layer === 'ground') { e.x = hot.cell.x + 1.6; e.z = hot.cell.z + 1.6; } window.hotId = hot.id; });
+    await tick(1);
+    const before = await get('t.crystals.filter(k=>k.tower===window.hotId).length');
+    if (touch) await press('#rally'); else await p.keyboard.press('KeyV');
+    await tick(0.3);
+    const beams = await get('t.crystals.filter(k=>k.tower===window.hotId).length');
+    check('«Лучи к врагам» ведёт лучи к башне, у которой идёт бой', before === 0 && beams > 0, { before, beams });
+    await snap('12-rally');
     await p.evaluate(() => __mmd.game.play.select(null));
     // обычная партия на той же карте — отдельная запись
     await p.keyboard.press('Escape');

@@ -46,6 +46,8 @@ const swap = (src: string, a: string, b: string) => {
 };
 export class ArtMaterial extends THREE.MeshLambertMaterial {
   look: Look = 'plain';
+  /** How far the model has moved from where its pattern was laid: patterns are drawn by world point. */
+  readonly shift = new THREE.Vector3();
   /** Ровная яркость тени: 0 — как у всех. */
   constructor(p?: THREE.MeshLambertMaterialParameters, look: Look = 'plain') {
     super(p);
@@ -60,7 +62,7 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
     return 'mmd';
   }
   onBeforeCompile(s: THREE.WebGLProgramParametersWithUniforms) {
-    Object.assign(s.uniforms, shared, { uLook: { value: LOOK[this.look] } });
+    Object.assign(s.uniforms, shared, { uLook: { value: LOOK[this.look] }, uShift: { value: this.shift } });
     s.vertexShader = swap(
       swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec3 color;attribute float kind;uniform float uLook;varying vec3 vWP,vWN,vTone;varying float vKind;'),
       '#include <project_vertex>',
@@ -75,7 +77,7 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       s.fragmentShader,
       '#include <common>',
       `#include <common>
-      varying vec3 vWP,vWN,vTone;varying float vKind;uniform float uLook;uniform vec4 uLP[${LAMPS}];uniform vec3 uLC[${LAMPS}];uniform int uLN;uniform vec3 uFP[${FLASHES}],uFC[${FLASHES}];uniform int uFN;
+      varying vec3 vWP,vWN,vTone;varying float vKind;uniform float uLook;uniform vec3 uShift;uniform vec4 uLP[${LAMPS}];uniform vec3 uLC[${LAMPS}];uniform int uLN;uniform vec3 uFP[${FLASHES}],uFC[${FLASHES}];uniform int uFN;
       ${HASH}${GROUND}${MODEL}`,
     );
     f = swap(
@@ -84,7 +86,7 @@ export class ArtMaterial extends THREE.MeshLambertMaterial {
       `vec3 aW=normalize(vWN);
       if(uLook>9.5)diffuseColor.rgb=ground(vWP,aW,floor(vKind+.5),toneOf(vTone,vKind)),totalEmissiveRadiance+=vec3(${RUNE})*aRune*(1.05+.4*sin(uT*1.6));
       else if(uLook>6.5&&uLook<7.5)totalEmissiveRadiance=gemGlow(emissive,facet(vWP,aW),vTone,uLook);
-      else diffuseColor.rgb=modelTone(diffuse,vWP,aW,uLook);
+      else diffuseColor.rgb=modelTone(diffuse,vWP-uShift,aW,uLook);
       if(uLook<9.5)aEdge=uLook>3.5&&uLook<5.5?(uLook>4.5?.37:.5):.58;`,
     );
     f = swap(

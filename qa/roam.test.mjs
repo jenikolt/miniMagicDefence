@@ -190,3 +190,18 @@ test('партия файлом: летящий замок открываетс�
     assert.equal(P.unwrap(JSON.stringify(o)).ok, false, String(spoil));
   }
 });
+test('все лучи к врагам: идут к дерущимся башням, второе нажатие ничего не меняет', () => {
+  const sim = M.createSim(M.makeLevel(5)), s = sim.state;
+  s.points = 1e5;
+  const slots = sim.level.hills.flatMap(h => h.slots).filter(q => sim.route(q));
+  for (const cell of slots.slice(0, 8)) sim.act({ do: 'build', kind: 'spark', cell });
+  while (s.crystals.length < 6) sim.act({ do: 'crystal' });
+  sim.act({ do: 'wave' });
+  while (s.enemies.length < 6) sim.step();
+  const by = (a, b) => Math.hypot(a.cell.x - b.cell.x, a.cell.z - b.cell.z), hot = s.towers[0], cold = [...s.towers].sort((a, b) => by(b, hot) - by(a, hot))[0];
+  for (const c of s.crystals) sim.act({ do: 'aim', crystal: c.id, tower: cold.id });
+  for (const e of s.enemies) Object.assign(e, { x: hot.cell.x + 2, z: hot.cell.z + 0.5, layer: 'ground' });
+  for (const q of M.rally(sim)) assert.ok(sim.act({ do: 'aim', ...q }).ok);
+  assert.equal(s.crystals.filter(c => c.tower === hot.id).length, 2);
+  assert.deepEqual(M.rally(sim), []);
+});

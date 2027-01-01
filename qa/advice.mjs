@@ -94,6 +94,8 @@ try {
         if (arrow) { out.arrows++; arrow.click(); P.step(1 / 30, 1); }
         const e = document.querySelector('.mark.point:not(.off):not([hidden])'), now = pl.wish?.sel;
         if (!now || now === 'castle') continue;
+        // совет успел перейти на другую башню за экраном: на неё показывает новая стрелка
+        if (!e && now.tower !== w.tower && document.querySelector('.mark.point.off')) continue;
         if (!e) { out.tapMiss.push([seed, k, 'нет рамки']); continue; }
         const [x, y] = e.style.transform.match(/-?[\d.]+/g).map(Number);
         pl.tap(x, y, true); out.taps++;

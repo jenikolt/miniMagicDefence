@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Ctx } from '../core/types';
-import { RELAY_TOP, TOWER_TOP, crystalSpot, groundY } from '../core/layout';
+import { PPU_Y, RELAY_TOP, TOWER_TOP, crystalSpot, groundY } from '../core/layout';
+import { ArtMaterial } from '../art/shade';
 import { clamp, damp, ease, tween } from '../core/anim';
 import type { MatName } from '../core/types';
 import type { Relay, Tower } from '../sim/schema';
@@ -11,6 +12,8 @@ import type { Roofs } from './roofs';
 const DROP = 0.7,
   /** Просвет между днищем летящей глыбы и самым высоким под ней, вместе с самой глыбой. */
   AIR = 2.1,
+  /** Game pixels per cell across the screen, as in glsl-model.ts. */
+  PX = 20,
   /** Cells the castle moves before its shadow is redrawn: about one game pixel. */
   SHADE_STEP = 0.03,
   /** Spring rate of the height change, 1/s. */
@@ -88,6 +91,10 @@ export class Builds {
   private crystals = new Map<number, Shown>();
   /** Летящий замок: свои склеенные сетки внутри castle, чтобы двигать его целиком. */
   private hull: THREE.Group | null = null;
+  /** Smooth flight position; the group itself stands on the game pixel grid, or its pattern would shimmer. */
+  private at = new THREE.Vector3();
+  private home = new THREE.Vector3();
+  private skins: ArtMaterial[] = [];
   private climb = 0;
   private shaded = new THREE.Vector3(1e9, 0, 0);
   /** False until the first flight frame: a loaded castle starts at its height. */
@@ -142,10 +149,14 @@ export class Builds {
     const { map: level } = this.ctx.sim,
       c = level.castle;
     this.hull = null;
+    for (const m of this.skins) m.dispose();
+    this.skins = [];
     this.climb = 0;
     this.aired = false;
     this.castle = this.ctx.assets.model('castle');
     this.castle.position.set(c.x + 0.5, groundY(level, c.x + 0.5, c.z + 0.5), c.z + 0.5);
+    this.home.copy(this.castle.position);
+    this.at.copy(this.home);
     this.source = this.castle.getObjectByName('source') ?? null;
     this.root.add(this.castle);
     this.roofs.measure(this.castle, this.source);
@@ -159,7 +170,7 @@ export class Builds {
   /** Замок в полёте: высота — над всем, что под ним. */
   private hover(game: number) {
     const r = this.ctx.sim.state.roam,
-      p = this.castle!.position;
+      p = this.at;
     if (!r || r.since === null) return;
     const k = 1 - Math.exp(-14 * game),
       x = p.x + (r.x - p.x) * k,
@@ -176,14 +187,27 @@ export class Builds {
     const y = still ? goal : p.y + this.climb * dt;
     if (Math.abs(x - p.x) + Math.abs(y - p.y) + Math.abs(z - p.z) < 1e-4) return;
     p.set(x, y, z);
+    const g = this.castle!.position,
+      h = this.home,
+      u = Math.round((x - h.x - z + h.z) * PX) / PX,
+      v = Math.round(((x - h.x + z - h.z) * PX) / 2) / (PX / 2);
+    g.set(h.x + (u + v) / 2, h.y + Math.round((y - h.y) * PPU_Y) / PPU_Y, h.z + (v - u) / 2);
+    for (const m of this.skins) m.shift.subVectors(g, h);
     for (const [id, s] of this.crystals) {
       const q = crystalSpot(id);
-      s.g.position.set(x + q.x, y + q.y, z + q.z);
-      s.top.set(x + q.x, y + q.y + 0.45, z + q.z);
+      s.g.position.set(g.x + q.x, g.y + q.y, g.z + q.z);
+      s.top.set(g.x + q.x, g.y + q.y + 0.45, g.z + q.z);
     }
     if (this.shaded.distanceTo(p) < SHADE_STEP && !(still && x === r.x && z === r.z)) return;
     this.shaded.copy(p);
     this.ctx.shadowsDirty();
+  }
+  /** Own copy of a patterned material: same program, its own shift. Windows stay shared: they go out with the castle. */
+  private skin(mat: THREE.Material) {
+    if (!(mat instanceof ArtMaterial) || mat.name === 'window') return mat;
+    const m = mat.clone();
+    this.skins.push(m);
+    return m;
   }
   /** Склеить замок отдельно от земли: по сетке на материал и глыба снизу. */
   private free() {
@@ -206,11 +230,11 @@ export class Builds {
       const geo = mergeGeometries(list);
       for (const g of list) g.dispose();
       if (!geo) continue;
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(geo, this.skin(mat));
       m.castShadow = m.receiveShadow = true;
       hull.add(m);
     }
-    const rock = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 0.7, 1.5, 9, 2).toNonIndexed(), this.ctx.mats.get('rock'));
+    const rock = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 0.7, 1.5, 9, 2).toNonIndexed(), this.skin(this.ctx.mats.get('rock')));
     rock.geometry.computeVertexNormals();
     rock.position.y = -0.76;
     rock.castShadow = true;

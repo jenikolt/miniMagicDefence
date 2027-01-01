@@ -14,7 +14,7 @@ import { createTray } from './tray';
 import { advise, type Advice } from '../game/advice';
 import { bestKind } from '../sim/hint';
 import { bestMast } from '../sim/masts';
-import { prismKnown } from '../game/vault';
+import { known, prismKnown } from '../game/vault';
 import { ROAM } from '../sim/numbers';
 export const NEXT_WAVE = 'Начать волну';
 const next = (e: HTMLElement, on: boolean) => {
@@ -76,6 +76,13 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   helm.title = helm.ariaLabel = 'Вести замок (G)';
   helm.hidden = true;
   q('footer').append(helm);
+  const muster = html('button', 'gem', icon('rally')) as HTMLButtonElement;
+  muster.type = 'button';
+  muster.id = 'rally';
+  muster.title = muster.ariaLabel = 'Лучи к врагам (V)';
+  muster.hidden = true;
+  muster.onclick = () => play.rally();
+  q('footer').append(muster);
   // a tick later: opening the card changes the panel height
   let seek = 0;
   play.lead = () => {
@@ -138,7 +145,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
-        low = !helm.hidden && x + w > innerWidth - 64 ? bottom - 48 : bottom,
+        low = !(helm.hidden && muster.hidden) && x + w > innerWidth - (helm.hidden || muster.hidden ? 64 : 122) ? bottom - 48 : bottom,
         y0 = Math.min(low - tall, Math.max(top + tall, p.y)),
         // стрелка к месту за краем экрана не ложится на подпись входа: встаёт под ней, а внизу экрана — над ней
         g = (k === 'home' || k.startsWith('point')) && (p.x !== x || p.y !== y0) ? [...list].find(([n, o]) => n.startsWith('gate') && !o.e.hidden && Math.abs(o.at.x - x) < o.at.w + 24 && Math.abs(o.at.y - y0) < o.at.h + 26)?.[1].at : null,
@@ -183,6 +190,11 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   function aloft() {
     const r = play.s.roam;
     helm.hidden = r?.since == null;
+    muster.hidden = play.s.phase === 'over' || play.s.crystals.length < 3 || play.s.towers.length < 3;
+    if (!muster.hidden && !lesson && play.s.phase === 'wave' && play.s.wave > 2 && toastLeft < 0 && !known.has('rally')) {
+      known.add('rally');
+      say('Новая кнопка справа: все лучи сразу к башням, рядом с которыми враги');
+    }
     if (!r || helm.hidden) return;
     flag(helm, 'on', play.sel === 'castle');
     const c = ctx.entities.castle(),

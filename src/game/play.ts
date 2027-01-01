@@ -1,4 +1,5 @@
 // Рука игрока: выбор башни и клетки, лучи, команды. Интерфейс читает поля и зовёт методы, правила — ctx.sim.
+import { rally } from '../sim/rally';
 import * as THREE from 'three';
 import type { Ctx } from '../core/types';
 import type { Cell, Command, Crystal, Path, Relay, Result, SpellKind, State, Tower, TowerKind } from '../sim/schema';
@@ -166,9 +167,11 @@ export class Play implements Hands {
     return this.s.crystals.filter(c => c.tower === tower);
   }
   need(t: Tower) {
-    const r = this.ctx.sim.info(t.kind, t.level, this.height(t.cell), t.path).range,
-      near = this.s.enemies.some(e => Math.hypot(e.x - t.cell.x - 0.5, e.z - t.cell.z - 0.5) < r + 1.5);
-    return (t.hungry ? 2 : 0) + (near ? 1.5 : 0) + 1 - t.mana / t.maxMana;
+    return (t.hungry ? 2 : 0) + (this.close(t) ? 1.5 : 0) + 1 - t.mana / t.maxMana;
+  }
+  private close(t: Tower) {
+    const r = this.ctx.sim.info(t.kind, t.level, this.height(t.cell), t.path).range;
+    return this.s.enemies.some(e => Math.hypot(e.x - t.cell.x - 0.5, e.z - t.cell.z - 0.5) < r + 1.5);
   }
   /** Чей луч отдать: свободный, иначе у самой спокойной башни. */
   spare(tower: number): Crystal | null {
@@ -193,6 +196,16 @@ export class Play implements Hands {
     const c = this.spare(tower);
     // дело сделано — карточки башен снова на виду
     if (c && this.aim(c.id, tower).ok) this.sel = null;
+  }
+  /** Every beam to the towers that fight now; before a wave, to those on its way. */
+  rally() {
+    if (this.s.phase === 'over') return;
+    const turns = rally(this.ctx.sim);
+    let n = 0;
+    for (const q of turns) n += +this.aim(q.crystal, q.tower).ok;
+    const near = this.s.phase === 'wave';
+    if (n) this.say(`${near ? 'Лучи к врагам' : 'Лучи к следующей волне'}: повёрнуто ${n}`);
+    else this.say(near && !this.s.towers.some(t => this.close(t)) ? 'Рядом с башнями врагов пока нет' : 'Лучи уже там, где нужны');
   }
   aim(crystal: number, tower: number | null) {
     return this.do({ do: 'aim', crystal, tower });
@@ -416,6 +429,7 @@ export class Play implements Hands {
     else if (code === 'Enter' && this.tool && this.cell) this.confirm();
     else if (code === 'KeyU' && this.picked) this.upgrade(this.picked.id);
     else if ((code === 'KeyZ' || code === 'KeyC') && this.picked && forks(this.picked)) this.upgrade(this.picked.id, code === 'KeyZ' ? 'a' : 'b');
+    else if (code === 'KeyV') this.rally();
     else if (code === 'KeyG' && this.s.roam) this.lead();
     else if (code === 'KeyF' && (this.picked ?? this.mast)) this.give((this.picked ?? this.mast)!.id);
     else return this.onKey(code);
