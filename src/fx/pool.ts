@@ -64,7 +64,7 @@ export class Pool {
     else this.endGame = Math.max(this.endGame, until);
     return i * this.stride;
   }
-  /** Место на один кадр; −1 — кончились. */
+  /** −1 — кончились. */
   slot() {
     return this.used < this.fixed ? this.used++ * this.stride : -1;
   }
@@ -109,7 +109,6 @@ export class Pool {
   }
 }
 
-/** Общие uniform-ы слоёв. */
 export const shared = {
   /** x — игровое время, y — время сцены. */
   clock: { value: new THREE.Vector2() },

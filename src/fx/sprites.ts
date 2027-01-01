@@ -4,7 +4,6 @@ import { PPU } from '../core/layout';
 import type { RGB } from './colors';
 import { GLSL, Pool, material, type Clocks } from './pool';
 import { PATH_FRAG } from './sprites-paths';
-/** Виды частиц. */
 export const SPARKLE = 0, // светящийся квадрат, к концу мигает и гаснет
   FIRE = 1, // клуб огня: белый → рыжий → сажа
   SHARD = 2, // гранёный осколок, смотрит по движению
