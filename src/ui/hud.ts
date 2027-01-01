@@ -134,7 +134,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         continue;
       }
       const p = ctx.stage.project(m.x, m.y, m.z),
-        w = k.startsWith('point') ? 40 : Math.max(24, m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10)),
+        w = k === 'home' || k.startsWith('point') ? 40 : Math.max(24, m.e.offsetWidth / 2 + (k.startsWith('squad') ? 26 : 10)),
         x = Math.min(innerWidth - w, Math.max(left + w, p.x)),
         // у меток отрядов есть высота: строка на каждый вид врага
         tall = k.startsWith('squad') ? 40 : k.startsWith('gate') ? 22 * (m.e.children.length - 1) : k.startsWith('point') ? 24 : 0,
@@ -191,7 +191,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     if (seek > 0 && --seek === 0 && !near) show(c.x, c.y + 1, c.z);
     if (!iced && r.ice.some(q => q.solid)) {
       iced = true;
-      say('Вода под замком замёрзла: по льду придут враги. Улетите — он растает, и они утонут');
+      say('Вода под замком замёрзла: по льду придут враги. Улетите — лёд растает');
     }
   }
   let plan = -1;

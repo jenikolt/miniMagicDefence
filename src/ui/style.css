@@ -218,7 +218,7 @@ footer { position: absolute; left: calc(8px + var(--sl)); right: calc(8px + var(
   #tray.detail .acts { flex: 1; }
   .info p { font-size: 14px; }
   .hud.busy #go { display: none; }
-  #toast { bottom: 96px; }
+  #toast { bottom: 124px; }
   #card h1 { font-size: 40px; }
   #lead { margin: 10px 0; font-size: 16px; }
   #intro { padding-bottom: calc(14px + var(--sb)); }
@@ -296,17 +296,28 @@ details.about .notes { margin: 8px 0 0; }
 }
 @media (max-height: 480px) {
   .box.map { gap: 14px; }
-  .box.map .acts { position: sticky; bottom: -22px; padding: 6px 0 10px; background: #1a1e2e; flex-wrap: nowrap; }
+  .box.map .side { display: flex; flex-direction: column; }
+  .box.map .modes { order: 1; }
+  .box.map .mode-about { order: 2; }
+  .box.map .notes { order: 3; }
+  .box.map .rec { order: 4; }
+  .box.map .acts { order: 5; position: sticky; bottom: -22px; padding: 6px 0 10px; background: #1a1e2e; flex-wrap: nowrap; }
   .box.map .acts button { padding: 6px 12px; font-size: 19px; white-space: nowrap; }
-  #tray.detail:has(#c-rise) .info { min-width: 0; max-width: 236px; }
-  #tray.detail:has(#c-rise) .info p { font-size: 13px; }
-  #tray.detail:has(#c-rise) .card { min-width: 0; padding: 6px 7px; column-gap: 6px; font-size: 18px; }
-  #tray.detail:has(#c-rise) .card .ico { width: 24px; height: 24px; }
+  #tray.detail:has(#c-source) .info { min-width: 0; max-width: 236px; }
+  #tray.detail:has(#c-source) .info p { font-size: 13px; }
+  #tray.detail:has(#c-source) .card { min-width: 0; padding: 6px 7px; column-gap: 6px; font-size: 18px; }
+  #tray.detail:has(#c-source) .card .ico { width: 24px; height: 24px; }
   .map h2, .box h2 { font-size: 28px; }
   .notes li { font-size: 15px; }
 }
 /* маленький телефон боком: шапка в одну строку вместе с паузой и меню, карточка башни уже */
 @media (max-height: 480px) and (max-width: 760px) {
+  .stat, #h-mana { padding: 4px 8px; }
+  #h-mana { gap: 8px; }
+  #h-mana .store i { width: 44px; }
+  #h-hp:has(#h-field:not([hidden])) { display: grid; grid-template-columns: auto auto; gap: 0 4px; line-height: 0.95; font-size: 17px; }
+  #h-hp:has(#h-field:not([hidden])) .ico { grid-row: span 2; }
+  #h-field { font-size: 15px; }
   header { gap: 6px; }
   .stat { gap: 8px; }
   #h-wave { min-width: 0; }

@@ -97,11 +97,11 @@ async function game(size, touch) {
     // поздняя партия: восемь кристаллов, замок за краем экрана
     await p.evaluate(() => { const P = __mmd, s = P.ctx.sim; s.state.points = 1e6; while (s.can({ do: 'crystal' }).ok) s.act({ do: 'crystal' }); P.game.play.select(null); const r = s.state.roam; P.stage.look(r.x > 24 ? 6 : 42, r.z > 24 ? 6 : 42, 0); });
     await tick(0.6);
-    for (const w of touch && height > width ? [width, 360] : [width]) {
+    for (const w of !touch ? [width] : height > width ? [width, 360] : [width, 667]) {
       await p.setViewportSize({ width: w, height });
       await tick(0.4);
-      const fit = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), h = box('#helm'), i = box('#helm .ico'); return { gems: document.querySelectorAll('#gems .gem').length, right: Math.max(...[...document.querySelectorAll('footer *')].map(e => e.getBoundingClientRect().right)), left: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().left)), gem: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().width)), helm: h.width, ico: i.width, hit: !!document.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2)?.closest('#helm') }; });
-      check(`восемь кристаллов: панель и кнопка полёта помещаются при ширине ${w}`, fit.gems === 8 && fit.right <= w + 1 && fit.left >= 0 && fit.gem >= (w < 380 ? 41 : 44) && fit.helm >= 44 && fit.ico >= 20 && fit.hit, fit);
+      const fit = await p.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), h = box('#helm'), i = box('#helm .ico'); return { gems: document.querySelectorAll('#gems .gem').length, right: Math.max(...[...document.querySelectorAll('footer *')].map(e => e.getBoundingClientRect().right)), left: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().left)), gem: Math.min(...[...document.querySelectorAll('#gems .gem')].map(e => e.getBoundingClientRect().width)), helm: h.width, ico: i.width, menu: Math.max(...[...document.querySelectorAll('header button')].map(e => e.getBoundingClientRect().right)), hit: !!document.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2)?.closest('#helm') }; });
+      check(`восемь кристаллов: панель и кнопка полёта помещаются при ширине ${w}`, fit.gems === 8 && fit.right <= w + 1 && fit.left >= 0 && fit.gem >= (w < 380 ? 41 : 44) && fit.menu <= w + 1 && fit.helm >= 44 && fit.ico >= 20 && fit.hit, fit);
       await snap('10-late-' + w);
     }
     await p.setViewportSize({ width, height });
