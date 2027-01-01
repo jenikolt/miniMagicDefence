@@ -33,7 +33,6 @@ button.poor { color: #8f8fa3; }
 .ico { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
 .bare #ui { display: none; }
 
-/* бой */
 .hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 .started .hud { opacity: 1; }
 body:not(.started) .hud, .fallen .hud { opacity: 0; visibility: hidden; }

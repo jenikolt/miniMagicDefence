@@ -8,14 +8,13 @@ import { icon } from './icons';
 import { minimap } from './minimap';
 export const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const record = (b: Best | null) => (b ? `Рекорд: волна ${b.wave}, ${fmt(b.score)} очков, ${clock(b.time)}` : 'Рекорда пока нет');
-/** Чем особенна карта: значок и строка. */
 export const notesOf = (l: Level) =>
   mapNotes(l).map(n => {
     const li = html('li', '', `${icon(n.icon)}<span></span>`);
     li.lastElementChild!.textContent = n.text;
     return li;
   });
-/** Вопрос с двумя ответами. Безопасный ответ в фокусе. */
+/** Безопасный ответ в фокусе. */
 export function confirm(ui: Shell, title: string, body: string, yes: string, on: () => void) {
   const m = ui.modal(
     'ask',

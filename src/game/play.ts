@@ -6,7 +6,6 @@ import type { Hands } from '../core/input';
 import { RELAY_TOP, TOWER_TOP, groundY } from '../core/layout';
 import { bestKind, bestSlot, hint } from '../sim/hint';
 import { Overlay } from './overlay';
-/** Что в руке: башня или ретранслятор. */
 export type Tool = TowerKind | 'relay';
 /** tower — и башня, и ретранслятор: номера общие. */
 export type Sel = { tower: number } | { crystal: number } | 'castle' | null;
@@ -29,7 +28,6 @@ export class Play implements Hands {
   pulling: number | null = null;
   /** Башня под протянутым лучом. */
   over: number | null = null;
-  /** Короткое сообщение игроку. */
   say: (text: string, bad?: boolean) => void = () => {};
   /** Что-то сделано: гасим отложенную подсказку. */
   acted = 0;
@@ -74,7 +72,6 @@ export class Play implements Hands {
   upgrade(id: number, path?: Path) {
     return this.do({ do: 'upgrade', tower: id, ...(path ? { path } : {}) });
   }
-  // ——— команды
   do(c: Command): Result {
     const r = this.ctx.sim.act(c);
     if (!r.ok) {
@@ -89,7 +86,6 @@ export class Play implements Hands {
     this.say(why, true);
     this.ctx.events.emit('ui', to && !this.taken(to) === (c.do === 'relay') && !this.ctx.sim.route(to) ? 'blocked' : 'deny');
   }
-  /** Команда постройки того, что в руке. */
   plan(kind: Tool, cell: Cell): Command {
     return kind === 'relay' ? { do: 'relay', cell } : { do: 'build', kind, cell };
   }
@@ -105,7 +101,6 @@ export class Play implements Hands {
     this.book = on;
     this.ctx.events.emit('ui', on ? 'open' : 'close');
   }
-  /** Взять заклинание в руку; не готово или не время — отказ словами. */
   pickSpell(k: SpellKind | null) {
     if (k && k !== this.spell) {
       const m = this.ctx.sim.level.castle,
@@ -121,7 +116,7 @@ export class Play implements Hands {
     this.book = false;
     this.ctx.events.emit('ui', this.spell ? 'pick' : 'close');
   }
-  /** Сотворить то, что в руке. Приливу место не нужно. */
+  /** Приливу место не нужно. */
   cast(at: { x: number; z: number } | null) {
     if (!this.spell || (!at && this.spell !== 'tide')) return;
     if (this.do({ do: 'cast', spell: this.spell, at: at ?? undefined }).ok) this.spell = this.spot = null;
@@ -143,7 +138,6 @@ export class Play implements Hands {
     else if (this.tool) this.pickTool(null);
     else this.select(null);
   }
-  /** Поставить примеренную башню. */
   confirm() {
     if (!this.tool || !this.cell) return;
     const r = this.do(this.plan(this.tool, this.cell));
@@ -164,7 +158,6 @@ export class Play implements Hands {
   beams(tower: number) {
     return this.s.crystals.filter(c => c.tower === tower);
   }
-  /** Насколько башне нужна мана: голод, пустой запас, враги рядом. */
   need(t: Tower) {
     const r = this.ctx.sim.info(t.kind, t.level, this.height(t.cell), t.path).range,
       near = this.s.enemies.some(e => Math.hypot(e.x - t.cell.x - 0.5, e.z - t.cell.z - 0.5) < r + 1.5);
@@ -201,7 +194,6 @@ export class Play implements Hands {
     const l = this.ctx.sim.level;
     return l.layers.height[c.z * l.size + c.x];
   }
-  // ——— что под пальцем
   private near(x: number, y: number): Sel {
     const { stage, entities, sim } = this.ctx;
     let best: Sel = null,
@@ -314,7 +306,6 @@ export class Play implements Hands {
   crest(c: Cell) {
     return this.ctx.sim.level.hills.some(h => h.crest?.x === c.x && h.crest.z === c.z);
   }
-  // ——— жесты
   grab(x: number, y: number) {
     if (!this.enabled || this.tool || this.spell) return false;
     const s = this.near(x, y);
@@ -378,7 +369,6 @@ export class Play implements Hands {
     }
     const s = wished ?? this.near(x, y),
       gem = this.gem;
-    // выбран кристалл, коснулись башни — направить
     if (gem && s && s !== 'castle' && 'tower' in s) {
       this.aim(gem.id, s.tower);
       this.sel = null;
