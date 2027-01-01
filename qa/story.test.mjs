@@ -83,7 +83,6 @@ function audit(M, sim, book, old = false) {
   // названному врагу — сторона, с которой он пришёл; зверята Праматери входа не имеют, осадный мог погибнуть раньше камня
   const way = Object.entries(M.FROM).find(([, t]) => e.why.includes(t))?.[0], from = named && book.waves.at(-1).from[named];
   if (from && way && !from['?'] && named !== 'siege' && Math.max(...Object.values(from)) - (from[way] ?? 0) > 0.01) say('откуда пришёл', way, from);
-  // столбики
   const bars = c.bars.slice(-book.waves.length);
   if (!old) same('число столбиков', c.bars.length, book.waves.length);
   book.waves.forEach((w, i) => {
@@ -123,7 +122,6 @@ function audit(M, sim, book, old = false) {
     else if (h.fame === 'first') { same('победы', n[0], t.kills); same('с первой волны', book.towers.get(h.id).since, 1); same('до конца', h.end, 'stands'); }
     if (/(^|\D)0 (%|раз)|: 0/.test(h.deed)) say('похвала за нулевое', h.deed, '');
   }
-  // вожаки
   const lords = [...book.bosses.values()];
   same('вожаков', c.lords.length, lords.length);
   c.lords.forEach((l, i) => {
@@ -138,7 +136,6 @@ function audit(M, sim, book, old = false) {
     const how = b.by === null ? /дожила? до падения/ : b.by === 'wall' ? /у самой стены/ : M.SPELLS[b.by] ? new RegExp(M.SPELLS[b.by].name) : t ? new RegExp(t.path ? M.PATHS[t.kind][t.path].name : M.TOWERS[t.kind].name) : /башни|пожаре/;
     if (!how.test(l.text)) say(`конец ${b.kind}`, l.text, String(how));
   });
-  // ход обороны
   const hit = book.waves.find(w => w.lost > 0), lostAll = s.enemies.length + s.queue.length;
   if (!old) for (const t of c.story) {
     const n = num(t);
@@ -147,7 +144,6 @@ function audit(M, sim, book, old = false) {
     else if (/построек/.test(t)) same('построек', n[1], Math.max(...book.waves.map(w => w.towers)));
     else if (/последней/.test(t)) { same('последняя', n[0], s.wave); same('врагов', n[1] ?? 0, lostAll); }
   }
-  // строки итога
   const kills = book.waves.reduce((n, w) => n + w.kills, 0), line = e.lines.find(l => /рассыпалось/.test(l));
   if (!old && line) same('всего побед', num(line)[0], kills);
   if (!old) same('сломано', num(e.lines.find(l => /Построек сломано/.test(l)) ?? '0')[0], book.waves.reduce((n, w) => n + w.towers, 0));

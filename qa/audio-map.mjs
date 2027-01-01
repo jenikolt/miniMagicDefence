@@ -43,7 +43,6 @@ function game(setup = () => {}) {
 }
 const quiet = ({ state: s }) => ((s.phase = 'calm'), (s.wave = 0)),
   weather = (...m) => sim => (quiet(sim), (sim.level.mission.modifiers = m)),
-  /** Залить прямоугольник землёй g. */
   flood = (level, g, x0, z0, w, h) => {
     for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) level.layers.ground[z * level.size + x] = g;
   },
@@ -86,7 +85,6 @@ test('призма звенит, когда луч впервые прошёл �
   // луч прямо на новую призму: только её звон, без второго поверх
   g.ctx.sim.state.relays.push(prism(6, 28, 18));
   assert.deepEqual(aim(d, 6, []), ['turn', 'ring']);
-  // продолженная партия
   g.s.level();
   g.ctx.events.emit('start', { resumed: true });
   g.play(1);
