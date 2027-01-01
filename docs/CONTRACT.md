@@ -1,6 +1,6 @@
 # Договор: Магическая оборона
 
-Вся игра, как она есть после итерации 5. Общие правила работы: `D:/repos/miniWorlds/.claude/skills/new-mini/references/team-rules.md`. Полный замысел: `D:/repos/miniWorlds/IDEA-miniMagicDefence.md`. Главное слово за этим файлом, потом за типами: `src/sim/schema.ts` (язык правил), `src/core/types.ts` (модули), `src/core/layout.ts` (числа изометрии). Правила и числа баланса — `docs/GAME.md`, приёмка — `docs/ACCEPTANCE.md`.
+Вся игра, как она есть после итерации 5. Общие правила работы: `D:/repos/miniWorlds/.claude/skills/new-mini/references/team-rules.md`. Полный замысел: `docs/idea/README.md`. Главное слово за этим файлом, потом за типами: `src/sim/schema.ts` (язык правил), `src/core/types.ts` (модули), `src/core/layout.ts` (числа изометрии). Правила и числа баланса — `docs/GAME.md`, приёмка — `docs/ACCEPTANCE.md`.
 
 ## 1. Игра
 
