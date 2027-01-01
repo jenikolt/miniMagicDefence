@@ -21,7 +21,6 @@ export const MEND = 0.05;
 /** В затишье источник понемногу кормит и башни без лучей: до этой доли запаса, за столько секунд. */
 export const CALM_FILL = { part: 0.5, time: 5 };
 
-// ——— башни
 interface Kind {
   cost: number;
   range: number;
@@ -48,7 +47,6 @@ export const drainK = (level: number) => DRAIN[Math.min(level, 3) - 1] * (1 + 0.
 /** Стужа с уровнем растёт вширь и вглубь холода, а не в уроне. */
 export const frostK = (level: number) => 1 + 0.15 * (level - 1);
 export const chain = (level: number) => 2 + Math.min(level, 3);
-/** Каждая следующая цель цепи получает меньше. */
 export const CHAIN = { fade: 0.75 };
 export const CHAIN_JUMP = 2.2;
 export const FIRE = { r: 1.15, rStep: 0.12, left: 3.2, rest: 0.3 }; // rest — доля урона от второго и следующих пожаров
@@ -59,7 +57,6 @@ export const GALE = { r: 1.5, rStep: 0.2, push: 1, brace: 5, down: 3.2, downStep
 export const RAY = { warm: 2.5, hot: 4, turn: 0.6 };
 /** Глубина: ground — доля урона по тем, кто на поверхности. */
 export const DEPTH = { ground: 0.13 }; // Крота, даже вылезшего, бьёт в полную силу: он и наверху по пояс в земле
-/** Кого башня вообще достаёт. */
 export const REACHES: Record<TowerKind, readonly Layer[]> = {
   spark: ['ground', 'air'],
   flame: ['ground'],
@@ -143,7 +140,6 @@ export const CREST = { reach: 14, split: 4, gift: 10, hp: 80 };
 export const TOWER_HP = { hill: 38, field: 20, step: 20 };
 export const maxHp = (level: number, hill: boolean) => (hill ? TOWER_HP.hill : TOWER_HP.field) + TOWER_HP.step * (level - 1);
 
-// ——— цены
 const near5 = (v: number) => Math.round(v / 5) * 5;
 /** Каждая стоящая башня после третьей удорожает следующую на столько. */
 export const PRICE = { crowd: 0.36, source: 1.32, crystal: 1.52, second: 0.85, third: 2, forge: 2.8, temper: 1.3, well: 100, gem: 125 };
@@ -154,7 +150,6 @@ export const upgradeCost = (kind: TowerKind, level: number) =>
 export const sourceCost = (level: number) => near5(PRICE.well * Math.pow(PRICE.source, level - 1));
 export const crystalCost = (have: number) => near5(PRICE.gem * Math.pow(PRICE.crystal, have - START.crystals));
 
-// ——— враги
 export interface Foe {
   hp: number;
   speed: number;
@@ -248,7 +243,6 @@ export const LEECH = { senses: 3.5, drink: 2.5, full: 28 };
 /** Шаман: раз в every секунд даёт щит (доля здоровья) соседям не дальше r, не больше many. */
 export const SHAMAN = { every: 5, r: 2.4, part: 0.35, many: 6 };
 
-// ——— кочующий замок
 /** price — цена взлёта, rise — секунд отрыва, speed — клеток в секунду (медленнее пехоты), beam — во сколько раз слабее источник и лучи, пока замок летит;
  * shield — защитное поле, step — прибавка за уровень источника, mend — чинится в секунду, mana — маны из хранилища за единицу, wait — секунд после удара до починки, down — после пробоя;
  * learn — за сколько волн войско перестраивается; race — волна, к которой оно учится само (вариант «гонка»), 0 — отвечает на взлёт;
@@ -261,7 +255,6 @@ export const SPEAR = { r: 4, hit: 2, every: 2.6, fly: 0.6, stand: 1.9 };
 /** Лёд под замком: r — как далеко от него держится, grow и melt — толщины в секунду, points — доля очков за утонувших. */
 export const ICE = { r: 6.5, grow: 0.5, melt: 0.22, points: 0.3 };
 
-// ——— заклинания
 export const SPELL: Record<SpellKind, { cost: number; cool: number; r: number }> = {
   meteor: { cost: 34, cool: 22, r: 2.1 },
   quake: { cost: 24, cool: 18, r: 4.5 },
@@ -272,7 +265,6 @@ export const METEOR = { damage: 26, step: 0.3, fly: 0.9 }; // step — приб�
 export const meteorDamage = (source: number) => METEOR.damage * (1 + METEOR.step * (source - 1));
 /** Дрожь: по тем, кто под землёй, больнее в under раз. */
 export const quakeDamage = (source: number, under: boolean) => QUAKE.damage * (1 + QUAKE.step * (source - 1)) * (under ? QUAKE.under : 1);
-/** Самое дешёвое заклинание. */
 export const CHEAP = Math.min(...Object.values(SPELL).map(q => q.cost));
 export const QUAKE = { damage: 10, step: 0.3, under: 2, down: 1.6, stun: 0.9 };
 export const DOME = { left: 5 };
@@ -340,7 +332,7 @@ export function info(l: Level, kind: TowerKind, level = 1, height = 0, standing 
   };
 }
 
-/** Случайное число 0..1; состояние генератора лежит в партии. */
+/** 0..1; состояние генератора лежит в партии. */
 export function roll(s: State) {
   s.rng = (s.rng + 0x6d2b79f5) >>> 0;
   let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);

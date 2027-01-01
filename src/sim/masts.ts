@@ -40,7 +40,6 @@ export function shade(l: Level): Shade {
 /** Пора ли вести игрока на темя утёса: рядом с ним уже есть кого кормить. Призму внизу предложит обычный совет. */
 export const promising = (s: State, l: Level) =>
   l.hills.some(h => h.crest && s.towers.filter(t => far(t.cell, h.crest!) <= CREST.reach).length > 1);
-/** Лучшее свободное темя: чем больше башен оно накормит, тем лучше. */
 function bestCrest(sim: Sim, least: number) {
   const { relays } = sim.state;
   let best: { cell: Cell; lights: number; feeds: number } | null = null;
