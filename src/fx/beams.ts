@@ -152,7 +152,6 @@ export class Beams {
       this.sip[e.beam] = Math.min(1, this.sip[e.beam] + LEECH.drink / full);
     }
   }
-  /** Доля маны после hops призм. */
   private keep(hops: number) {
     return Math.pow(1 - this.ctx.sim.relay.loss, hops);
   }

@@ -6,7 +6,6 @@ export interface Traits {
   crags: number;
   water: number;
   swamp: number;
-  /** Сколько отдельных бродов. */
   fords: number;
 }
 const known = new WeakMap<Level, Traits>();

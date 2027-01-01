@@ -115,7 +115,7 @@ export class Flight {
   limit() {
     return N.ROAM.shield + N.ROAM.step * (this.b.s.source.level - 1);
   }
-  /** Шаг полёта. true — замок в другой клетке: лучи и дороги надо искать заново. */
+  /** true — замок в другой клетке: лучи и дороги надо искать заново. */
   step(ev: SimEvent[]): boolean {
     const { r, b } = this,
       { s } = b;
@@ -192,7 +192,6 @@ export class Flight {
     return amount - took;
   }
 
-  // ——— лёд
   private floe(q: Roam['ice'][number]) {
     const f = this.b.field;
     f.open[q.i] = q.solid ? 1 : 0;
@@ -254,7 +253,6 @@ export class Flight {
     }
     return changed;
   }
-  /** Лёд провалился: все, кто стоял на этой клетке, тонут. */
   private sink(i: number, ev: SimEvent[]) {
     const { s, field } = this.b;
     for (const e of s.enemies) if (e.hp > 0 && e.layer === 'ground' && field.cell(e.x, e.z) === i) this.drown(e, ev);
@@ -265,7 +263,6 @@ export class Flight {
     this.b.hurt(e, e.hp + e.ward + 1, undefined, 'ice', ev);
   }
 
-  // ——— куда идут враги
   /** Дороги к месту под замком. Если туда не дойти — к ближайшей клетке, куда дойти можно.
    * Зависит только от клетки замка, льда и построек: иначе загруженная партия пошла бы не так, как живая. */
   chase() {

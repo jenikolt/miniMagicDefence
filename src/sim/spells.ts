@@ -40,7 +40,7 @@ export function cast(b: Battle, kind: SpellKind, to: { x: number; z: number } | 
       b.hurt(e, N.quakeDamage(s.source.level, under), undefined, 'quake', ev);
     }
 }
-/** Ход всего, что летит и стоит. true — что-то сломано осадным снарядом. */
+/** true — что-то сломано осадным снарядом. */
 export function spells(b: Battle, ev: SimEvent[]) {
   const { s } = b;
   for (const k of Object.keys(s.cool) as SpellKind[]) s.cool[k] = Math.max(0, s.cool[k] - STEP);

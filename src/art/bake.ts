@@ -56,7 +56,6 @@ export class LandBake {
     // после потери контекста текстура пуста
     renderer.domElement.addEventListener('webglcontextrestored', () => this.reset());
   }
-  /** Новая карта: всё заново. */
   reset() {
     this.all = true;
     this.spots.length = 0;

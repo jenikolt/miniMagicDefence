@@ -31,7 +31,6 @@ export function budgetOf(s: State, n: number) {
 /** Больше стольких в отряде — дальше растёт в основном сила, а не число. */
 const CROWD: Record<TroopKind, number> = { infantry: 12, pack: 18, armor: 6, flyer: 11, digger: 8, siege: 4, leech: 7, shaman: 4 };
 
-/** Отряд одного вида на столько бюджета. */
 export function squad(kind: EnemyKind, budget: number, gate: number): WavePlan['groups'][number] {
   const raw = budget / FOE[kind].cost;
   // вожак всегда один: бюджет уходит в его силу
@@ -40,7 +39,7 @@ export function squad(kind: EnemyKind, budget: number, gate: number): WavePlan['
     count = Math.max(1, Math.round(raw <= crowd ? raw : crowd * Math.pow(raw / crowd, WAVE.swell)));
   return { kind, count, gate, power: Math.max(1, +(raw / count).toFixed(2)) };
 }
-/** Следующая волна. Отряды перечислены в том порядке, в каком они подойдут к замку. */
+/** Отряды перечислены в том порядке, в каком они подойдут к замку. */
 export function planWave(s: State, level: Level): WavePlan {
   const n = s.wave + 1,
     gates = level.gates.length,

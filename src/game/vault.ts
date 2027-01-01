@@ -193,7 +193,6 @@ export class Vault {
 }
 const better = (a: Best | null, b: Best | null): Best | null =>
   a && b ? { wave: Math.max(a.wave, b.wave), score: Math.max(a.score, b.score), time: Math.max(a.time, b.time) } : (a ?? b);
-/** Урок про призму показан. */
 export const prismKnown = { get: () => !!local.get('mmd:prism'), set: () => local.set('mmd:prism', 1) };
 /** Обучение пройдено или пропущено. */
 export const taught = { get: () => !!local.get('mmd:taught'), set: () => local.set('mmd:taught', 1) };

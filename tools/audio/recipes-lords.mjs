@@ -14,7 +14,6 @@ const D3 = 146.83,
   },
   /** Нота скользит от a к b за sec. */
   rip = (a, b, sec, base, from = 0.3) => fade(norm(hp(bend(cut(read(HORN[base]), from), sec, t => (a / base) * (b / a) ** Math.min(1, t / sec)), 120)), 0.006, 0.05),
-  /** Барабан войска. */
   drum = (i, k = 0.8) => fade(decay(norm(bell(rate(read(`frame${1 + (i % 2)}`), k), 320, 6)), 0.55), 0.0006, 0.12),
   /** Лязг лат и щитов. */
   clank = (i, k = 0.8) => fade(decay(norm(hp(lp(rate(onset(read(`rpg/metalPot${1 + (i % 3)}`), 0.3), k), 5200), 260)), 0.5), 0.0008, 0.15),
@@ -66,7 +65,6 @@ const D3 = 146.83,
   groan = (at, a, b, sec) => fade(norm(lp(hp(slide('fence', at, a, b, sec), 200), 3200)), 0.03, sec * 0.3),
   quake = (at, sec, k = 0.8) => norm(bell(lp(hp(part('impact', at, sec, k), 70), 900), 260, 8));
 export const LORDS = {
-  // ——— Воевода
   /** Выход: два удара барабана, рог трижды внизу — ре, ре, фа — и ля над ним. */
   lord_warlord: {
     n: 1,
@@ -146,7 +144,6 @@ export const LORDS = {
         1.85,
       ),
   },
-  // ——— Праматерь
   /** Выход: рык, вой издалека и второй голос квинтой выше. */
   lord_brood: {
     n: 1,
@@ -215,7 +212,6 @@ export const LORDS = {
         1.85,
       ),
   },
-  // ——— Змей
   /** Выход: рёв с высоты, крылья, по стеклу неба бежит дрожь. */
   lord_wyrm: {
     n: 1,
@@ -289,7 +285,6 @@ export const LORDS = {
         1.95,
       ),
   },
-  // ——— Крот
   /** Выход: земля ходит под ногами, рык из-под неё, камень со спины осыпается. */
   lord_mole: {
     n: 1,

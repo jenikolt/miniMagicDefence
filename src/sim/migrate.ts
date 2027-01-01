@@ -33,7 +33,6 @@ export const plainFoe = () => ({
 /** Поля башни, которых не было до пятой. */
 export const plainTower = () => ({ path: null, numb: 0, since: 0, dealt: 0, aided: 0, bosses: 0 });
 export const noFoes = () => ({ infantry: 0, pack: 0, armor: 0, flyer: 0, digger: 0, siege: 0, leech: 0, shaman: 0, warlord: 0, brood: 0, wyrm: 0, mole: 0 });
-/** Кто и откуда бил замок за идущую волну. */
 export const noLast = () => ({ harm: noFoes(), breach: { n: 0, e: 0, s: 0, w: 0 }, came: {} });
 export const noCombos = () => ({ shatter: 0, spread: 0, crack: 0 });
 export const noSpells = () => ({ meteor: 0, quake: 0, dome: 0, tide: 0 });

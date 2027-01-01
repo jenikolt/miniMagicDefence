@@ -1,5 +1,4 @@
 import { icon } from './icons';
-/** Элемент: класс и содержимое (узлы или текст). */
 export function el(tag: string, cls = '', ...kids: (Node | string | null | false | undefined)[]) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;

@@ -107,7 +107,6 @@ export class Sound implements Audio {
     if (this.live || !this.engine) this.unlock();
     this.solo?.play(name);
   }
-  // ——— контекст
   unlock() {
     // в проверках звука нет совсем
     if (this.ctx.qa) return;
@@ -195,7 +194,6 @@ export class Sound implements Audio {
   private wasMuted = false;
   /** Идёт партия игрока. На заставке показательный бой молчит: слышны долина и музыка. */
   private playing = false;
-  // ——— где звучит
   private at(x: number, z: number, up = 1, floor = 0): Place {
     const o = this.spot,
       p = this.ctx.stage.project(x, groundY(this.ctx.sim.level, x, z) + up, z),
@@ -269,7 +267,6 @@ export class Sound implements Audio {
   private ui(n: Events['ui']) {
     if (this.awake) this.play(n, 'ui', 1, 1, CENTER, 0.05);
   }
-  // ——— события правил
   level() {
     if (this.loading) void this.bank.records.load();
     this.playing = false;
@@ -454,7 +451,6 @@ export class Sound implements Audio {
     this.engine!.bow(YIELDS, 0.2, 0.6);
     this.hold(heavy ? 0.45 : 0.3);
   }
-  // ——— каждый кадр
   update(dt: number) {
     const { ctx } = this,
       e = this.engine;

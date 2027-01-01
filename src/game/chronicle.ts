@@ -24,7 +24,6 @@ export interface Hero {
   cell: Cell;
   title: string;
   deed: string;
-  /** Стоит до конца, сломана или снесена. */
   end: 'stands' | 'broken' | 'sold';
   fame: Fame;
 }
@@ -43,7 +42,6 @@ export interface Chronicle {
   lords: Lord[];
 }
 type Entry = Omit<Hero, 'title' | 'deed' | 'fame'> & { since: number; until: number; kills: number; dealt: number; aided: number; bosses: number };
-/** Чем башня задерживает врагов. */
 const HELD: Record<TowerKind, string> = { frost: 'сковала холодом', gale: 'сбила порывом', depth: 'сбила с ног', spark: 'задержала', flame: 'задержала', ray: 'задержала' };
 const times = (n: number) => count(n, 'раз', 'раза', 'раз');
 
@@ -132,7 +130,6 @@ function heroes(s: State, all: Entry[]): Hero[] {
   return out;
 }
 
-/** Судьба вожака: чем кончил и что успел. */
 function fate(s: State, b: BossTale, before: BossTale[]): string {
   const he = BOSSES[b.kind].he === 'Он',
     t = b.tower === null ? undefined : [...s.towers, ...s.stats.fallen].find(q => q.id === b.tower),
@@ -156,6 +153,5 @@ function fate(s: State, b: BossTale, before: BossTale[]): string {
     ].filter(Boolean);
   return `${again}${end}${did.length ? `; ${did.join(', ')}` : b.by !== null ? ', ничего не успев' : ''}`;
 }
-/** Имена вожаков для подписи. */
 export const lordName = (k: BossKind) => ENEMIES[k].name;
 export const LORDS = BOSS_KINDS;

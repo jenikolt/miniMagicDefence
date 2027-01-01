@@ -225,7 +225,6 @@ export class Digs {
       }
     }
     this.old = false;
-    // места выхода
     for (let i = 0; i < this.e; i++) {
       const q = this.exits[i];
       if (!stage.sees(q.x, q.z, 1.5)) continue;

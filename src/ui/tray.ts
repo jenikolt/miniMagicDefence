@@ -32,7 +32,6 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
       known.add('spells');
     }
   }
-  // ——— нижняя панель: содержимое зависит от выбора
   let sig = '',
     live: (() => void) | null = null;
   const card = (cls: string, ico: string, name: string, sub: string, on: () => void, label = '') => {

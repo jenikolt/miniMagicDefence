@@ -306,7 +306,6 @@ export class Builds {
     s.halo.receiveShadow = list[0].receiveShadow;
     s.g.add(s.halo);
   }
-  /** Корпуса едут за своими узлами. */
   private ride() {
     for (const { geo, parts } of this.rigs) for (const p of parts) carry(geo, p);
   }
@@ -431,7 +430,6 @@ export class Builds {
     for (const w of this.walls.get(s) ?? []) carry(w.geo, w.p, true);
     this.ctx.shadowsDirty();
   }
-  /** Привести модели к состоянию правил. */
   sync(anim = true) {
     const { state, level } = this.ctx.sim,
       c = this.castle!.position;

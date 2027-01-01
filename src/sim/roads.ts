@@ -33,7 +33,6 @@ export function roads(own: Level): Road[] {
   return r;
 }
 export const wade = (ground: number) => (ground === 3 ? WADE.swamp : ground === 4 ? WADE.ford : 1);
-/** Секунд пути пехоты от каждого входа. */
 export const walk = (l: Level) => roads(l).map(r => r.time / FOE.infantry.speed);
 const air = new WeakMap<Level, { x: number; z: number }[][]>();
 /** Прямые от входов до стены: так летят летуны и роют землекопы. */

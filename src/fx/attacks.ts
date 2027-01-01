@@ -94,7 +94,6 @@ export class Attacks {
         d = i * 0.035;
       this.lines.bolt(p.x, p.y, p.z, x, y, z, SPARK, i > 1 ? wide - 1 : wide, (i ? 4 : 6) * power, rnd() * 99, d, 0.32);
       sp.floor = y - (f ? f.h * 0.65 : 0.4);
-      // первый удар — звезда, дальше по цепи всё мельче
       const size = i ? 7 : 13;
       sp.brush(STAR, SPARK_HOT, 0.11, size, 5);
       sp.put(x, y, z, 0, 0, 0, d);
@@ -193,7 +192,6 @@ export class Attacks {
     this.light(x, y + 0.6, z, 'frost', 0.9 * power * lush, 0.35, T);
     this.ctx.marks.add('frost', x, z, r * 0.9, 0.4);
   }
-  /** Горящая земля и горящие враги. */
   update(game: number, s: State) {
     this.more.update(game, s);
     const { sp, rnd } = this,

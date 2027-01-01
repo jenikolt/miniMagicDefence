@@ -18,7 +18,7 @@ export class Burrow {
       x >= 0 && z >= 0 && x < S && z < S && !layers.rock[z * S + x] && (this.hollow || Math.max(Math.abs(x - c.x), Math.abs(z - c.z)) > CASTLE >> 1)
     );
   }
-  /** Следующая клетка на пути из (x, z) к goal; −1 — дошёл или пути нет. */
+  /** −1 — дошёл или пути нет. */
   next(goal: Cell, x: number, z: number) {
     const S = this.level.size,
       key = goal.z * S + goal.x;
@@ -50,7 +50,6 @@ export class Burrow {
     }
     return x < 0 || z < 0 || x >= S || z >= S ? -1 : way[(z | 0) * S + (x | 0)];
   }
-  /** Доберётся ли сюда землекоп из точки. */
   leads(goal: Cell, x: number, z: number) {
     return this.open(goal.x, goal.z) && (this.next(goal, x, z) >= 0 || ((x | 0) === goal.x && (z | 0) === goal.z));
   }

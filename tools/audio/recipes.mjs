@@ -59,7 +59,6 @@ import { MAP, MAP_BEDS } from './recipes-map.mjs';
 import { SKY, SKY_BEDS } from './recipes-sky.mjs';
 import { read } from './sources.mjs';
 import { WAYS } from './recipes-ways.mjs';
-// ——— бой
 const ARC = [0.785, 1.055, 1.6, 1.9, 2.42, 3.05],
   SPARK = [A5, G5, F5, C6, D5, A5],
   FROST = [D7, E7, C7, F7, D7],
@@ -230,7 +229,6 @@ export const RECIPES = {
         ],
       ).slice(0, Math.round(1.75 * SR)),
   },
-  // ——— мана
   hungry: {
     n: 2,
     make(i) {
@@ -285,7 +283,6 @@ export const RECIPES = {
         [glass(D4, 0.9, i + 2), 0, 0.4],
       ),
   },
-  // ——— хозяйство
   built: {
     n: 3,
     make: i =>
@@ -371,7 +368,6 @@ export const RECIPES = {
         ],
       ),
   },
-  // ——— волна
   /** Рог: валторна, ре — ля, под ней тромбон. */
   wave: {
     n: 1,
@@ -540,7 +536,6 @@ export const RECIPES = {
     n: 2,
     make: i => mix([fade(norm(rate(K('impactWood_light', i + 1), 1.3)), 0.0004, 0.05), 0, 0.25], [glass(i ? C6 : D6, 0.55, i), 0, 0.7]),
   },
-  // ——— долина
   owl: {
     n: 2,
     make: i =>
@@ -660,7 +655,6 @@ export const BEDS = {
     },
   },
 };
-/** Собрать вариант i звука name. */
 export const bake = (name, i) => {
   reseed(name, i);
   return (RECIPES[name] ?? BEDS[name]).make(i);

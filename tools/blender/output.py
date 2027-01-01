@@ -174,7 +174,6 @@ def write_glb(path, names):
         + struct.pack('<I4s', len(B), b'BIN\0') + bytes(B))
     print(path, f'{size / 1e6:.2f} МБ, {len(names)} моделей, {count} треугольников, JSON {len(js) // 1000} КБ, вершин {nv}')
 
-# ---------- контактный лист ----------
 def sheet(path, names, cols=4, px=420, yaw=32, pitch=20):
     """Модели в ячейках с приведённым масштабом, Workbench, ортокамера. yaw — откуда смотрим (0 — в лицо)."""
     s = scene()

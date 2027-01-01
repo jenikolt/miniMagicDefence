@@ -103,7 +103,6 @@ try {
 }
 mkdirSync(root + 'qa/tmp', { recursive: true });
 writeFileSync(root + `qa/tmp/audio-late${arg.src ? '-old' : ''}.json`, JSON.stringify(res.map(({ pcm, ...r }) => r)));
-// ——— суждение
 let bad = 0;
 const check = (ok, text) => (ok || bad++, console.log(ok ? '✓' : '✗', text)),
   avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1),

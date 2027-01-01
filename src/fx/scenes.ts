@@ -106,7 +106,7 @@ export class Scenes {
     for (const e of this.ctx.sim.state.enemies) if (e.id === id) return e.kind !== 'siege';
     return false;
   }
-  /** Башня или призма: номера общие. */
+  /** Номера общие. */
   private post(id: number): Tower | Relay | null {
     for (const r of this.ctx.sim.state.relays) if (r.id === id) return r;
     return this.tower(id);

@@ -57,7 +57,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   go.id = 'go';
   go.innerHTML = `<b></b><small></small>`;
   dock.append(go);
-  // ——— подписи и стрелки
   interface Mark {
     e: HTMLElement;
     arrow: HTMLElement;
@@ -175,7 +174,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       flag(helm, 'on', play.sel === 'castle');
     }
   }
-  // ——— ход волны
   let plan = -1;
   const met = new Set<EnemyKind>();
   /** Кто подписан у входа. Подпись касания не ловит: башня под ней и перетаскивание карты важнее. */
@@ -236,7 +234,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     fronts = by.filter(g => g.n);
     for (const g of by) {
       const p = g.n ? ctx.stage.project(g.x, 0.6, g.z) : null;
-      // виден — подпись не нужна
       if (!p || (p.x > 0 && p.y > 0 && p.x < innerWidth && p.y < innerHeight)) unmark('squad' + g.gate);
       else text(mark('squad' + g.gate, 'gate squad', () => [el('span', '', el('b'))], g.x, 0.6, g.z).e.querySelector('b')!, String(g.n));
     }
@@ -316,7 +313,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     unmark('hit' + top);
     return true;
   }
-  // ——— подсказки
   let quiet = 0,
     lastActed = 0,
     lesson: Lesson | null = null,
@@ -430,7 +426,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     text(goal.children[0], a);
     text(goal.children[1], b);
     goal.hidden = !a;
-    // куда показать
     let to: { x: number; y: number; z: number } | null = null;
     // с заклинанием в руке касание колдует: на башню тогда не зовём, мерцает «Отмена»
     const busy = !!play.spell,
@@ -440,9 +435,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       grow = p === 'upgrade' ? (o => play.tower(o) ?? play.relay(o))(tip?.tower ?? (adv?.point === 'upgrade' ? adv.tower : undefined) ?? null)?.id ?? forked(s)?.id : undefined,
       grown = play.tower(grow ?? null),
       way = grown && (tip?.path ?? (adv?.tower === grow ? adv?.path : undefined) ?? bestPath(ctx.sim, grown)),
-      // башня или призма, чья карточка открыта
       chosen = (play.picked ?? play.mast)?.id,
-      // башня, которой советуют луч
       aimed = play.tower(adv?.point === 'tower' ? adv.tower! : null) ?? [...s.towers].filter(t => t.id !== own).sort((x, y) => play.need(y) - play.need(x))[0];
     if (((p === 'slot' && play.tool !== 'relay') || (p === 'relay' && play.tool === 'relay')) && play.tool && !play.cell) {
       const c = slotNow;

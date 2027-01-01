@@ -39,7 +39,6 @@ export class NewAttacks {
   reset() {
     this.rays.reset();
   }
-  /** Живой враг по номеру. */
   private foe(s: State, id: number): Enemy | null {
     for (const e of s.enemies) if (e.id === id) return e.hp > 0 ? e : null;
     return null;

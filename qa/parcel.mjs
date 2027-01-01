@@ -49,7 +49,6 @@ async function run(width, height, touch) {
     check('имя файла понятно: игра и волна', /^oborona-volna-10-9-\d{4}-\d\d-\d\d\.txt$/.test(name), name);
     const raw = readFileSync(tag + 'game.txt', 'utf8');
     check('в файле нет ничего об игроке и устройстве', !/Mozilla|Chrome|userAgent|Windows/i.test(raw) && Object.keys(JSON.parse(raw)).join() === 'game,v,kind,build,level,state', Object.keys(JSON.parse(raw)));
-    // второе устройство: чистое
     const B = await device();
     check('на новом устройстве файл открывается с заставки', !!(await B.p.locator('#starts button', { hasText: 'Открыть файл' }).count()));
     await B.open('#starts button', tag + 'game.txt');

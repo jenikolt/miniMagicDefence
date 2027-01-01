@@ -18,7 +18,6 @@ export const GROUND_COLORS = [
   'grassDark', 'grass', 'grassMid', 'grassLight', 'dirtDark', 'dirt', 'dirtLight', 'paveDark', 'pave', 'paveLight', 'cliffDark', 'cliff', 'cliffLight', 'soot', 'ice', 'flower', 'site',
   'waterDark', 'water', 'waterLight', 'foam', 'mudDark', 'mud', 'mudLight', 'sedge', 'ford', 'cragDark', 'crag', 'cragLight',
 ] as const;
-/** Общие униформы: карта клеток, следы, лампы магии. */
 export const shared = {
   uG: {
     value: GROUND_COLORS.map(C),

@@ -83,7 +83,6 @@ export function bestSlot(sim: Sim, kind: TowerKind = 'spark'): Cell | null {
   if (fog || !best) for (const c of fields(l)) look(c, 0.9);
   return best;
 }
-/** Какой башни не хватает: чтобы был ответ каждому, кто идёт и вот-вот придёт. */
 export const bestKind = (sim: Sim): TowerKind => lackKind(sim);
 
 /** Отряд, который бьёт стену: с какой стороны сильнее всего и где его середина. Одиночку замок сожжёт сам. */
@@ -180,7 +179,6 @@ export function hint(sim: Sim): Hint | null {
       }),
       // призма кормит соседей: её луч тоже при деле
       fed = (id: number) => s.relays.some(r => r.id === id && r.feeds.some(f => hot.some(h => h.n && h.t.id === f.tower))),
-      // луч, который сейчас никому не нужен
       idle =
         s.crystals.find(c => c.tower === null && lit(c)) ??
         s.crystals.find(c => lit(c) && (hot.some(h => h.t.id === c.tower && !h.n) || (s.relays.some(r => r.id === c.tower) && !fed(c.tower!))));
