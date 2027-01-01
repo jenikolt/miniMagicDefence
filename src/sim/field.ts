@@ -46,8 +46,12 @@ export class Field {
         this.cost[i] = moveCost[i] + edge; // вдоль самого обрыва идут неохотно
       }
   }
-  /** look — считать ли взгляд вперёд (aim): он нужен только идущим врагам, а не разметке дорог. */
-  build(towers: readonly { id: number; cell: Cell; hill: boolean }[], look = true) {
+  /** Только посчитать дороги к данным клеткам: замок летит, стен у него нет. */
+  chase(seeds: readonly number[], from: readonly number[]) {
+    spread(this, seeds, TOWER_COST, true, from);
+  }
+  /** walls — вести к стенам замка на земле; без него — только расставить башни. look — считать ли взгляд вперёд (aim): он нужен только идущим врагам, а не разметке дорог. */
+  build(towers: readonly { id: number; cell: Cell; hill: boolean }[], look = true, walls = true) {
     const S = this.level.size,
       { x: cx, z: cz } = this.level.castle,
       { tower, near, open } = this;
@@ -59,6 +63,7 @@ export class Field {
       for (let z = t.cell.z - 1; z <= t.cell.z + 1; z++)
         for (let x = t.cell.x - 1; x <= t.cell.x + 1; x++) if (x >= 0 && z >= 0 && x < S && z < S) near[z * S + x] = t.id;
     }
+    if (!walls) return;
     const seeds: number[] = [];
     for (let z = cz - RING; z <= cz + RING; z++)
       for (let x = cx - RING; x <= cx + RING; x++) if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) === RING && open[z * S + x]) seeds.push(z * S + x);

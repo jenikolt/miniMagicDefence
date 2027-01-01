@@ -63,7 +63,7 @@ export function spells(b: Battle, ev: SimEvent[]) {
   if (s.lobs.length)
     s.lobs = s.lobs.filter(l => {
       if ((l.left -= STEP) > 0) return true;
-      broke = b.land(l.enemy, 'siege', l.prey, l.amount, l.x, l.z, ev) || broke;
+      broke = b.land(l.enemy, l.thrown, l.prey, l.amount, l.x, l.z, ev) || broke;
       return false;
     });
   return broke;

@@ -2,6 +2,7 @@
 import * as N from './numbers';
 import { CASTLE, STEP, type Cell, type Enemy, type Relay, type SimEvent, type Tower } from './schema';
 import type { Battle } from './battle';
+import { under } from './roam';
 const WALL = CASTLE / 2;
 type Post = Tower | Relay;
 const near = (e: Enemy, c: Cell) => Math.hypot(c.x + 0.5 - e.x, c.z + 0.5 - e.z);
@@ -20,7 +21,7 @@ function closest(b: Battle, e: Enemy, r: number, ok: (p: Post) => boolean = () =
 
 /** Летун: прямо к замку поверх всего; часть сворачивает к башням по дороге. */
 export function fly(b: Battle, e: Enemy, ev: SimEvent[]) {
-  const c = b.level.castle,
+  const c = b.mid,
     f = N.FOE[e.kind],
     wyrm = e.kind === 'wyrm';
   if (typeof e.prey === 'number' && !b.posts.has(e.prey)) e.prey = null;
@@ -29,13 +30,18 @@ export function fly(b: Battle, e: Enemy, ev: SimEvent[]) {
     // у каждого своё место в воздухе вокруг цели
     a = N.own(e.id) * Math.PI * 2,
     ring = post ? 0.5 : 1.4,
-    x = (post ? post.cell.x : c.x) + 0.5 + Math.cos(a) * ring,
-    z = (post ? post.cell.z : c.z) + 0.5 + Math.sin(a) * ring,
+    x = (post ? post.cell.x + 0.5 : c.x) + Math.cos(a) * ring,
+    z = (post ? post.cell.z + 0.5 : c.z) + Math.sin(a) * ring,
     dx = x - e.x,
     dz = z - e.z,
     d = Math.hypot(dx, dz),
     v = f.speed * (e.chill > 0 ? N.FROST.slow : e.rage > 0 ? N.RAGE.speed : 1) * STEP;
-  if (d > 0.25) {
+  // за летящим замком летун идёт следом и не прекращает бить
+  const hangs = b.up && !post && e.act === 'hit' && d < 1.6;
+  if (hangs) {
+    e.x += (dx / (d || 1)) * Math.min(v, d);
+    e.z += (dz / (d || 1)) * Math.min(v, d);
+  } else if (d > 0.25) {
     e.act = 'walk';
     b.turn(e, dx, dz);
     e.x += (dx / d) * Math.min(v, d);
@@ -52,7 +58,8 @@ function target(b: Battle, e: Enemy): Cell {
     c = level.castle,
     straight = Math.hypot(c.x - e.x, c.z - e.z);
   let best: Cell | null = null,
-    low = 7;
+    // к летящему замку землекоп не достаёт: его дело — башни, хоть на другом краю
+    low = b.up ? Infinity : 7;
   for (const p of b.posts.values()) {
     // крюк до башни против прямой дороги к замку
     const extra = near(e, p.cell) + Math.hypot(p.cell.x - c.x, p.cell.z - c.z) - straight - (p.hill ? 3 : 0) + N.own(e.id * 11) * 4;
@@ -75,6 +82,7 @@ function target(b: Battle, e: Enemy): Cell {
     }
   }
   if (best) return best;
+  if (b.up) return under(b);
   // место у стены с той стороны, откуда идёт
   const R = (CASTLE >> 1) + 1,
     a = Math.atan2(e.z - c.z, e.x - c.x) + (N.own(e.id * 3) - 0.5) * 0.7,
@@ -114,7 +122,7 @@ export function dig(b: Battle, e: Enemy, ev: SimEvent[]) {
 }
 /** Землекоп на поверхности, которому некого бить и некуда идти: с холма — снова под землю. */
 export function sink(b: Battle, e: Enemy, ev: SimEvent[]) {
-  if (e.prey !== null || b.field.stand(e.x, e.z)) return false;
+  if (e.prey !== null || (b.field.stand(e.x, e.z) && !(b.up && b.posts.size))) return false;
   e.layer = 'under';
   e.goal = null;
   ev.push({ e: 'burrow', enemy: e.id, x: e.x, z: e.z });
@@ -123,28 +131,35 @@ export function sink(b: Battle, e: Enemy, ev: SimEvent[]) {
 
 /** Осадный: встаёт поодаль и бьёт башни, до которых пехоте не добраться; нет башен рядом — стену. */
 export function aimSiege(b: Battle, e: Enemy) {
-  const c = b.level.castle,
+  const c = b.mid,
     r = N.SIEGE.range;
   if (typeof e.prey === 'number' && (!b.posts.has(e.prey) || near(e, b.posts.get(e.prey)!.cell) > r + 1)) e.prey = null;
   // затянувшаяся осада кончается: через две с половиной минуты боя башни его больше не держат
   const late = (b.s.stats.reports.at(-1)?.seconds ?? 0) > N.SIEGE.patience;
   if (late && e.prey !== 'castle') e.prey = null;
   if (e.prey === null && !late) e.prey = (closest(b, e, r, p => p.hill) ?? closest(b, e, r))?.id ?? null;
-  if (e.prey === null && Math.hypot(c.x + 0.5 - e.x, c.z + 0.5 - e.z) < r - 1) e.prey = 'castle';
+  const d = Math.hypot(c.x - e.x, c.z - e.z);
+  // замок улетел из радиуса — идёт за ним
+  if (b.up && e.prey === 'castle' && d > r) e.prey = null;
+  // у каждого своё место в кольце вокруг летящего замка
+  if (e.prey === null && d < (b.up ? r - 0.3 - N.own(e.id * 5) * N.SPEAR.stand : r - 1)) e.prey = 'castle';
 }
 export function lob(b: Battle, e: Enemy, amount: number, ev: SimEvent[]) {
-  const { s, level } = b,
+  const { s, mid } = b,
     p = typeof e.prey === 'number' ? b.posts.get(e.prey) : null,
-    c = p ? p.cell : level.castle,
+    time = e.kind === 'siege' ? N.SIEGE.fly : N.SPEAR.fly,
+    // в летящий замок целят по самому замку, в стоящий — по ближней стене
+    near = b.up ? 0.1 : 0.25,
     id = s.nextId++;
   s.lobs.push({
     id,
     x0: e.x,
     z0: e.z,
-    x: c.x + 0.5 + (p ? 0 : (e.x - c.x) * 0.25),
-    z: c.z + 0.5 + (p ? 0 : (e.z - c.z) * 0.25),
-    time: N.SIEGE.fly,
-    left: N.SIEGE.fly,
+    x: p ? p.cell.x + 0.5 : mid.x + (e.x - (mid.x - 0.5)) * near,
+    z: p ? p.cell.z + 0.5 : mid.z + (e.z - (mid.z - 0.5)) * near,
+    time,
+    left: time,
+    thrown: e.kind,
     prey: e.prey as number | 'castle',
     amount,
     enemy: e.id,

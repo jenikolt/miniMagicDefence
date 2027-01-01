@@ -4,12 +4,18 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1],
   DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 export class Burrow {
   private ways = new Map<number, Int16Array>();
+  /** Замок улетел: подвала больше нет, копать можно везде. */
+  private hollow = false;
   constructor(private level: Level) {}
+  free() {
+    this.hollow = true;
+    this.ways.clear();
+  }
   /** Можно ли здесь копать: не гранит, не подвал замка, не дно реки. */
   open(x: number, z: number) {
     const { size: S, castle: c, layers } = this.level;
     return (
-      x >= 0 && z >= 0 && x < S && z < S && !layers.rock[z * S + x] && Math.max(Math.abs(x - c.x), Math.abs(z - c.z)) > CASTLE >> 1
+      x >= 0 && z >= 0 && x < S && z < S && !layers.rock[z * S + x] && (this.hollow || Math.max(Math.abs(x - c.x), Math.abs(z - c.z)) > CASTLE >> 1)
     );
   }
   /** Следующая клетка на пути из (x, z) к goal; −1 — дошёл или пути нет. */

@@ -73,6 +73,8 @@ export interface Mission {
   enemyWeights: Record<TroopKind, number>;
   /** Не больше двух. */
   modifiers: ModifierId[];
+  /** Режим «Кочующий замок»: замок можно поднять в воздух. Нет поля — обычная оборона. */
+  roam?: boolean;
 }
 export interface Level {
   /** Версия генератора: LEVEL_V. Карта хранится матрицами, поэтому старая остаётся собой. */
@@ -94,7 +96,7 @@ export interface Level {
 }
 export const LEVEL_V = 3;
 /** Версия состояния партии. */
-export const STATE_V = 4;
+export const STATE_V = 5;
 /** Сторона квадрата замка в клетках (нечётная). */
 export const CASTLE = 5;
 
@@ -163,7 +165,7 @@ export interface BossTale {
   id: number;
   kind: BossKind;
   wave: number;
-  by: TowerKind | SpellKind | 'wall' | null;
+  by: TowerKind | SpellKind | 'wall' | 'ice' | null;
   tower: number | null;
   /** Сломал построек, снял со стены, сколько раз применил приём. */
   broke: number;
@@ -225,6 +227,8 @@ export interface Enemy {
   from: Side | null;
   /** Рождён Праматерью: очков не даёт. */
   born: boolean;
+  /** Пехота, которая научилась метать копья: бьёт летящий замок издали. */
+  spear: boolean;
   /** Только вожак: секунд до приёма; секунд замаха (0 — не замахнулся); куда придётся удар. */
   trick: number;
   omen: number;
@@ -272,6 +276,29 @@ export interface Lob {
   amount: number;
   /** Кто бросил: вид важен для летописи. */
   enemy: number;
+  /** Что летит: камень осадного или копьё пехоты. */
+  thrown: EnemyKind;
+}
+/** Кочующий замок. Пока since === null, замок стоит и партия идёт как обычная. */
+export interface Roam {
+  /** Волна, на которой замок оторвался от земли: с неё войско начинает перестраиваться. */
+  since: number | null;
+  /** Середина замка, клетки (дробные); lift — насколько поднялся, 0..1. */
+  x: number;
+  z: number;
+  lift: number;
+  /** Куда летит; null — висит на месте. */
+  to: { x: number; z: number } | null;
+  /** Защитное поле: сколько осталось, предел, секунд до того, как начнёт чиниться. */
+  shield: number;
+  maxShield: number;
+  wait: number;
+  /** Лёд: клетка воды и толщина 0..1. Ходить можно по solid; melt — замок улетел, лёд трескается и тает. */
+  ice: { i: number; t: number; solid: boolean; melt: boolean }[];
+  /** Для итога: сколько пролетел, сколько раз менял место, сколько врагов утонуло. */
+  flown: number;
+  moves: number;
+  drowned: number;
 }
 export interface WavePlan {
   n: number;
@@ -350,6 +377,8 @@ export interface State {
   next: WavePlan;
   stats: Stats;
   nextId: number;
+  /** Только в режиме «Кочующий замок», иначе null. */
+  roam: Roam | null;
 }
 
 // ——— команды
@@ -364,6 +393,9 @@ export type Command =
   | { do: 'aim'; crystal: number; tower: number | null }
   | { do: 'source' }
   | { do: 'crystal' }
+  /** Поднять замок в воздух: покупка, раз за партию. fly — куда лететь; null — остановиться. */
+  | { do: 'rise' }
+  | { do: 'fly'; to: { x: number; z: number } | null }
   /** at — точка карты; приливу не нужна. Купол сам притягивается к ближней постройке или стене. */
   | { do: 'cast'; spell: SpellKind; at?: { x: number; z: number } }
   | { do: 'wave' };
@@ -377,10 +409,10 @@ export type SimEvent =
    * depth: at — сама башня, r — волна по земле, hits — кого достала.
    * path меняет форму: Река — несколько пожаров полосой (State.fires), Жерло — взрыв в круге r, Веер — hits до трёх целей, Смерч — hits стянуты к at. */
   | { e: 'shot'; tower: number; kind: TowerKind; path: Path | null; level: number; boost: number; hits: number[]; at: { x: number; z: number }; r: number }
-  | { e: 'hurt'; enemy: number; by: TowerKind | SpellKind; amount: number }
+  | { e: 'hurt'; enemy: number; by: TowerKind | SpellKind | 'ice'; amount: number }
   /** Щит шамана принял удар; broken — лопнул. */
   | { e: 'ward'; enemy: number; broken: boolean }
-  | { e: 'death'; enemy: number; kind: EnemyKind; x: number; z: number; dir: number; power: number; by: TowerKind | SpellKind; points: number; layer: Layer }
+  | { e: 'death'; enemy: number; kind: EnemyKind; x: number; z: number; dir: number; power: number; by: TowerKind | SpellKind | 'ice'; points: number; layer: Layer }
   | { e: 'spawn'; enemy: number; gate: number }
   /** Удар дошёл; у осадного — снаряд упал. */
   | { e: 'strike'; enemy: number; prey: number | 'castle'; amount: number }
@@ -419,6 +451,14 @@ export type SimEvent =
   | { e: 'source' }
   | { e: 'crystal'; crystal: number }
   | { e: 'wave'; n: number }
+  /** Замок оторвался от земли; получил приказ лететь; прилетел. */
+  | { e: 'rise' }
+  | { e: 'fly'; to: { x: number; z: number } }
+  | { e: 'arrive' }
+  /** Защитное поле приняло удар; broken — пробито. */
+  | { e: 'guard'; amount: number; broken: boolean }
+  /** Лёд провалился под врагом: следом придёт его death. */
+  | { e: 'drown'; enemy: number; x: number; z: number }
   | { e: 'calm'; report: WaveReport }
   | { e: 'fall' };
 
@@ -446,7 +486,10 @@ export interface SpellInfo {
   r: number;
 }
 export interface Sim {
+  /** Карта, какая она сейчас: в кочующем режиме castle движется вместе с замком. Сохранять — map. */
   readonly level: Level;
+  /** Карта, какой её создали. */
+  readonly map: Level;
   readonly state: State;
   /** Один шаг STEP. Массив событий живёт до следующего вызова. */
   step(): SimEvent[];
@@ -481,6 +524,10 @@ export interface Sim {
   sourceRate(level: number): number;
   /** Предельная мощность луча одного кристалла, мана в секунду. */
   readonly beam: number;
+  /** Куда замок долетит, если указать сюда: ближайшее место, где он помещается между утёсами; null — стоит на земле. */
+  berth(at: { x: number; z: number }): { x: number; z: number } | null;
+  /** Насколько войско уже перестроилось против летящего замка к волне n, 0..1. */
+  learnt(n: number): number;
   /** Глубокая копия для сохранения. */
   snapshot(): State;
 }

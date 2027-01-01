@@ -28,7 +28,7 @@ export function liftLevel(l: Level): Level | null {
 /** Поля врага, которых не было до третьей итерации. */
 export const plainFoe = () => ({
   layer: 'ground' as const, ward: 0, down: 0, wind: 0, goal: null, rise: 0, beam: null, fed: 0,
-  rage: 0, crack: 0, from: null, born: false, trick: 0, omen: 0, mark: null,
+  rage: 0, crack: 0, from: null, born: false, spear: false, trick: 0, omen: 0, mark: null,
 });
 /** Поля башни, которых не было до пятой. */
 export const plainTower = () => ({ path: null, numb: 0, since: 0, dealt: 0, aided: 0, bosses: 0 });
@@ -49,7 +49,7 @@ export function liftState(s: State): State | null {
     fires: s.fires.map(f => ({ ...f, fanned: f.fanned ?? false })),
     domes: s.domes ?? [],
     meteors: s.meteors ?? [],
-    lobs: s.lobs ?? [],
+    lobs: (s.lobs ?? []).map(l => ({ ...l, thrown: l.thrown ?? 'siege' })),
     tide: s.tide ?? 0,
     cool: s.cool ?? noSpells(),
     stats: {
@@ -67,5 +67,6 @@ export function liftState(s: State): State | null {
       reports: s.stats.reports.map(r => ({ ...r, hp: r.hp ?? -1 })),
     },
     crystals: s.crystals.map(c => ({ ...c, via: c.via ?? [] })),
+    roam: s.roam ?? null,
   };
 }

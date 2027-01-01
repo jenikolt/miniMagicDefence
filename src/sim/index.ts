@@ -5,6 +5,7 @@ import { planWave, schedule } from './waves';
 import { cast, settle } from './spells';
 import { noCombos, noFoes, noLast, noSpells, plainFoe, plainTower } from './migrate';
 import { bossesOf } from './bosses';
+import { freshRoam, learnt, ownLevel } from './roam';
 import { MAX_CRYSTALS } from '../core/layout';
 import {
   PATH_IDS,
@@ -77,13 +78,15 @@ function fresh(level: Level): State {
         reports: [],
       },
       nextId: 1,
+      roam: M.roam ? freshRoam(level) : null,
     };
   s.next = planWave(s, level);
   return s;
 }
 
-export function createSim(level: Level, saved?: State): Sim {
-  const s: State = saved ? structuredClone(saved) : fresh(level),
+export function createSim(map: Level, saved?: State): Sim {
+  const s: State = saved ? structuredClone(saved) : fresh(map),
+    level = s.roam ? ownLevel(map, s) : map,
     b = new Battle(level, s);
   let ev: SimEvent[] = [],
     pend: SimEvent[] = [];
@@ -194,6 +197,12 @@ export function createSim(level: Level, saved?: State): Sim {
         return s.crystals.length >= MAX_CRYSTALS ? no('На стенах больше нет места') : pay();
       case 'wave':
         return s.phase === 'calm' ? YES : no('Волна уже идёт');
+      case 'rise':
+        return !s.roam ? no('Этот замок врос в землю') : s.roam.since !== null ? no('Замок уже в воздухе') : pay();
+      case 'fly':
+        if (!s.roam || s.roam.since === null) return no('Замок ещё на земле: сначала взлёт');
+        if (s.roam.lift < 1) return no('Замок ещё поднимается');
+        return YES;
       case 'cast': {
         const c = N.SPELL[k.spell];
         if (s.phase !== 'wave') return no('Заклинания берегут для боя');
@@ -222,6 +231,8 @@ export function createSim(level: Level, saved?: State): Sim {
         return N.sourceCost(s.source.level);
       case 'crystal':
         return N.crystalCost(s.crystals.length);
+      case 'rise':
+        return N.ROAM.price;
       default:
         return 0;
     }
@@ -341,6 +352,22 @@ export function createSim(level: Level, saved?: State): Sim {
       case 'cast':
         cast(b, k.spell, k.at, pend);
         return YES;
+      case 'rise':
+        s.points -= cost;
+        b.rise(pend);
+        // объявленная волна собрана против стоящего замка: её состав не меняем, перестройка начнётся со следующей
+        release(pend);
+        return YES;
+      case 'fly': {
+        const r = s.roam!,
+          to = k.to && b.fly!.berth(k.to);
+        r.to = to;
+        if (to) {
+          r.moves++;
+          pend.push({ e: 'fly', to: { ...to } });
+        }
+        return YES;
+      }
       case 'wave':
         wave(pend);
         return YES;
@@ -363,6 +390,10 @@ export function createSim(level: Level, saved?: State): Sim {
       b.spawn(q.kind, q.gate, q.power, ev);
     }
     if (out) s.queue.splice(0, out);
+    if (b.fly?.step(ev)) {
+      b.rebuild();
+      release(ev);
+    }
     b.mana();
     b.towers(ev);
     b.fires(ev);
@@ -389,6 +420,7 @@ export function createSim(level: Level, saved?: State): Sim {
   }
   return {
     level,
+    map,
     state: s,
     beam: N.BEAM,
     step,
@@ -404,6 +436,8 @@ export function createSim(level: Level, saved?: State): Sim {
     power: kind => b.air.power[kind],
     bosses: n => bossesOf(level, n),
     sourceRate: lv => N.sourceRate(lv) * level.mission.source,
+    berth: at => (b.up ? b.fly!.berth(at) : null),
+    learnt: n => learnt(s, level, n),
     route: cell => b.sight.route(cell),
     shadow: () => b.sight.shadow(),
     relayAt: cell => ({ feeds: b.sight.feeds(cell, s.towers), lights: b.sight.lights(cell), crest: b.sight.crest(cell) }),

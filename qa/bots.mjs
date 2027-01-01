@@ -14,7 +14,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export async function rules(name = 'gd-rules') {
   mkdirSync(path.join(ROOT, 'qa/tmp'), { recursive: true });
   const outfile = path.join(ROOT, `qa/tmp/${name}.mjs`),
-    contents = ['sim/index', 'sim/level', 'sim/field', 'sim/paths', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint', 'sim/face', 'sim/masts', 'sim/aid', 'sim/waves', 'sim/bosses'].map(f => `export * from './src/${f}.ts';`).join('');
+    contents = ['sim/index', 'sim/level', 'sim/field', 'sim/paths', 'sim/schema', 'sim/numbers', 'game/content', 'sim/hint', 'sim/face', 'sim/masts', 'sim/aid', 'sim/waves', 'sim/bosses', 'sim/roam'].map(f => `export * from './src/${f}.ts';`).join('');
   await esbuild.build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, outfile, bundle: true, format: 'esm', platform: 'node', target: 'node20', loader: { '.wasm': 'binary' }, logLevel: 'error' });
   return outfile;
 }

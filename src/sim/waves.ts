@@ -1,7 +1,8 @@
 // Волны: бюджет, направления, порядок подхода.
-import { BOSS, DIGGER, FOE, SINCE, climate, roll, type Climate } from './numbers';
+import { BOSS, DIGGER, FOE, ROAM, SINCE, climate, roll, type Climate } from './numbers';
 import { bossesOf, isBoss } from './bosses';
 import { roads } from './roads';
+import { learnt } from './roam';
 import { CASTLE, type EnemyKind, type Level, type State, type TroopKind, type WavePlan } from './schema';
 /** Сначала волны растут быстро (игрок застраивается), к двенадцатой — ещё раз (приходят новые враги, а улучшения уже по карману), потом ровно.
  * hump — прибавка к росту вокруг волны at, шириной wide; swell — какой частью прибавки растёт число, остальное — сила каждого. */
@@ -64,6 +65,8 @@ export function planWave(s: State, level: Level): WavePlan {
         w.findIndex(v => v > 0),
       );
     },
+    // замок в воздухе: ближний бой уходит, его долю забирают летуны и осадные
+    k = learnt(s, level, n),
     groups: WavePlan['groups'] = [],
     add = (kind: EnemyKind, share: number, gate: number) => groups.push(squad(kind, share * B, gate)),
     main = pick(last.length ? [last[0].gate] : []),
@@ -91,11 +94,11 @@ export function planWave(s: State, level: Level): WavePlan {
       face = roll(s),
       kinds: [TroopKind, number][] = [
         ['infantry', lean('infantry') * (face < 0.4 ? 0.6 : 0.3)],
-        ['pack', lean('pack') * (face >= 0.4 && face < 0.7 ? 0.6 : 0.28)],
-        ['armor', n < iron ? 0 : lean('armor') * (face >= 0.7 ? 0.6 : 0.28)],
-        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((k): [TroopKind, number] => [
-          k,
-          n < SINCE[k] ? 0 : want[k] * (k === 'shaman' ? 0.12 : 0.2),
+        ['pack', lean('pack') * (face >= 0.4 && face < 0.7 ? 0.6 : 0.28) * (1 - k)],
+        ['armor', n < iron ? 0 : lean('armor') * (face >= 0.7 ? 0.6 : 0.28) * (1 - k)],
+        ...(['flyer', 'digger', 'siege', 'leech', 'shaman'] as const).map((q): [TroopKind, number] => [
+          q,
+          n < (k && q === 'siege' ? ROAM.siege : SINCE[q]) ? 0 : want[q] * (q === 'shaman' ? 0.12 : 0.2) + (q === 'flyer' || q === 'siege' ? 0.35 * k : 0),
         ]),
       ],
       // первая встреча: новый враг приходит непременно, одним отрядом
@@ -118,7 +121,7 @@ export function planWave(s: State, level: Level): WavePlan {
         kind = 'infantry';
       // два отряда одного вида — характер волны, три — уже жребий
       const many = (k: TroopKind) => groups.filter(g => g.kind === k).length > 1;
-      if (many(kind)) kind = (['infantry', 'pack', 'armor'] as const).find(k => !many(k))!;
+      if (many(kind)) kind = (k ? (['infantry', 'flyer', 'siege', 'leech', 'digger'] as const) : (['infantry', 'pack', 'armor'] as const)).find(q => !many(q))!;
       if (fresh && i === 1) kind = fresh;
       else if (kind === was && parts === 2) kind = kind === 'pack' ? 'infantry' : 'pack';
       // волна обходит все стороны: втрое больше с одной, чем с другой, — тоже жребий

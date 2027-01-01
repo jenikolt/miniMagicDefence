@@ -10,6 +10,7 @@ import { spells } from './spells';
 import { plainFoe } from './migrate';
 import { balk, isBoss, trick } from './bosses';
 import { climateOf } from './waves';
+import { Flight, learnt, spears } from './roam';
 import {
   STEP,
   type Enemy,
@@ -30,7 +31,11 @@ import {
 const MOB = 6;
 
 export class Battle {
-  readonly field: Field;
+  field: Field;
+  /** Только в кочующем режиме. */
+  readonly fly: Flight | null;
+  /** Середина замка. */
+  readonly mid: { x: number; z: number };
   readonly sight: Sight;
   readonly burrow: Burrow;
   private head: Int16Array;
@@ -55,11 +60,18 @@ export class Battle {
     this.burrow = new Burrow(level);
     this.air = climateOf(level, s);
     this.head = new Int16Array(level.size * level.size);
+    this.mid = s.roam ?? { x: level.castle.x + 0.5, z: level.castle.z + 0.5 };
+    this.fly = s.roam ? new Flight(this, s.roam) : null;
+    if (this.up) {
+      this.burrow.free();
+      this.fly!.thaw();
+    }
     this.rebuild();
   }
   rebuild() {
     const { towers, relays } = this.s;
-    this.field.build([...towers, ...relays]);
+    this.field.build([...towers, ...relays], true, !this.up);
+    if (this.up) this.fly!.chase();
     this.sight.build(relays);
     this.byId.clear();
     this.posts.clear();
@@ -75,6 +87,17 @@ export class Battle {
         this.sight.feeds(r.cell, towers).map(id => towers.findIndex(t => t.id === id)),
       );
     }
+  }
+  /** Замок в воздухе. */
+  get up() {
+    return this.fly !== null && this.fly.up;
+  }
+  /** Замок оторвался: двор под ним теперь проходим. */
+  rise(ev: SimEvent[]) {
+    this.fly!.rise(ev);
+    this.field = new Field(this.level);
+    this.burrow.free();
+    this.rebuild();
   }
   tower(id: number) {
     return this.byId.get(id);
@@ -102,7 +125,8 @@ export class Battle {
   mana() {
     const { s, feed, effs, sip } = this,
       { towers, crystals, store } = s,
-      tide = s.tide > 0 ? N.TIDE.k : 1,
+      // в полёте источник держит сам замок: лучам достаётся меньше
+      tide = (s.tide > 0 ? N.TIDE.k : 1) * (this.fly?.moving ? N.ROAM.beam : 1),
       beam = N.BEAM * tide;
     sip.fill(0);
     for (const e of s.enemies) if (e.beam !== null && e.prey === 'beam') sip[e.beam] = Math.min(beam, sip[e.beam] + N.LEECH.drink);
@@ -212,8 +236,7 @@ export class Battle {
   towers(ev: SimEvent[]) {
     const { s, field } = this,
       { enemies } = s,
-      cx = this.level.castle.x + 0.5,
-      cz = this.level.castle.z + 0.5;
+      { x: cx, z: cz } = this.mid;
     for (const t of s.towers) {
       if (t.numb > 0) {
         t.numb = Math.max(0, t.numb - STEP);
@@ -264,7 +287,7 @@ export class Battle {
       shoot(this, t, best, ev);
     }
   }
-  hurt(e: Enemy, amount: number, t: Tower | undefined, by: TowerKind | SpellKind, ev: SimEvent[]) {
+  hurt(e: Enemy, amount: number, t: Tower | undefined, by: TowerKind | SpellKind | 'ice', ev: SimEvent[]) {
     if (e.hp <= 0) return;
     if (e.ward > 0) {
       const took = Math.min(e.ward, amount);
@@ -278,7 +301,7 @@ export class Battle {
     ev.push({ e: 'hurt', enemy: e.id, by, amount });
     if (e.hp > 0) return;
     const { s } = this,
-      points = e.born ? 0 : t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.pow(e.power, N.BOUNTY.grow)) : 0, // за погибших о стену не платят
+      points = e.born ? 0 : t || by !== 'spark' ? Math.round(N.FOE[e.kind].points * Math.pow(e.power, N.BOUNTY.grow) * (by === 'ice' ? N.ICE.points : 1)) : 0, // за погибших о стену не платят
       rep = s.stats.reports.at(-1);
     s.points += points;
     s.score += points;
@@ -353,6 +376,7 @@ export class Battle {
         id: s.nextId++,
         kind,
         ...plainFoe(),
+        spear: !!this.fly && spears(kind, s.nextId - 1, learnt(s, level, s.wave)),
         from: side,
         layer: f.layer,
         x: ok ? x : cell.x + 0.5,
@@ -375,11 +399,10 @@ export class Battle {
     ev.push({ e: 'spawn', enemy: e.id, gate });
   }
   foes(ev: SimEvent[]) {
-    const { s, field, head, mob, level } = this,
+    const { s, field, head, mob, level, up } = this,
       { enemies } = s,
       S = level.size,
-      cx = level.castle.x + 0.5,
-      cz = level.castle.z + 0.5;
+      { x: cx, z: cz } = this.mid;
     if (this.link.length < enemies.length) this.link = new Int16Array(enemies.length * 2);
     const link = this.link;
     head.fill(-1);
@@ -437,6 +460,7 @@ export class Battle {
       if (typeof e.prey === 'number' && !this.posts.has(e.prey)) e.prey = null;
       // кого бить: стену, башню на дороге, башню рядом (стая мимо не задерживается)
       if (e.kind === 'siege') aimSiege(this, e);
+      else if (up) this.fly!.mark(e);
       else if (atWall(this, e)) e.prey = 'castle';
       else if (e.prey === 'castle') e.prey = null;
       if (f.layer === 'under' && sink(this, e, ev)) continue;
@@ -457,13 +481,20 @@ export class Battle {
         const to = c >= 0 ? field.aim[c] : -1;
         let dx = cx - e.x,
           dz = cz - e.z;
+        if (to < 0 && up) {
+          const q = this.fly!.spot(e);
+          dx = q.x - e.x;
+          dz = q.z - e.z;
+          // дошёл: топчется на своём месте
+          if (Math.abs(dx) + Math.abs(dz) < 0.3) dx = dz = 0;
+        }
         if (to >= 0) {
           dx = (to % S) + 0.15 + 0.7 * N.own(e.id) - e.x;
           dz = ((to / S) | 0) + 0.15 + 0.7 * N.own(e.id * 3) - e.z;
         }
         const l = Math.hypot(dx, dz) || 1,
           v = (this.speed(e) * STEP) / l;
-        this.turn(e, dx, dz);
+        if (dx || dz) this.turn(e, dx, dz);
         this.move(e, dx * v, dz * v);
       }
       if (((e.id + s.tick) & 1) === 0 && c >= 0) this.spread(e, i, head, link, f.size);
@@ -489,30 +520,31 @@ export class Battle {
   private broke = false;
   /** Стоит и бьёт того, кого выбрал (prey). */
   strike(e: Enemy, ev: SimEvent[]) {
-    const { castle } = this.level,
+    const { mid } = this,
       f = N.FOE[e.kind],
+      spear = e.spear && e.prey === 'castle' && this.up,
+      every = spear ? N.SPEAR.every : f.every,
       t = typeof e.prey === 'number' ? this.posts.get(e.prey)! : null;
     if (e.act === 'walk') {
       e.act = 'hit';
-      e.reload = f.every * 0.5;
+      e.reload = every * 0.5;
     }
-    this.turn(e, (t ? t.cell.x : castle.x) + 0.5 - e.x, (t ? t.cell.z : castle.z) + 0.5 - e.z);
+    this.turn(e, (t ? t.cell.x + 0.5 : mid.x) - e.x, (t ? t.cell.z + 0.5 : mid.z) - e.z);
     e.reload -= STEP * (e.chill > 0 ? 0.6 : e.rage > 0 ? N.RAGE.hit : 1);
     if (e.reload > 0) return;
-    e.reload += f.every;
-    const amount = f.hit * (t ? Math.pow(e.power, 0.9) : Math.sqrt(e.power) * N.WALL.k);
-    if (e.kind === 'siege') lob(this, e, amount, ev);
+    e.reload += every;
+    const amount = (spear ? N.SPEAR.hit : f.hit) * (t ? Math.pow(e.power, 0.9) : Math.sqrt(e.power) * N.WALL.k);
+    if (e.kind === 'siege' || spear) lob(this, e, amount, ev);
     else if (this.land(e.id, e.kind, e.prey as number | 'castle', amount, e.x, e.z, ev)) this.broke = true;
     // замок огрызается на каждого, кто бьёт стену, хоть издали: осада не бывает вечной
-    if (!t && this.s.castle.hp > 0) this.hurt(e, N.WALL_BITE * f.every, undefined, 'spark', ev);
+    if (!t && this.s.castle.hp > 0) this.hurt(e, N.WALL_BITE * every, undefined, 'spark', ev);
   }
   /** Удар дошёл до постройки или стены, если его не принял купол. true — постройка сломана. */
   land(enemy: number, kind: EnemyKind, prey: number | 'castle', amount: number, x: number, z: number, ev: SimEvent[]) {
-    const { s, level } = this,
+    const { s } = this,
       rep = s.stats.reports.at(-1),
       t = prey === 'castle' ? null : this.posts.get(prey),
-      cx = level.castle.x + 0.5,
-      cz = level.castle.z + 0.5;
+      { x: cx, z: cz } = this.mid;
     if (prey !== 'castle' && !t) return false;
     const px = t ? t.cell.x + 0.5 : x,
       pz = t ? t.cell.z + 0.5 : z,
@@ -534,6 +566,7 @@ export class Battle {
       this.posts.delete(t.id);
       return true;
     }
+    if (this.fly && (amount = this.fly.guard(amount, ev)) <= 0) return false;
     const lost = Math.min(amount, s.castle.hp),
       dx = cx - x,
       dz = cz - z;
@@ -620,9 +653,21 @@ export class Battle {
           }
         }
       }
+    if (!px && !pz) return;
+    const ring = this.up && e.prey === 'castle';
+    if (ring) {
+      // вокруг летящего замка тесноту разводят по кольцу: вбок, туда, где свободнее, а не к замку и от него
+      const rx = e.x - this.mid.x,
+        rz = e.z - this.mid.z,
+        r = Math.hypot(rx, rz) || 1,
+        side = (px * -rz + pz * rx) / r,
+        turn = Math.abs(side) > 0.02 ? side : e.id & 1 ? 0.3 : -0.3;
+      px = px * 0.4 + (-rz / r) * turn * 2;
+      pz = pz * 0.4 + (rx / r) * turn * 2;
+    }
     const l = Math.hypot(px, pz);
     if (l < 0.05) return;
-    const v = Math.min(1, l) * (e.act === 'hit' ? 0.012 : 0.03),
+    const v = Math.min(1, l) * (ring ? 0.045 : e.act === 'hit' ? 0.012 : 0.03),
       x = e.x + (px / l) * v,
       z = e.z + (pz / l) * v;
     if (this.field.stand(x, z)) {
