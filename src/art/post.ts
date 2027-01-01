@@ -6,7 +6,7 @@ import type { Quality } from '../core/types';
 import { haze } from './weather';
 const V = `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const FINAL = `
-uniform sampler2D map,dep,glow;uniform vec2 res;uniform float bloom;uniform vec4 haze;varying vec2 v;
+uniform sampler2D map,dep,glow;uniform vec2 res;uniform float bloom;uniform float rim;uniform vec4 haze;varying vec2 v;
 vec4 tap(ivec2 p){return texelFetch(map,clamp(p,ivec2(0),ivec2(res)-1),0);}
 float z(ivec2 p){return texelFetch(dep,clamp(p,ivec2(0),ivec2(res)-1),0).r*159.;}
 /* у спрайтов контур свой; земля рядом с ними не темнеет, иначе тёмная кайма отстаёт от врага */
@@ -48,7 +48,9 @@ void main(){
   /* ступени яркости, оттенок цел; узор только в сиянии, где есть плавный переход */
   y=max(max(c.r,c.g),max(c.b,1e-3));
   float q=floor(y*26.+(bayer(p)-.5)*.04+.5)/26.;
-  gl_FragColor=vec4(c*q/y*(1.-dot(v-.5,v-.5)*.3),1.);
+  vec2 e=(v-.5)*2.;
+  c*=q/y*(1.-dot(e,e)*.075);
+  gl_FragColor=vec4(c*mix(vec3(1.),vec3(.3,.25,.38),rim*smoothstep(.76,1.42,length(e))*(s.a>.97?.3:1.)),1.);
 }`;
 const BLUR = `uniform sampler2D map;uniform vec2 dir;uniform float cut;varying vec2 v;
 void main(){vec3 s=vec3(0.);float w=0.;for(int i=-4;i<=4;i++){float k=exp(-float(i*i)/8.);vec3 q=texture2D(map,v+dir*float(i)).rgb;float m=max(q.r,max(q.g,q.b));s+=q*max(m-cut,0.)/max(m,1e-3)*k;w+=k;}gl_FragColor=vec4(s/w,1.);}`;
@@ -61,6 +63,8 @@ const PAIR = (() => {
     tap = ({ k, at }: { k: number; at: number }) => `(texture2D(map,v+dir*${f(at)}).rgb+texture2D(map,v-dir*${f(at)}).rgb)*${f(k)}`;
   return `uniform sampler2D map;uniform vec2 dir;varying vec2 v;void main(){gl_FragColor=vec4(texture2D(map,v).rgb*${f(w[0]! / sum)}+${tap(two(1))}+${tap(two(3))},1.);}`;
 })();
+/** Battle vignette, 0..1: the wave darkens only the screen edges, never the whole picture. */
+export const rim = { value: 0 };
 export class Post {
   private rt: THREE.WebGLRenderTarget;
   private a: THREE.WebGLRenderTarget;
@@ -82,6 +86,7 @@ export class Post {
       new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])) });
     this.final = m(FINAL, { map: this.rt.texture, dep: this.rt.depthTexture, glow: this.a.texture, res: new THREE.Vector2(), bloom: 0.8 });
     this.final.uniforms.haze = haze;
+    this.final.uniforms.rim = rim;
     this.blur = m(BLUR, { map: this.rt.texture, dir: new THREE.Vector2(), cut: 0.85 });
     this.pair = m(PAIR, { map: this.b.texture, dir: new THREE.Vector2() });
     this.quad.frustumCulled = false;

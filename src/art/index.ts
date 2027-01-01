@@ -9,21 +9,18 @@ import { Flash } from './flashes';
 import { MarkMap } from './marks';
 import { ArtMaterial, GROUND_COLORS, LAMPS, lite, shared } from './shade';
 import { Weather } from './weather';
+import { rim } from './post';
 export { Post } from './post';
-/** Свет: затишье и бой. Меняются только числа, шейдеры те же. */
-const MOOD = {
-  calm: { sun: new THREE.Color(0xffd9a6), k: 2.95, sky: new THREE.Color(0x8c9fd6), low: new THREE.Color(0x4a3b52), h: 1.7 },
-  wave: { sun: new THREE.Color(0xffc29a), k: 2.4, sky: new THREE.Color(0x7f8fd8), low: new THREE.Color(0x40304e), h: 1.68 },
-  over: { sun: new THREE.Color(0xff9a86), k: 1.3, sky: new THREE.Color(0x6a74b8), low: new THREE.Color(0x33263f), h: 1.35 },
-};
+const DAY = { sun: new THREE.Color(0xffd9a6), k: 2.95, sky: new THREE.Color(0x8c9fd6), low: new THREE.Color(0x4a3b52), h: 1.7 },
+  FALL = { sun: new THREE.Color(0xff9a86), k: 1.3, sky: new THREE.Color(0x6a74b8), low: new THREE.Color(0x33263f), h: 1.35 };
 export function createArt(ctx: Ctx): Art {
   const { scene, renderer } = ctx.stage,
     flashes = new Flash(ctx),
     marks = new MarkMap(renderer),
     weather = new Weather(ctx),
     tone = new THREE.Color(),
-    sun = new THREE.DirectionalLight(MOOD.calm.sun, MOOD.calm.k),
-    hemi = new THREE.HemisphereLight(MOOD.calm.sky, MOOD.calm.low, MOOD.calm.h);
+    sun = new THREE.DirectionalLight(DAY.sun, DAY.k),
+    hemi = new THREE.HemisphereLight(DAY.sky, DAY.low, DAY.h);
   lite.on = ctx.quality.level < 2;
   scene.background = color('sky');
   sun.castShadow = true;
@@ -47,7 +44,7 @@ export function createArt(ctx: Ctx): Art {
   let fresh = true; // новая карта: свет сразу свой, без перехода
   let cells: THREE.DataTexture | null = null,
     stood = -1,
-    bright = MOOD.calm.h,
+    bright = DAY.h,
     n = 0;
   const lamp = (x: number, y: number, z: number, r: number, col: THREE.Color, k: number) => {
     if (n >= limit) return;
@@ -111,12 +108,13 @@ export function createArt(ctx: Ctx): Art {
       marks.flush();
       shared.uT.value = Math.floor((time % 3600) * 8) / 8;
       const { state, level } = ctx.sim,
-        m = MOOD[state.phase];
+        m = state.phase === 'over' ? FALL : DAY;
       weather.update(dt, time);
       stand();
       bake.flush();
       const e = fresh ? 1 : 1 - Math.exp(-dt * 0.9);
       fresh = false;
+      rim.value += ((state.phase === 'wave' ? 1 : 0) - rim.value) * e;
       sun.color.lerp(tone.copy(m.sun).multiply(weather.sun), e);
       hemi.color.lerp(tone.copy(m.sky).multiply(weather.sky), e);
       hemi.groundColor.lerp(m.low, e);
