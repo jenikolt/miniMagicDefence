@@ -171,3 +171,22 @@ test('партия прошлой версии открывается и ост�
   assert.equal(s.roam, null);
   assert.equal(s.lobs[0].thrown, 'siege');
 });
+test('партия файлом: летящий замок открывается, испорченный и чужой режиму — нет', async () => {
+  const { default: esbuild } = await import('esbuild'), out = `qa/tmp/roam-parcel-${process.pid}.mjs`;
+  await esbuild.build({ entryPoints: ['src/game/parcel.ts'], outfile: out, bundle: true, format: 'esm', platform: 'node', target: 'node20', loader: { '.wasm': 'binary' }, logLevel: 'error' });
+  globalThis.document ??= { querySelector: () => null };
+  const P = await import(pathToFileURL(out).href);
+  rmSync(out, { force: true });
+  const sim = risen(lakes[0]), to = sim.berth(lake(sim.level));
+  sim.act({ do: 'fly', to });
+  run(sim, 20);
+  const text = P.wrap(sim.map, sim.snapshot()), got = P.unwrap(text);
+  assert.ok(got.ok, got.why);
+  assert.deepEqual(JSON.parse(JSON.stringify(got.state)), JSON.parse(JSON.stringify(sim.snapshot())));
+  assert.equal(got.level.mission.roam, true);
+  for (const spoil of [o => (o.state.roam = null), o => delete o.level.mission.roam, o => (o.state.roam.x = 900), o => (o.state.roam.ice = [{ i: 99999, t: 1, solid: true, melt: false }])]) {
+    const o = JSON.parse(text);
+    spoil(o);
+    assert.equal(P.unwrap(JSON.stringify(o)).ok, false, String(spoil));
+  }
+});

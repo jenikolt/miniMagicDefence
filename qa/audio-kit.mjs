@@ -10,7 +10,7 @@ export async function code(format = 'esm', globalName, src = root + 'src', sim =
       contents: `export * from './audio/bank';export * from './audio/dsp';export * from './audio/instruments';export * from './audio/music';export * from './audio/engine';export * from './audio/sound';export * from './audio/records';export * from './audio/weather';export * from './audio/sky';export * from './audio/ways';export * from './audio/lords';export { Emitter } from './core/events';${sim ? `export { createSim } from './sim/index';` : ''}`,
       resolveDir: src,
     },
-    bundle: true,
+    bundle: true, target: 'node20', loader: { '.wasm': 'binary' },
     write: false,
     format,
     globalName,

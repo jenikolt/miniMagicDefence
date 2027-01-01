@@ -1,5 +1,6 @@
 // Кочующий замок: партии ботов с разной манерой летать. node qa/fly.mjs [--maps=24] [--from=401001] [--only=умный,стоит] [--check] [--race=12] [--waves] [--need]
 //   Манеры: земля — не взлетает; стоит — взлетел и висит; умный — перелетает, когда это выгодно; беглец — всё время прочь от врагов; озеро — висит над водой; топит — заманивает на лёд и улетает.
+//   --check — приёмка: строки 8, 9 и 12 docs/ACCEPTANCE.md
 //   --at=10 — с какой волны взлетать; --when=6,10,14 — на каждой карте разные волны взлёта: нет ли одной лучшей; --need — умный без каждого вида башни; --face=lakes — только карты этой земли.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -123,5 +124,13 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]) === fileURL
   const r = await pool(manners.flatMap(manner => seeds.map(seed => ({ mod, seed, manner, at, race, tight: true })))), of = m => seeds.map(q => r.find(x => x.seed === q && x.manner === m));
   for (const m of manners) { const g = of(m); console.log(m.padEnd(8), 'волна', avg(g.map(q => q.wave)).toFixed(1), 'худшая', Math.min(...g.map(q => q.wave)), 'взлёт', avg(g.map(q => q.rise ?? 0)).toFixed(1), 'пролетел', avg(g.map(q => q.flown)).toFixed(0), 'перелётов', avg(g.map(q => q.moves)).toFixed(0), 'утонуло', avg(g.map(q => q.drowned)).toFixed(0), 'минут', avg(g.map(q => q.time / 60)).toFixed(0), 'соседей', avg(g.map(q => q.near ?? 0)).toFixed(2), 'не пал', g.filter(q => !q.over).length); if (a.waves) for (const l of g[0].log.slice(-14)) console.log('   волна, замок, поле, очки, секунд', JSON.stringify(l)); }
   for (const m of manners) if (m !== 'стоит' && manners.includes('стоит')) { const [d, e] = diff(of(m).map(q => q.wave), of('стоит').map(q => q.wave)); console.log(`${m} против «стоит»: ${d.toFixed(2)} ± ${e.toFixed(2)}`); }
+  if (a.check) {
+    const wave = m => of(m).map(q => q.wave), say = (ok, t) => (console.log(ok ? '✓' : '✗', t), ok || (process.exitCode = 1)), f = ([d, e]) => `${d.toFixed(2)} ± ${e.toFixed(2)}`;
+    const gain = diff(wave('умный'), wave('стоит'));
+    say(gain[0] >= 2, `вовремя перелетающий держится дольше стоящего хотя бы на 2 волны: ${f(gain)}`);
+    for (const m of ['беглец', 'озеро', 'топит']) { const d = diff(wave(m), wave('умный')); say(d[0] < 0, `«${m}» не обгоняет умного: ${f(d)}`); }
+    const near = m => avg(of(m).map(q => q.near ?? 0));
+    say(near('умный') <= near('земля'), `вокруг летящего замка не теснее, чем у стен: соседей ${near('умный').toFixed(2)} против ${near('земля').toFixed(2)}`);
+  }
   console.log(((performance.now() - t0) / 1000).toFixed(0), 'с');
 }

@@ -69,6 +69,12 @@ const goodState = (s: State, n: number) =>
   s.enemies.every(e => ALL_KINDS.includes(e.kind) && FOE.every(k => num(e[k])) && e.x > -4 && e.z > -4 && e.x < n + 4 && e.z < n + 4) &&
   s.next.groups.every(g => ALL_KINDS.includes(g.kind)) &&
   s.queue.every(q => ALL_KINDS.includes(q.kind));
+/** Замок летает только на карте этого режима; места и клетки льда — внутри карты. */
+const goodRoam = ({ roam: r }: State, l: Level) => {
+  const inside = (p: { x: number; z: number }) => num(p.x) && num(p.z) && p.x >= 0 && p.z >= 0 && p.x < l.size && p.z < l.size;
+  if (!r || !l.mission.roam) return !r && !l.mission.roam;
+  return (r.since === null || int(r.since, 0, 1e4)) && inside(r) && (r.to === null || inside(r.to)) && r.ice.length <= l.size ** 2 && r.ice.every(q => int(q.i, 0, l.size ** 2 - 1) && num(q.t));
+};
 const no = (why: string): Opened => ({ ok: false, why }),
   BROKEN = 'Файл повреждён: прочитать его не удалось. Попросите прислать его ещё раз.';
 /** Разобрать файл. Ничего не сохраняет и не меняет. */
@@ -92,7 +98,7 @@ export function unwrap(text: string): Opened {
       return { ok: true, level, state: null, best: b && num(b.wave) && num(b.score) && num(b.time) ? { wave: b.wave, score: b.score, time: b.time } : null, over: false };
     }
     const state = s.state ? liftGame(s.state) : null;
-    if (!state || !shaped(createSim(level).snapshot(), state) || !goodState(state, level.size)) return no(BROKEN);
+    if (!state || !shaped(createSim(level).snapshot(), state) || !goodState(state, level.size) || !goodRoam(state, level)) return no(BROKEN);
     const over = state.phase === 'over',
       // пять секунд боя на копии: испорченная партия упадёт здесь, а не у игрока
       trial = createSim(level, structuredClone(state));
