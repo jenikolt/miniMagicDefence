@@ -80,8 +80,8 @@ export class Magic {
     for (let i = Math.ceil(12 * this.rich); i > 0; i--) sp.put(p.x, p.y, p.z, (rnd() - 0.5) * 2, 3 + rnd() * 4, (rnd() - 0.5) * 2);
   }
   private heart() {
-    const c = this.ctx.sim.level.castle;
-    return this.a.set(c.x + 0.5, SOURCE_TOP - 0.6, c.z + 0.5);
+    const c = this.ctx.entities.castle();
+    return this.a.set(c.x, c.y + SOURCE_TOP - 0.6, c.z);
   }
   /** Отметка на задетом: там, где враг нарисован, а не где его считает бой, — в толпе это до полутора клеток. */
   private mark(id: number, late: boolean) {

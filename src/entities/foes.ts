@@ -223,12 +223,12 @@ export class Foes {
   private frames() {
     const { stage, sim } = this.ctx,
       { keep, posts, many } = this.u,
-      put = (to: THREE.Vector4, x: number, z: number, h: number) => {
-        spot.set(x, this.roofs.ground(x, z), z).project(stage.camera);
+      put = (to: THREE.Vector4, x: number, z: number, h: number, y = this.roofs.ground(x, z)) => {
+        spot.set(x, y, z).project(stage.camera);
         to.set((spot.x * 0.5 + 0.5) * stage.gw, (spot.y * 0.5 + 0.5) * stage.gh, h * PPU_Y, x + z);
       },
-      c = sim.level.castle;
-    put(keep.value, c.x + 0.5, c.z + 0.5, 4.7);
+      c = this.ctx.entities.castle();
+    put(keep.value, c.x, c.z, 4.7, c.y);
     let n = 0;
     for (const p of sim.state.towers) if (n < POSTS && stage.sees(p.cell.x, p.cell.z, 2)) put(posts.value[n++], p.cell.x + 0.5, p.cell.z + 0.5, TOWER_TOP[p.kind] + 0.6);
     for (const p of sim.state.relays) if (n < POSTS && stage.sees(p.cell.x, p.cell.z, 2)) put(posts.value[n++], p.cell.x + 0.5, p.cell.z + 0.5, RELAY_TOP + 0.3);

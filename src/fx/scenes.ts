@@ -196,8 +196,8 @@ export class Scenes {
     this.ctx.stage.shake(0.45);
   }
   private heart(v: THREE.Vector3, y = SOURCE_TOP - 0.6) {
-    const c = this.ctx.sim.level.castle;
-    return v.set(c.x + 0.5, y, c.z + 0.5);
+    const c = this.ctx.entities.castle();
+    return v.set(c.x, c.y + y, c.z);
   }
   /** Источник усилен. */
   source() {

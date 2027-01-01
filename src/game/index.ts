@@ -3,7 +3,7 @@ import type { Ctx, Level, Part, Sim } from '../core/types';
 import type { Stage } from '../core/stage';
 import type { Shell } from '../ui';
 import { bindInput } from '../core/input';
-import { createSim, makeLevel } from '../sim';
+import { createSim, makeLevel, roaming } from '../sim';
 import { createHud } from '../ui/hud';
 import { btn, el } from '../ui/dom';
 import { endingView } from '../ui/ending';
@@ -13,7 +13,7 @@ import { Vault, mapId, mute, taught, type Best, type Game } from './vault';
 import { chooser, confirm, library, notesOf } from '../ui/maps';
 import { mapName } from './content';
 import { createBench } from './bench';
-export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number, lesson?: boolean): void; play: Play } {
+export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: number, lesson?: boolean, roam?: boolean): void; play: Play } {
   const stage = ctx.stage as Stage,
     ui = ctx.ui as Shell,
     play = new Play(ctx),
@@ -40,7 +40,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     },
     menu: () => {
       ctx.events.emit('ui', 'open');
-      const l = ctx.sim.level,
+      const l = ctx.sim.map,
         star = btn(vault.has(mapId(l)) ? 'Карта сохранена' : 'Сохранить карту', () => void keepMap(l, star), '');
       star.disabled = vault.has(mapId(l));
       // пробный бой страницы ?test не сохраняется: ни карту, ни партию не обещаем
@@ -72,7 +72,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     const s = ctx.sim.state;
     // нетронутую карту в список не кладём
     if (!started || trial || fallen >= 0 || s.phase === 'over' || !(s.wave || s.stats.built || s.stats.relays)) return;
-    void vault.save(ctx.sim.level, ctx.sim.snapshot(), now).then(ok => {
+    void vault.save(ctx.sim.map, ctx.sim.snapshot(), now).then(ok => {
       if (ok || warned || now) return;
       warned = true;
       play.say('Браузер не даёт сохранять: партия живёт, пока открыта страница', true);
@@ -107,7 +107,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   const roll = () => Math.floor(Math.random() * 1e6) + 1,
     fresh = (l: Level) => run(createSim(l), false),
     /** Сразу партия на карте с этим зерном: снимки и проверки. */
-    begin = (seed = roll(), lesson = false) => fresh(makeLevel(seed, lesson));
+    begin = (seed = roll(), lesson = false, roam = false) => fresh(roam ? roaming(makeLevel(seed, lesson)) : makeLevel(seed, lesson));
   /** Начатую на этой карте партию молча не стираем. */
   function start(l: Level, cancel: () => void) {
     const old = vault.games.find(g => g.id === mapId(l) && g.state);
@@ -115,8 +115,9 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
     cancel();
     confirm(ui, 'Начать заново?', `На этой карте уже есть партия${old.state!.wave ? `, волна ${old.state!.wave}` : ''}. Новая займёт её место.`, 'Начать заново', () => fresh(l));
   }
-  const pick = (cancel: () => void) => chooser(ui, { level: makeLevel(roll()), best: null, next: () => makeLevel(roll()), play: l => start(l, cancel), cancel }),
-    replay = (l: Level, best: Best | null, cancel: () => void) => chooser(ui, { level: l, best, next: null, play: q => start(q, cancel), cancel }),
+  const records = { best: (l: Level) => vault.top(mapId(l)), all: (roam: boolean) => vault.best(roam) },
+    pick = (cancel: () => void) => chooser(ui, { level: makeLevel(roll()), ...records, next: () => makeLevel(roll()), play: l => start(l, cancel), cancel }),
+    replay = (l: Level, cancel: () => void) => chooser(ui, { level: l, ...records, next: null, play: q => start(q, cancel), cancel }),
     resume = (g: Game) => run(createSim(g.level, g.state!), true),
     /** Первая партия — на учебной карте. */
     newGame = (cancel: () => void) => (taught.get() || vault.games.length || vault.maps.length ? pick(cancel) : begin(undefined, true)),
@@ -125,7 +126,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
         games: vault.games,
         maps: vault.maps,
         resume,
-        replay: (l, best) => replay(l, best, cancel),
+        replay: l => replay(l, cancel),
         dropGame: g => vault.dropGame(g.id),
         dropMap: q => vault.dropMap(q.id),
         lesson: () => begin(undefined, true),
@@ -188,7 +189,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
   );
   function ending() {
     const s = ctx.sim.snapshot(),
-      level = ctx.sim.level,
+      level = ctx.sim.map,
       mine: Best = { wave: s.wave, score: s.score, time: s.time },
       // после окна итога под ним снова заставка
       home = () => demo(),
@@ -235,7 +236,7 @@ export function createGame(ctx: Ctx): Part & { busy(): boolean; begin(seed?: num
           play.enabled = false;
           document.body.classList.add('fallen');
           ctx.events.emit('over', null);
-          if (!trial) void vault.dropGame(mapId(ctx.sim.level));
+          if (!trial) void vault.dropGame(mapId(ctx.sim.map));
         }
     },
     update(dt) {

@@ -59,7 +59,7 @@ export async function boot(canvas: HTMLCanvasElement) {
       ctx.alpha = 0;
       acc = 0;
       stage.level = sim.level;
-      for (const { name, part } of parts) if (part.level) guard(name, () => part.level!(sim.level));
+      for (const { name, part } of parts) if (part.level) guard(name, () => part.level!(sim.map));
       shadows = 2;
     },
     flush() {

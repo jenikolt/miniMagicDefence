@@ -47,8 +47,8 @@ const pack = (a: Uint8Array) => {
   packLevel = (l: Level): PackedLevel => ({ ...l, layers: map(l.layers, pack) }),
   unpackLevel = (l: PackedLevel) => liftLevel({ ...l, layers: map(l.layers, unpack) });
 export { packLevel as boxLevel, unpackLevel as openLevel, liftState as liftGame };
-/** Одна карта — один ключ: версия генератора, зерно, учебная ли. */
-export const mapId = (l: Level) => `${l.version}-${l.seed}${l.mission.lesson ? '-u' : ''}`;
+/** Одна карта — один ключ: версия генератора, зерно, учебная ли, кочующий ли замок. */
+export const mapId = (l: Level) => `${l.version}-${l.seed}${l.mission.lesson ? '-u' : ''}${l.mission.roam ? '-k' : ''}`;
 
 let db: Promise<IDBDatabase | null> | null = null;
 const open = () =>
@@ -160,6 +160,10 @@ export class Vault {
   has(id: string) {
     return this.maps.some(m => m.id === id);
   }
+  /** Рекорд сохранённой карты. */
+  top(id: string) {
+    return this.maps.find(m => m.id === id)?.best ?? null;
+  }
   async keep(level: Level, best: Best | null = null) {
     const id = mapId(level),
       old = this.maps.find(m => m.id === id),
@@ -172,16 +176,17 @@ export class Vault {
     this.maps = this.maps.filter(m => m.id !== id);
     await ask('maps', 'readwrite', s => s.delete(id));
   }
-  /** Общий рекорд, по всем картам. */
-  best(): Best {
-    return { wave: 0, score: 0, time: 0, ...local.get<Best>(BEST) };
+  /** Общий рекорд режима, по всем картам. */
+  best(roam = false): Best {
+    return { wave: 0, score: 0, time: 0, ...local.get<Best>(BEST + (roam ? '-k' : '')) };
   }
   /** Партия кончилась: общий рекорд и рекорд сохранённой карты. */
   record(level: Level, b: Best) {
-    const all = this.best(),
+    const roam = !!level.mission.roam,
+      all = this.best(roam),
       m = this.maps.find(q => q.id === mapId(level)),
       was = m?.best ?? null;
-    local.set(BEST, { wave: Math.max(all.wave, b.wave), score: Math.max(all.score, b.score), time: Math.max(all.time, b.time) });
+    local.set(BEST + (roam ? '-k' : ''), { wave: Math.max(all.wave, b.wave), score: Math.max(all.score, b.score), time: Math.max(all.time, b.time) });
     if (m) void this.keep(level, b);
     return { all: b.score > all.score, map: !!was && b.score > was.score, was };
   }

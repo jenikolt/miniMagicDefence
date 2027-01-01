@@ -132,6 +132,8 @@ export interface Entities extends Part {
   /** Верх башни или ретранслятора (id общие) с учётом холма; null — такой нет. */
   muzzle(tower: number): THREE.Vector3 | null;
   crystal(id: number): THREE.Vector3 | null;
+  /** Основание замка на экране: в полёте сглажено между шагами и поднято над землёй. */
+  castle(): Readonly<THREE.Vector3>;
   /** Место врага, сглаженное между шагами; помнит погибших до следующей волны. h — высота фигуры. */
   enemy(id: number): { x: number; y: number; z: number; h: number } | null;
 }

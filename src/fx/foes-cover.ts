@@ -21,7 +21,9 @@ export class Cover {
     for (let i = 0; i < h.length; i++) this.roof[i] = h[i] >= CRAG ? CRAG_TOP : h[i] * RISE;
     for (const q of hills) if (q.crest) this.roof[q.crest.z * S + q.crest.x] = CRAG * RISE;
     const R = CASTLE >> 1;
-    for (let z = -R; z <= R; z++) for (let x = -R; x <= R; x++) this.roof[(c.z + z) * S + c.x + x] = Math.max(Math.abs(x), Math.abs(z)) < 2 ? KEEP : WALL;
+    if (state.roam?.since == null)
+      for (let z = -R; z <= R; z++)
+        for (let x = -R; x <= R; x++) this.roof[(c.z + z) * S + c.x + x] = Math.max(Math.abs(x), Math.abs(z)) < 2 ? KEEP : WALL;
     for (const t of state.towers) this.roof[t.cell.z * S + t.cell.x] += TOWER_TOP[t.kind];
     for (const r of state.relays) this.roof[r.cell.z * S + r.cell.x] += RELAY_TOP;
   }

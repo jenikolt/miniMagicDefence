@@ -54,6 +54,10 @@ export class Play implements Hands {
   relay(id: number | null): Relay | null {
     return id === null ? null : (this.s.relays.find(t => t.id === id) ?? null);
   }
+  /** Выбран летящий замок: следующее касание карты скажет, куда лететь. */
+  get helm() {
+    return this.sel === 'castle' && this.s.roam?.since != null && this.s.roam.lift >= 1;
+  }
   get picked(): Tower | null {
     const s = this.sel;
     return s && s !== 'castle' && 'tower' in s ? this.tower(s.tower) : null;
@@ -130,6 +134,7 @@ export class Play implements Hands {
     if (JSON.stringify(s) === JSON.stringify(this.sel)) s = null;
     if (s || this.sel) this.ctx.events.emit('ui', s ? 'open' : 'close');
     this.sel = s;
+    this.spot = null;
     if (s) {
       this.tool = this.cell = this.spell = null;
       this.book = false;
@@ -230,11 +235,11 @@ export class Play implements Hands {
     return best;
   }
   private onCastle(x: number, y: number) {
-    const m = this.ctx.sim.level.castle,
-      { stage } = this.ctx,
-      a = stage.project(m.x + 0.5, 0.4, m.z + 0.5),
-      b = stage.project(m.x + 0.5, 4.2, m.z + 0.5),
-      w = stage.project(m.x + 3, 0, m.z - 2).x - a.x;
+    const { stage, entities } = this.ctx,
+      m = entities.castle(),
+      a = stage.project(m.x, m.y + 0.4, m.z),
+      b = stage.project(m.x, m.y + 4.2, m.z),
+      w = stage.project(m.x + 2.5, m.y, m.z - 2.5).x - a.x;
     return Math.abs(x - a.x) < w * 0.85 && y < a.y + w * 0.35 && y > b.y;
   }
   taken(c: Cell) {
@@ -384,6 +389,15 @@ export class Play implements Hands {
       this.sel = null;
       return;
     }
+    // замок выбран и летает: касание земли — приказ лететь, касание самого замка закрывает карточку
+    if (!s && this.helm && !this.onCastle(x, y)) {
+      const to = this.ctx.stage.pick(x, y);
+      if (to && this.do({ do: 'fly', to: { x: to.x, z: to.z } }).ok) {
+        this.sel = this.spot = null;
+        this.ctx.events.emit('ui', 'pick');
+      }
+      return;
+    }
     const who = s ? null : this.who(x, y);
     if (who) return who();
     this.select(s ?? (this.onCastle(x, y) ? 'castle' : null));
@@ -392,6 +406,7 @@ export class Play implements Hands {
     if (this.enabled && this.spell) {
       this.spot = x === null ? null : this.aimSpell(x, y);
     }
+    if (this.enabled && this.helm) this.spot = x === null ? null : this.ctx.stage.pick(x, y);
     if (!this.enabled || !this.tool) return;
     this.cell = x === null ? null : this.aimCell(x, y, 16);
   }
@@ -409,6 +424,7 @@ export class Play implements Hands {
     else if (code === 'Enter' && this.tool && this.cell) this.confirm();
     else if (code === 'KeyU' && this.picked) this.upgrade(this.picked.id);
     else if ((code === 'KeyZ' || code === 'KeyC') && this.picked && forks(this.picked)) this.upgrade(this.picked.id, code === 'KeyZ' ? 'a' : 'b');
+    else if (code === 'KeyG' && this.s.roam) this.select('castle');
     else if (code === 'KeyF' && (this.picked ?? this.mast)) this.give((this.picked ?? this.mast)!.id);
     else return this.onKey(code);
     return true;
@@ -442,7 +458,10 @@ export class Play implements Hands {
       // ретранслятору показываем, кому он раздаст ману
       feeds = cell && ok && this.tool === 'relay' ? sim.relayAt(cell).feeds : mast ? sim.relayAt(mast.cell).feeds : [],
       fed = feeds.flatMap(id => this.tower(id)?.cell ?? []);
-    this.overlay.show({ slots, cell, ok, range, kind: this.tool, picked: t?.cell ?? mast?.cell ?? null, fed, shadow: this.tool || this.pulling !== null || this.gem || mast ? sim.shadow() : null, spot: this.spell && this.spot ? { ...sim.settle(this.spell, this.spot), r: sim.spell(this.spell).r } : null }, dt);
+    const roam = this.s.roam,
+      // куда замок сядет на самом деле: между утёсами он не помещается
+      berth = this.helm && this.spot ? sim.berth(this.spot) : (roam?.to ?? null);
+    this.overlay.show({ slots, cell, ok, range, kind: this.tool, picked: t?.cell ?? mast?.cell ?? null, fed, shadow: this.tool || this.pulling !== null || this.gem || mast ? sim.shadow() : null, spot: this.spell && this.spot ? { ...sim.settle(this.spell, this.spot), r: sim.spell(this.spell).r } : berth ? { ...berth, r: 2.5 } : null }, dt);
     const peak = cell && ok && this.tool === 'relay' && this.crest(cell) ? cell : null;
     if (peak?.x !== this.peak?.x || peak?.z !== this.peak?.z) this.ctx.fx.ghostCrest?.((this.peak = peak));
     // до постройки виден и луч, который подхватит башню

@@ -51,7 +51,7 @@ export class FoeFx {
   constructor(
     private ctx: Ctx,
     private sp: Sprites,
-    _lines: Ribbons,
+    lines: Ribbons,
     private spots: Decals,
     later: Later,
     clock: Clocks,
@@ -61,7 +61,7 @@ export class FoeFx {
   ) {
     this.cover = new Cover(ctx);
     this.digs = new Digs(ctx, sp, spots, this.cover, rnd, rich);
-    this.lobs = new Lobs(ctx, sp, spots, this.cover, rnd, rich);
+    this.lobs = new Lobs(ctx, sp, lines, spots, this.cover, rnd, rich);
     this.bosses = new BossFx(ctx, sp, spots, later, clock, this.cover, rnd, rich);
     this.combos = new Combos(ctx, sp, later, clock, rnd, rich);
   }
@@ -79,7 +79,7 @@ export class FoeFx {
     else if (e.e === 'surface') this.digs.surface(e);
     else if (e.e === 'burrow') this.digs.burrow(e);
     else if (e.e === 'blocked') this.lobs.block(e);
-    else if (e.e === 'built' || e.e === 'gone') this.cover.build();
+    else if (e.e === 'built' || e.e === 'gone' || e.e === 'rise') this.cover.build();
     else if (e.e === 'ward') this.ward(e.enemy, e.broken);
     else if (e.e === 'shield') this.shield(e.enemy, e.hits);
     else if (e.e === 'drink') this.sipId.includes(e.enemy) || this.gulp(e.enemy, 6);

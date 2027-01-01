@@ -1,13 +1,17 @@
 // Осадный: камень по дуге, тень под ним, скобки на месте удара — всё по State.lobs. Удар — когда снаряд пропал из State.
+import * as THREE from 'three';
 import type { Ctx } from '../core/types';
-import { STEP, type SimEvent, type State } from '../sim/schema';
+import { STEP, type Lob, type SimEvent, type State } from '../sim/schema';
 import { groundY } from '../core/layout';
 import { clamp } from '../core/anim';
 import { DUST, STONE, STONE_DARK, type RGB } from './colors';
 import { RING, type Decals } from './decals';
+import { NEEDLE, type Ribbons } from './ribbons';
 import type { Cover } from './foes-cover';
 import { ROCK, SHADE, TARGET } from './spots-foes';
 import { CRUMB, SHARD, SMOKE as PUFF, type Sprites } from './sprites';
+/** Копий в воздухе на кадр. */
+export const SPEARS = 40;
 const MANY = 32,
   /** Высота дуги над прямой; ложка машины: вверх и вперёд (docs/MODELS.md). */
   ARC = 3.2,
@@ -17,7 +21,10 @@ const MANY = 32,
   BLAST: RGB = [0.85, 0.2, 0.12],
   ROCKY: RGB = [0.52, 0.48, 0.44],
   TRAIL: RGB = [0.24, 0.215, 0.2],
-  WOOD: RGB = [0.3, 0.16, 0.09];
+  WOOD: RGB = [0.3, 0.16, 0.09],
+  SHAFT: RGB = [1.1, 0.78, 0.45],
+  A = new THREE.Vector3(),
+  B = new THREE.Vector3();
 export class Lobs {
   /** Летящие по прошлому кадру: номер, место удара; blocked — приняли на купол. */
   private ids = new Int32Array(MANY);
@@ -33,6 +40,7 @@ export class Lobs {
   constructor(
     private ctx: Ctx,
     private sp: Sprites,
+    private lines: Ribbons,
     private spots: Decals,
     private cover: Cover,
     private rnd: () => number,
@@ -49,11 +57,15 @@ export class Lobs {
       { level } = ctx.sim;
     this.seen.fill(0);
     for (const l of s.lobs) {
+      if (l.thrown === 'infantry') {
+        this.spear(l);
+        continue;
+      }
       const castle = l.prey === 'castle',
         k = clamp(1 - (l.left - ctx.alpha * STEP) / l.time, 0, 1),
         y0 = groundY(level, l.x0, l.z0) + ARM,
         g = groundY(level, l.x, l.z),
-        y1 = g + (castle ? 1.7 : 0.8),
+        y1 = castle ? this.wall(g) : g + 0.8,
         far = OUT / (Math.hypot(l.x - l.x0, l.z - l.z0) || 1),
         q = far + (1 - far) * k,
         y = y0 + (y1 - y0) * k + ARC * 4 * k * (1 - k);
@@ -105,6 +117,22 @@ export class Lobs {
       this.dx[i] = this.dx[j];
       this.dz[i] = this.dz[j];
     }
+  }
+  /** Куда бьют замок: у стоящего — в стену, у летящего — в днище. */
+  private wall(g: number) {
+    return this.ctx.sim.state.roam?.since == null ? g + 1.7 : this.ctx.entities.castle().y + 0.6;
+  }
+  private spear(l: Lob) {
+    const { ctx } = this,
+      { level } = ctx.sim,
+      k = clamp(1 - (l.left - ctx.alpha * STEP) / l.time, 0, 1),
+      f = k < 0.5 ? ctx.entities.enemy(l.enemy) : null,
+      x0 = f?.x ?? l.x0,
+      z0 = f?.z ?? l.z0,
+      y0 = groundY(level, l.x0, l.z0) + 0.8,
+      y1 = l.prey === 'castle' ? this.wall(groundY(level, l.x, l.z)) : groundY(level, l.x, l.z) + 0.8,
+      at = (v: THREE.Vector3, q: number) => v.set(x0 + (l.x - x0) * q, y0 + (y1 - y0) * q + 3.2 * q * (1 - q), z0 + (l.z - z0) * q);
+    if (ctx.stage.sees(l.x, l.z, 5)) this.lines.hold(at(A, Math.max(0, k - 0.14)), at(B, Math.min(1, k + 0.03)), SHAFT, 2, NEEDLE, 0.2);
   }
   /** Камень раскололся: о постройку или о купол, тогда выше и без следа на земле. */
   private hit(x: number, y: number, z: number, blocked: boolean) {

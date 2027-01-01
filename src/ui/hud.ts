@@ -26,7 +26,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   const root = html(
     'div',
     'hud',
-    `<header><div class="stat"><span id="h-wave"></span><span id="h-hp" title="Здоровье замка">${icon('heart')}<b></b><i><u></u></i></span><span id="h-pts" title="Кошелёк">${icon('coin')}<b></b></span></div>
+    `<header><div class="stat"><span id="h-wave"></span><span id="h-hp" title="Здоровье замка">${icon('heart')}<b></b><em id="h-field" title="Защитное поле" hidden></em><i><u></u></i></span><span id="h-pts" title="Кошелёк">${icon('coin')}<b></b></span></div>
      <button type="button" id="h-mana" title="Источник и кристаллы">${icon('mana')}<span class="flow"><b></b><small></small></span><span class="store"><i><u></u></i><small></small></span></button>
      <div id="lords"></div><nav></nav></header><p id="goal" role="status"><b></b><small></small></p><div id="marks"></div><div id="toast" role="alert"></div><footer><div id="gems" role="group" aria-label="Кристаллы замка"></div><div id="dock"><div id="tray"></div><div id="spells" role="group" aria-label="Заклинания"></div></div></footer>`,
   );
@@ -69,7 +69,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     /** Где стоит на экране: середина и половины сторон. */
     at: { x: number; y: number; w: number; h: number };
   }
-  const list = new Map<string, Mark>();
+  const list = new Map<string, Mark>(),
+    helm = html('button', 'gem', icon('wing')) as HTMLButtonElement;
+  helm.type = 'button';
+  helm.id = 'helm';
+  helm.title = helm.ariaLabel = 'Вести замок (G)';
+  helm.onclick = () => play.select('castle');
   function mark(id: string, cls: string, body: () => (Node | string)[], x: number, y: number, z: number, left = 1e9, edge = true) {
     let m = list.get(id);
     if (!m) {
@@ -143,6 +148,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   // ——— кристаллы
   function chips() {
     const cs = play.s.crystals;
+    helm.remove();
     while (gems.children.length > cs.length) gems.lastElementChild!.remove();
     cs.forEach((c, i) => {
       let b = gems.children[i] as HTMLButtonElement | undefined;
@@ -164,6 +170,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       }
       flag(b, 'on', play.gem?.id === c.id || play.pulling === c.id);
     });
+    if (play.s.roam?.since != null) {
+      gems.append(helm);
+      flag(helm, 'on', play.sel === 'castle');
+    }
   }
   // ——— ход волны
   let plan = -1;
@@ -279,6 +289,23 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     const seen = new Set(Object.entries(s.stats.kills).flatMap(([k, n]) => (n ? [k] : [])));
     return s.next.groups.map(g => g.kind).find(k => !seen.has(k) && !(s.next.n > 1 && met.has(k))) ?? null;
   }
+  /** Кочующий замок: сколько секунд ещё висит сказанное в затишье. */
+  let roamLeft = 0;
+  function roamWord(): [string, string] | null {
+    const s = play.s,
+      r = s.roam;
+    if (!r || s.phase !== 'calm' || roamLeft <= 0) return null;
+    if (r.since === null) {
+      const p = ctx.sim.price({ do: 'rise' });
+      if (!s.wave) return ['Этот замок умеет летать', `Взлёт стоит ${fmt(p)} очков. Когда его купить, решаете вы`];
+      return s.points >= p ? ['Очков хватает на взлёт', 'Коснитесь замка. Сесть обратно будет нельзя'] : null;
+    }
+    const k = ctx.sim.learnt(s.next.n);
+    if (k <= 0 || ctx.sim.learnt(s.next.n - 1) >= 1) return null;
+    return k < 1
+      ? ['Враги приспосабливаются к полёту', 'Часть пехоты несёт копья: они достанут замок. Стай и панцирников всё меньше']
+      : ['Войско перестроилось', 'Вся пехота с копьями, летунов и осадных больше. Стаи и панцирники ушли'];
+  }
   /** Меток «башню ломают» не больше трёх: остаются самые побитые. */
   function worst(id: number) {
     const hp = (n: number) => play.tower(n)?.hp ?? play.relay(n)?.hp ?? 1e9,
@@ -317,6 +344,7 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
   goal.append(skip);
   /** Секунд: сколько представляем нового врага и сколько не меньше висит совет. */
   const MEET = 8,
+    ROAM_READ = 8,
     READ = 4;
   function coach(dt: number) {
     const s = play.s;
@@ -339,7 +367,9 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       metWave = s.next.n;
       metLeft = MEET;
     }
-    const fresh = !!kind && s.next.n > 1 && metLeft > 0;
+    const wing = lesson ? null : roamWord();
+    if (wing && reportLeft <= 0) roamLeft -= dt;
+    const fresh = !wing && !!kind && s.next.n > 1 && metLeft > 0;
     if (fresh && reportLeft <= 0) metLeft -= dt;
     const calmNow = s.phase === 'calm',
       same = tipFor === play.acted && tipCalm === calmNow;
@@ -379,6 +409,8 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       const w = lesson.say?.(s, level) ?? lesson;
       a = w.goal;
       if (quiet > 5 || lesson.point === 'slot' || lesson.point === 'relay') b = w.hint;
+    } else if (wing) {
+      [a, b] = wing;
     } else if (kind && s.next.n > 1 && (fresh || !tip?.next)) {
       a = isBoss(kind) ? `Вожак идёт ${FROM[level.gates[s.next.groups.find(g => g.kind === kind)!.gate].side]}: ${ENEMIES[kind].name}` : `Новый враг: ${ENEMIES[kind].many.toLowerCase()}`;
       b = `${ENEMIES[kind].about}. Чем бить: ${ENEMIES[kind].answer}.`;
@@ -403,7 +435,6 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     // с заклинанием в руке касание колдует: на башню тогда не зовём, мерцает «Отмена»
     const busy = !!play.spell,
       p = lesson?.point ?? tip?.point,
-      m = ctx.sim.level.castle,
       own = play.gem?.tower ?? -1,
       // кого улучшать и на какой путь: урок знает только, что пора выбрать
       grow = p === 'upgrade' ? (o => play.tower(o) ?? play.relay(o))(tip?.tower ?? (adv?.point === 'upgrade' ? adv.tower : undefined) ?? null)?.id ?? forked(s)?.id : undefined,
@@ -423,7 +454,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
     else if (p === 'tower' || p === 'crystal') {
       if (aimed && play.picked?.id !== aimed.id) to = ctx.entities.muzzle(aimed.id);
     } else if (grow !== undefined && chosen !== grow) to = ctx.entities.muzzle(grow);
-    else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') to = { x: m.x + 0.5, y: 3.6, z: m.z + 0.5 };
+    else if ((p === 'source' || p === 'gem') && play.sel !== 'castle') {
+      const c = ctx.entities.castle();
+      to = { x: c.x, y: c.y + 3.6, z: c.z };
+    }
     // призму ставят по метке: если она за кадром или под панелью, подводим камеру один раз
     if (play.tool !== toolSeen) {
       toolSeen = play.tool;
@@ -499,11 +533,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
       for (const [k, n] of Object.entries(play.s.stats.kills)) if (n) met.add(k as EnemyKind);
       done = new Set(LESSONS.filter(l => (l.id === 'prism' ? prismKnown.get() : !l.once && play.s.wave > 3)).map(l => l.id));
       quiet = reportLeft = metWave = metLeft = 0;
+      roamLeft = ROAM_READ;
       adv = lesson = null;
     },
     on(events: readonly SimEvent[]) {
       for (const e of events) {
-        if (e.e === 'wave' && play.sel === 'castle') play.sel = null;
+        if (e.e === 'wave' && play.sel === 'castle' && !play.helm) play.sel = null;
         // отчёт о прошлой волне в новой уже не нужен
         if (e.e === 'wave') reportLeft = 0;
         if (e.e === 'calm') {
@@ -512,10 +547,11 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
           const r = e.report;
           report = `Волна ${r.n} отбита: +${fmt(r.points)} очков${r.early ? `, за ранний вызов +${fmt(r.early)}` : ''}${r.towersLost ? `, потеряно башен: ${r.towersLost}` : ''}`;
           reportLeft = 2.6;
+          roamLeft = ROAM_READ;
           for (const k of Object.keys(play.s.stats.kills) as EnemyKind[]) if (play.s.stats.kills[k]) met.add(k);
         } else if (e.e === 'strike') {
-          const m = ctx.sim.level.castle;
-          if (e.prey === 'castle') mark('hit-castle', 'alarm', () => [html('span', '', icon('heart'))], m.x + 0.5, 1.6, m.z + 0.5, 1.6);
+          const m = ctx.entities.castle();
+          if (e.prey === 'castle') mark('hit-castle', 'alarm', () => [html('span', '', icon('heart'))], m.x, m.y + 1.6, m.z, 1.6);
           else {
             const p = ctx.entities.muzzle(e.prey);
             if (p && worst(e.prey)) mark('hit' + e.prey, 'alarm', () => [html('span', '', icon('fix'))], p.x, p.y + 1, p.z, 1.6);
@@ -527,6 +563,10 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
           const y = groundY(ctx.sim.level, e.cell.x + 0.5, e.cell.z + 0.5) + 0.8;
           if (e.points > 0) mark('back' + e.tower, 'back', () => [html('span', '', `${icon('coin')}<b>+${fmt(e.points)}</b>`)], e.cell.x + 0.5, y, e.cell.z + 0.5, 1.8, false);
         }
+        else if (e.e === 'rise') {
+          play.sel = null;
+          say('Замок отрывается от земли. Коснитесь его, потом места на карте: он полетит туда');
+        } else if (e.e === 'guard' && e.broken) say('Защитное поле пробито: удары идут по стенам', true);
         else if (e.e === 'combo' && e.first) say(`Сочетание «${COMBOS[e.kind].name}»: ${COMBOS[e.kind].about.toLowerCase()}`);
         else if (e.e === 'death' && isBoss(e.kind)) say(`${ENEMIES[e.kind].name}: вожак пал${e.points ? `, +${fmt(e.points)} очков` : ''}`);
         else if (e.e === 'drink') {
@@ -545,6 +585,12 @@ export function createHud(ctx: Ctx, ui: Shell, play: Play, act: { wave(): void; 
         text(q('#h-hp b'), String(Math.max(0, Math.ceil(s.castle.hp))));
         bar(q('#h-hp u'), s.castle.hp / s.castle.maxHp);
         flag(q('#h-hp'), 'low', s.castle.hp < s.castle.maxHp * 0.35);
+        const roam = s.roam;
+        q('#h-field').hidden = roam?.since == null;
+        if (roam?.since != null) {
+          text(q('#h-field'), `+${Math.ceil(roam.shield)}`);
+          flag(q('#h-field'), 'low', roam.shield <= 0);
+        }
         text(q('#h-pts b'), s.points >= 10000 ? `${fmt(Math.floor(s.points / 100) / 10, 1)}к` : fmt(Math.floor(s.points)));
         const flow = s.crystals.reduce((n, c) => n + c.flow, 0);
         flowShown += (flow - flowShown) * 0.3;

@@ -140,10 +140,11 @@ function word(ctx: Ctx, h: ReturnType<typeof hint>): Advice | null {
       x = h.at.x - m.x - 0.5,
       z = h.at.z - m.z - 0.5,
       side: Side = Math.abs(x) > Math.abs(z) ? (x > 0 ? 'e' : 'w') : z > 0 ? 's' : 'n',
-      goal = `Враги у стены ${FROM[side]}`;
+      aloft = sim.state.roam?.since != null,
+      goal = `Враги ${aloft ? 'бьют замок' : 'у стены'} ${FROM[side]}`;
     if (c?.do === 'build') return { goal, hint: 'Поставьте рядом башню', point: 'slot', kind: c.kind, cell: c.cell };
     if (c?.do === 'aim' && c.tower !== null) return { goal, hint: `До них достаёт ${name(c.tower)}: дайте ей луч`, point: 'tower', tower: c.tower };
-    return { goal, hint: 'Все лучи заняты, а на башню не хватает очков', point: null };
+    return { goal, hint: aloft ? 'Отлетите туда, где врагов достают башни' : 'Все лучи заняты, а на башню не хватает очков', point: null };
   }
   if (h.why === 'dark')
     return {

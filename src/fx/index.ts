@@ -4,6 +4,7 @@ import { rng } from '../core/anim';
 import { Attacks, FIRES } from './attacks';
 import { Beams } from './beams';
 import { FoeFx } from './foes';
+import { SPEARS } from './foes-lob';
 import { Ghost } from './ghost';
 import { FAST_HALOS, FAST_LINES, Magic } from './magic';
 import { NODES, Prisms } from './prisms';
@@ -13,12 +14,13 @@ import { LIGHT } from './colors';
 import { Decals } from './decals';
 import { Later, shared, type Clocks } from './pool';
 import { Ribbons } from './ribbons';
+import { Aloft } from './roam';
 import { Scenes } from './scenes';
 import { Sprites } from './sprites';
 /** Мест на кадр: венцы двух лучей, узлы призм, призрак. */
 const HALOS = 12 + NODES + 8 + FAST_HALOS,
   // 8 кристаллов: ломаная и пунктир будущей дороги; по три раздачи на призму; призрак, столб
-  LINES = 8 * 6 + NODES * 3 + 8 + FAST_LINES;
+  LINES = 8 * 6 + NODES * 3 + 8 + FAST_LINES + SPEARS;
 export function createFx(ctx: Ctx): Fx {
   const { scene } = ctx.stage,
     q = ctx.quality,
@@ -38,6 +40,7 @@ export function createFx(ctx: Ctx): Fx {
     scenes = new Scenes(ctx, sp, lines, spots, beams, clock, rnd, rich),
     magic = new Magic(ctx, sp, lines, spots, later, clock, rnd, rich),
     foeFx = new FoeFx(ctx, sp, lines, spots, later, clock, rnd, rich, beams),
+    aloft = new Aloft(ctx, sp, spots, rnd),
     pools = [sp.pool, lines.pool, spots.pool];
   return {
     level(l) {
@@ -54,6 +57,7 @@ export function createFx(ctx: Ctx): Fx {
       scenes.reset();
       magic.reset();
       foeFx.reset();
+      aloft.reset();
     },
     ghostBeam: (path, ok) => ghost.show(path, ok),
     ghostCrest: cell => ghost.crest(cell),
@@ -62,6 +66,7 @@ export function createFx(ctx: Ctx): Fx {
         if (e.e === 'aimed' || e.e === 'built' || e.e === 'gone') prisms.replan();
         magic.on(e);
         foeFx.on(e);
+        aloft.on(e);
         switch (e.e) {
           case 'shot':
             attacks.shot(e);
@@ -116,6 +121,7 @@ export function createFx(ctx: Ctx): Fx {
       scenes.update(dt, game);
       magic.update(dt, game, ctx.sim.state);
       foeFx.update(dt, game, ctx.sim.state);
+      aloft.update(game, dt);
       for (const p of pools) p.flush(clock);
     },
   };

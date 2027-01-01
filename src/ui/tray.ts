@@ -251,10 +251,12 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
   function castle() {
     const src = card('t-mana', 'mana', 'Усилить источник', '', () => play.do({ do: 'source' })),
       cr = card('t-mana', 'beam', 'Ещё кристалл', '', () => play.do({ do: 'crystal' })),
-      line = el('p', 'about');
+      line = el('p', 'about'),
+      fly = play.s.roam ? card('t-mana', 'wing', 'Взлёт', '', () => play.do(play.s.roam!.since === null ? { do: 'rise' } : { do: 'fly', to: null })) : null;
+    if (fly) fly.id = 'c-rise';
     src.id = 'c-source';
     cr.id = 'c-crystal';
-    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('heart')}Замок`), line), src, cr, btn('Закрыть', () => play.select(null), 'quiet shut'));
+    tray.replaceChildren(el('div', 'info', html('h3', '', `${icon('heart')}Замок`), line), fly ?? '', src, cr, btn('Закрыть', () => play.select(null), 'quiet shut'));
     live = () => {
       const s = play.s,
         n = s.crystals.length,
@@ -267,6 +269,24 @@ export function createTray(ctx: Ctx, play: Play, root: HTMLElement, tray: HTMLEl
       afford(src, ps);
       afford(cr, pc);
       cr.disabled = !can.ok && s.points >= pc;
+      const r = s.roam;
+      if (!r || !fly) return;
+      if (r.since === null) {
+        const p = ctx.sim.price({ do: 'rise' });
+        text(fly.children[2], cost(p));
+        afford(fly, p);
+        text(line, 'Взлёт: замок сможет летать над картой, лучи потянутся за ним. Враги за три волны приспособятся. Сесть обратно нельзя.');
+        return;
+      }
+      text(fly.children[1], 'Стоп');
+      text(fly.children[2], r.to ? 'летит' : 'висит');
+      (fly as HTMLButtonElement).disabled = !r.to;
+      text(
+        line,
+        r.lift < 1
+          ? 'Замок поднимается.'
+          : `Коснитесь места на карте: замок полетит туда. ${r.shield > 0 ? `Поле держит ${Math.ceil(r.shield)} из ${Math.round(r.maxShield)}` : 'Поле пробито'}, его чинит запас маны. ${r.to ? 'На лету источник слабее.' : ''}`,
+      );
     };
   }
   /** Башня дошла до развилки или прошла её: карточку собираем заново. */

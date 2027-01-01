@@ -1,5 +1,6 @@
 // Карточка карты перед партией и список сохранённого. Что делать с выбором, решает игра.
 import type { Level } from '../sim/schema';
+import { roaming } from '../sim';
 import { mapName, mapNotes } from '../game/content';
 import type { Best, Game, SavedMap } from '../game/vault';
 import type { Shell } from './index';
@@ -24,16 +25,26 @@ export function confirm(ui: Shell, title: string, body: string, yes: string, on:
     el('div', 'acts', esc(btn('Оставить', () => m.close())), btn(yes, () => (m.close(), on()), 'danger')),
   );
 }
-/** Карта перед партией. next — предложить другую (нет — карта уже выбрана). */
-export function chooser(ui: Shell, o: { level: Level; best: Best | null; next: (() => Level) | null; play: (l: Level) => void; cancel?: () => void }) {
+/** Карта перед партией. next — предложить другую (нет — карта уже выбрана); best — рекорд карты, all — общий рекорд режима. */
+export function chooser(ui: Shell, o: { level: Level; best: (l: Level) => Best | null; all: (roam: boolean) => Best; next: (() => Level) | null; play: (l: Level) => void; cancel?: () => void }) {
   let level = o.level;
   const pic = el('div', 'pic'),
     name = el('h2'),
     notes = el('ul', 'notes'),
     rec = el('p', 'rec'),
+    about = el('p', 'mode-about'),
+    modes = ([false, true] as const).map(roam => {
+      const b = btn(roam ? 'Кочующий замок' : 'Оборона', () => {
+        level = roaming(level, roam);
+        show();
+      }, 'mode');
+      b.setAttribute('role', 'radio');
+      return b;
+    }),
+    pick = el('div', 'modes', ...modes),
     go = btn('Оборонять', () => (m.close(), o.play(level))),
     other = btn('Другая карта', () => {
-      level = o.next!();
+      level = roaming(o.next!(), !!level.mission.roam);
       show();
     }, ''),
     back = esc(btn('Назад', () => (m.close(), o.cancel?.()), 'quiet'));
@@ -42,17 +53,28 @@ export function chooser(ui: Shell, o: { level: Level; best: Best | null; next: (
     pic.replaceChildren(minimap(level));
     name.textContent = mapName(level);
     notes.replaceChildren(...notesOf(level));
-    rec.hidden = !o.best;
-    rec.textContent = record(o.best);
+    const roam = !!level.mission.roam,
+      best = o.best(level),
+      all = o.all(roam);
+    modes.forEach((b, i) => {
+      b.setAttribute('aria-checked', String(!!i === roam));
+      b.classList.toggle('on', !!i === roam);
+    });
+    about.textContent = roam ? 'Проба нового режима. Посреди партии замок можно поднять в воздух и водить над картой. Враги к этому приспособятся, сесть обратно нельзя.' : 'Замок стоит на месте, враги идут к его стенам.';
+    rec.hidden = !best && !all.wave;
+    rec.textContent = best ? record(best) : `Ваш лучший результат в этом режиме: волна ${all.wave}`;
   };
+  pick.setAttribute('role', 'radiogroup');
+  pick.setAttribute('aria-label', 'Режим игры');
+  pick.hidden = about.hidden = !!level.mission.lesson;
   show();
-  const m = ui.modal('map', pic, el('div', 'side', name, notes, rec, el('div', 'acts', go, o.next && other, back)));
+  const m = ui.modal('map', pic, el('div', 'side', name, notes, pick, about, rec, el('div', 'acts', go, o.next && other, back)));
 }
 interface Shelf {
   games: Game[];
   maps: SavedMap[];
   resume(g: Game): void;
-  replay(l: Level, best: Best | null): void;
+  replay(l: Level): void;
   dropGame(g: Game): Promise<void>;
   dropMap(m: SavedMap): Promise<void>;
   lesson(): void;
@@ -80,7 +102,7 @@ export function library(ui: Shell, get: () => Shelf) {
     x.innerHTML = icon('trash');
     x.title = what;
     x.setAttribute('aria-label', `${what}: ${mapName(l)}`);
-    return el('li', '', minimap(l), el('div', 'who', el('b', '', mapName(l)), el('small', '', sub)), main, f ?? el('i'), x);
+    return el('li', '', minimap(l), el('div', 'who', el('b', '', mapName(l)), el('small', '', l.mission.roam ? `Кочующий замок. ${sub}` : sub)), main, f ?? el('i'), x);
   };
   const show = () => {
     const s = get(),
@@ -88,7 +110,7 @@ export function library(ui: Shell, get: () => Shelf) {
         row(
           g.level,
           g.state ? `${g.state.wave ? `Волна ${g.state.wave}` : 'Перед первой волной'}, ${ago(g.at)}` : 'Партия из старой версии: продолжить нельзя, карта цела',
-          g.state ? btn('Продолжить', () => (m.close(), s.resume(g)), '') : btn('Начать заново', () => (m.close(), s.replay(g.level, null)), ''),
+          g.state ? btn('Продолжить', () => (m.close(), s.resume(g)), '') : btn('Начать заново', () => (m.close(), s.replay(g.level)), ''),
           () => confirm(ui, 'Удалить партию?', `«${mapName(g.level)}»: ход обороны пропадёт. ${s.maps.some(q => q.id === g.id) ? 'Карта и её рекорд останутся.' : 'Карта не сохранена, она пропадёт вместе с партией.'}`, 'Удалить партию', () => void s.dropGame(g).then(show)),
           'Удалить партию',
           g.state ? () => s.saveGame(g) : null,
@@ -98,7 +120,7 @@ export function library(ui: Shell, get: () => Shelf) {
         row(
           q.level,
           record(q.best),
-          btn('Играть', () => (m.close(), s.replay(q.level, q.best)), ''),
+          btn('Играть', () => (m.close(), s.replay(q.level)), ''),
           () => confirm(ui, 'Удалить карту?', `«${mapName(q.level)}» и её рекорд пропадут.${s.games.some(g => g.id === q.id) ? ' Начатая на ней партия останется.' : ''}`, 'Удалить карту', () => void s.dropMap(q).then(show)),
           'Удалить карту',
           () => s.saveMap(q),

@@ -9,6 +9,8 @@ import type { Relay, Tower } from '../sim/schema';
 import type { Roofs } from './roofs';
 /** На сколько падает молот Глубины. */
 const DROP = 0.7,
+  /** Просвет между днищем летящей глыбы и самым высоким под ней, вместе с самой глыбой. */
+  AIR = 2.1,
   /** Провал под башней: наклон на экране, радианы, и насколько просела. */
   LEAN = 0.2,
   SAG = 0.26,
@@ -80,6 +82,8 @@ export class Builds {
   private source: THREE.Object3D | null = null;
   private towers = new Map<number, Shown>();
   private crystals = new Map<number, Shown>();
+  /** Летящий замок: свои склеенные сетки внутри castle, чтобы двигать его целиком. */
+  private hull: THREE.Group | null = null;
   /** Неподвижные части замка и башен, склеенные по материалам. */
   private solid = new THREE.Group();
   /** Корпуса подвижных частей: прожекторы, рамы парусов, молоты. Одна сетка на материал, вершины едут за узлами здесь, а не в шейдере:
@@ -127,15 +131,70 @@ export class Builds {
     this.root.add(this.solid);
     this.towers.clear();
     this.crystals.clear();
-    const { level } = this.ctx.sim,
+    const { map: level } = this.ctx.sim,
       c = level.castle;
+    this.hull = null;
     this.castle = this.ctx.assets.model('castle');
     this.castle.position.set(c.x + 0.5, groundY(level, c.x + 0.5, c.z + 0.5), c.z + 0.5);
     this.source = this.castle.getObjectByName('source') ?? null;
     this.root.add(this.castle);
     this.roofs.measure(this.castle, this.source);
+    this.hover(1e3);
     this.sync(false);
     this.ctx.shadowsDirty();
+  }
+  castlePos(): Readonly<THREE.Vector3> {
+    return this.castle!.position;
+  }
+  /** Замок в полёте: высота — над всем, что под ним. */
+  private hover(game: number) {
+    const r = this.ctx.sim.state.roam,
+      p = this.castle!.position;
+    if (!r || r.since === null) return;
+    const k = 1 - Math.exp(-14 * game),
+      x = p.x + (r.x - p.x) * k,
+      z = p.z + (r.z - p.z) * k,
+      y = damp(p.y, (this.roofs.top(x, z, r.x, r.z) + AIR) * ease.io(r.lift), 2.2, game);
+    if (Math.abs(x - p.x) + Math.abs(y - p.y) + Math.abs(z - p.z) < 1e-4) return;
+    p.set(x, y, z);
+    for (const [id, s] of this.crystals) {
+      const q = crystalSpot(id);
+      s.g.position.set(x + q.x, y + q.y, z + q.z);
+      s.top.set(x + q.x, y + q.y + 0.45, z + q.z);
+    }
+    this.ctx.shadowsDirty();
+  }
+  /** Склеить замок отдельно от земли: по сетке на материал и глыба снизу. */
+  private free() {
+    const c = this.castle!,
+      by = new Map<THREE.Material, THREE.BufferGeometry[]>(),
+      hull = (this.hull = new THREE.Group()),
+      back = c.matrixWorld.clone().invert(),
+      walk = (o: THREE.Object3D) => {
+        if (o === this.source || !o.visible) return;
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          const mat = m.material as THREE.Material;
+          by.set(mat, [...(by.get(mat) ?? []), m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(back)]);
+          m.layers.disable(0);
+        }
+        o.children.forEach(walk);
+      };
+    walk(c);
+    for (const [mat, list] of by) {
+      const geo = mergeGeometries(list);
+      for (const g of list) g.dispose();
+      if (!geo) continue;
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = m.receiveShadow = true;
+      hull.add(m);
+    }
+    const rock = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 0.7, 1.5, 9, 2).toNonIndexed(), this.ctx.mats.get('rock'));
+    rock.geometry.computeVertexNormals();
+    rock.position.y = -0.76;
+    rock.castShadow = true;
+    hull.add(rock);
+    c.add(hull);
   }
   private dropSolid() {
     for (const m of this.solid.children) (m as THREE.Mesh).geometry.dispose();
@@ -162,7 +221,8 @@ export class Builds {
         };
         walk(g);
       };
-    if (this.castle) take(this.castle, null, [this.source]);
+    if (this.ctx.sim.state.roam?.since != null) this.hull || this.free();
+    else if (this.castle) take(this.castle, null, [this.source]);
     for (const s of this.towers.values())
       if (!s.busy) {
         take(s.g, s, [s.gem]);
@@ -426,6 +486,7 @@ export class Builds {
   }
   update(dt: number, time: number, game: number) {
     const { state } = this.ctx.sim;
+    this.hover(game);
     if (this.fallen >= 0) {
       // часы те же, что в src/fx/scenes.ts: лучи гаснут по одному, на 2.1 с источник вырывается вверх
       this.fallen += dt;

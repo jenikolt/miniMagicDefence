@@ -51,6 +51,19 @@ export class Roofs {
   spot(id: number) {
     return this.spots.get(id) ?? null;
   }
+  private get aloft() {
+    return this.ctx.sim.state.roam?.since != null;
+  }
+  /** Самое высокое под замком: земля, холмы и башни по обе стороны от него — где он нарисован и куда уже дошёл. */
+  top(x: number, z: number, x1: number, z1: number) {
+    const S = this.ctx.sim.level.size;
+    let y = 0;
+    for (let b = -2; b <= 2; b++)
+      for (let a = -2; a <= 2; a++)
+        for (const [px, pz] of [[x + a, z + b], [x1 + a, z1 + b]])
+          if (px >= 0 && pz >= 0 && px < S && pz < S) y = Math.max(y, Math.min(2.1, this.ground(px, pz)) + (this.posts[(pz | 0) * S + (px | 0)] ? TOWER + 0.5 : 0));
+    return y;
+  }
   ground(x: number, z: number) {
     return groundY(this.ctx.sim.level, x, z);
   }
@@ -66,7 +79,7 @@ export class Roofs {
         const px = x + k + w,
           pz = z + k - w;
         if (px < 0 || pz < 0 || px >= S || pz >= S) continue;
-        if ((Math.abs(px - cx - 0.5) < SIDE / 2 && Math.abs(pz - cz - 0.5) < SIDE / 2) || (this.posts[(pz | 0) * S + (px | 0)] && (px | 0) + (pz | 0) + 1 > x + z + 0.8) || this.ground(px, pz) > h) return Math.max(0, k - 0.6);
+        if ((!this.aloft && Math.abs(px - cx - 0.5) < SIDE / 2 && Math.abs(pz - cz - 0.5) < SIDE / 2) || (this.posts[(pz | 0) * S + (px | 0)] && (px | 0) + (pz | 0) + 1 > x + z + 0.8) || this.ground(px, pz) > h) return Math.max(0, k - 0.6);
       }
     return most;
   }
@@ -77,11 +90,12 @@ export class Roofs {
       { x: cx, z: cz } = level.castle,
       { height, ground } = level.layers;
     if (x < 0 || z < 0 || x >= S || z >= S) return false;
-    if (Math.abs(x - cx - 0.5) < SIDE / 2 + 0.2 && Math.abs(z - cz - 0.5) < SIDE / 2 + 0.2) return false;
+    if (!this.aloft && Math.abs(x - cx - 0.5) < SIDE / 2 + 0.2 && Math.abs(z - cz - 0.5) < SIDE / 2 + 0.2) return false;
     const i = Math.floor(z) * S + Math.floor(x);
     return height[i] === height[Math.floor(rz) * S + Math.floor(rx)] && ground[i] !== 2 && !this.posts[i];
   }
   private roof(x: number, z: number) {
+    if (this.aloft) return 0;
     const c = this.ctx.sim.level.castle,
       i = Math.floor(((x - c.x - 0.5) / SIDE + 0.5) * N),
       j = Math.floor(((z - c.z - 0.5) / SIDE + 0.5) * N);

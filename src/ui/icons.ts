@@ -7,6 +7,7 @@ const A: Record<string, string> = {
   mana: '....t..../....t..../...ttt.../...twt.../..ttwtt../..twttt../.ttwtttT./.ttttttT./.TttttTT./..TTTTT..',
   relay: '...tt..../..twtt.../..tttt.../...tt..../t..ss..t./.t.ss.t../...ss..../...ss..../..ssss.../.ssssss..',
   coin: '..ggggg../.gyyyyyg./gyywgyyyg/gywgyyyyg/gyygyyyyg/gyygyyyyg/gyyyyyyyg/.gyyyyyg./..ggggg..',
+  wing: 'w........../ww.......w./www....www./wwwwwwwwww./.wwwwwwwww./..wwwwwwww./....t..t.../...tt..tt../....t..t...',
   heart: 's.s.s.s.s/sssssssss/.sssssss./.ssdddss./.ssdddss./.ssdddss./sssdddsss/SSSSSSSSS',
   pause: '.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww./.ww..ww.',
   play: '.ww...../.www..../.wwww.../.wwwww../.wwwwww./.wwwww../.wwww.../.www..../.ww.....',

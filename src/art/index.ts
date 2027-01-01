@@ -56,8 +56,9 @@ export function createArt(ctx: Ctx): Art {
   };
   /** Кто стоит на земле: клетки построек для тени у подножия. Карта клеток переписывается, только когда построили или убрали. */
   const stand = () => {
-    const { state, level } = ctx.sim;
-    let key = 1;
+    const { state, level } = ctx.sim,
+      gone = state.roam?.since != null;
+    let key = gone ? 2 : 1;
     for (const t of state.towers) key = (key * 31 + t.cell.x * 64 + t.cell.z + 1) % 1e9;
     if (key === stood || !cells) return;
     stood = key;
@@ -68,7 +69,7 @@ export function createArt(ctx: Ctx): Art {
         if (d[i] < 200) d[i] = v;
       };
     for (let i = 2; i < d.length; i += 4) if (d[i] < 200) d[i] = 0;
-    for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) put(level.castle.x + x, level.castle.z + z, 77);
+    if (!gone) for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) put(level.castle.x + x, level.castle.z + z, 77);
     for (const t of state.towers) put(t.cell.x, t.cell.z, 51);
     cells.needsUpdate = true;
     for (let i = 2; i < d.length; i += 4) if (d[i] !== was[i]) bake.touch((i >> 2) % level.size, Math.floor((i >> 2) / level.size));
@@ -124,9 +125,8 @@ export function createArt(ctx: Ctx): Art {
       hemi.intensity = bright * (1 + weather.flash * 1.1);
       // лампы: источник замка и питаемые башни рядом с кадром
       n = 0;
-      const x = level.castle.x + 0.5,
-        z = level.castle.z + 0.5;
-      if (state.phase !== 'over') lamp(x, groundY(level, x, z) + SOURCE_TOP - 0.6, z, 5.5, glow.mana, 0.75 + 0.07 * Math.sin(time * 1.4));
+      const c = ctx.entities.castle();
+      if (state.phase !== 'over') lamp(c.x, c.y + SOURCE_TOP - 0.6, c.z, 5.5, glow.mana, 0.75 + 0.07 * Math.sin(time * 1.4));
       for (const t of state.towers) {
         const tx = t.cell.x + 0.5,
           tz = t.cell.z + 0.5;
